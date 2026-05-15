@@ -19,32 +19,40 @@ Backend API는 `api.kyw511.ddns.net`을 통해 호출한다.
 | 스타일링 | Tailwind CSS |
 | 폼 관리 | React Hook Form |
 
-## 폴더 구조
-
-```
-src/
-├── api/          # axios 인스턴스 + API 함수 — 플랫폼 독립
-├── hooks/        # 커스텀 훅 (TanStack Query 래핑) — 플랫폼 독립
-├── store/        # Zustand 스토어 — 플랫폼 독립
-├── types/        # TypeScript 타입 정의
-├── components/   # 공통 UI 컴포넌트 (웹 전용)
-├── pages/        # 페이지 컴포넌트 (웹 전용)
-└── router/       # 라우트 정의 + 가드 (웹 전용)
-```
-
-## React Native 확장 고려사항
-
-나중에 React Native로 모바일 앱을 추가할 가능성이 있다.
-`src/api/`, `src/hooks/`, `src/store/`는 React Native에서 재사용할 예정이므로 아래 규칙을 반드시 지킨다.
-
-- 웹 전용 API(`window`, `document`, `localStorage` 등)를 직접 참조하지 않는다.
-- `localStorage`는 `authStore.ts`에서만 접근하고, 나중에 교체할 수 있도록 한 곳에서 관리한다.
-- `components/`, `pages/`, `router/`는 웹 전용이므로 제약 없다.
-
 ## 언어 규칙
 
 - 모든 설명과 답변은 한국어로 작성한다.
 - 클래스, 함수, 변수 등 코드 식별자는 영어로 작성한다.
+
+## 구현 규칙
+
+- 서버 상태(API 응답 데이터)는 TanStack Query로 관리한다. 컴포넌트에서 직접 `apiClient`를 호출하지 않는다.
+- 클라이언트 상태(인증 등)는 Zustand로 관리한다.
+- API 호출은 반드시 `src/api/`를 통해서만 한다.
+- `src/api/`, `src/hooks/`, `src/store/`는 플랫폼 독립 레이어다. `window`, `document`, `localStorage` 직접 참조를 금지한다.
+- `localStorage`는 `src/store/authStore.ts`에서만 접근한다.
+- 기존 프로젝트 패턴과 폴더 구조를 따른다.
+- 불필요한 추상화와 과한 설계를 피한다.
+
+## 안전 규칙
+
+- 근거 없이 기존 컨벤션을 무시하거나 사용하지 않는 코드를 추가하지 않는다.
+- 불명확한 점은 임의로 판단하지 않고 구현 전에 사용자에게 먼저 확인한다.
+
+## Git 규칙
+
+- 커밋 메시지에 `Co-Authored-By` 줄을 붙이지 않는다.
+
+## 컨벤션 확인 규칙
+
+- `git commit` 전: `docs/commit-conventions.md`를 읽고 타입, subject 문체(`~한다`), 형식을 확인한다.
+- `gh pr create` 전: `docs/pr-conventions.md`를 읽고 타입, 형식, draft 여부를 확인한다.
+- 브랜치 생성(`git worktree add`) 전: `docs/branch-conventions.md`를 읽고 형식을 확인한다.
+
+## Plan Mode
+
+- 구현 전에 Plan Mode로 계획을 작성하고 `ExitPlanMode`로 사용자 승인을 받은 뒤 실행한다.
+- 사용자가 승인하기 전에는 파일을 생성하거나 수정하지 않는다.
 
 ## 환경변수
 
@@ -52,23 +60,16 @@ src/
 |---|---|---|
 | `VITE_API_BASE_URL` | `http://localhost:8080` | `https://api.kyw511.ddns.net` |
 
-## 커밋 컨벤션
+## React Native 확장 고려사항
 
-워크스페이스 루트의 `CLAUDE.md` 규칙을 따른다.
+나중에 React Native로 모바일 앱을 추가할 가능성이 있다.
+`src/api/`, `src/hooks/`, `src/store/`는 React Native에서 재사용할 예정이므로 플랫폼 독립성을 유지한다.
+자세한 내용은 `docs/ADR.md`의 ADR-002 참고.
 
-```
-<type>: <subject>
-```
+## 참고 문서
 
-- subject는 `~한다` 형태의 한국어 동사형
-- `Co-Authored-By` 줄 붙이지 않음
-
-허용 타입: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
-
-## 브랜치 규칙
-
-워크스페이스 루트의 `CLAUDE.md` 규칙을 따른다.
-
-```bash
-git worktree add worktrees/<type>-<name> -b <type>/<name> develop
-```
+- 아키텍처: `docs/architecture.md`
+- 설계 결정: `docs/ADR.md`
+- 브랜치 컨벤션: `docs/branch-conventions.md`
+- 커밋 컨벤션: `docs/commit-conventions.md`
+- PR 컨벤션: `docs/pr-conventions.md`
