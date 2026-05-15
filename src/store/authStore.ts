@@ -30,14 +30,16 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: restoreUser(),
 
   setTokens: (accessToken, refreshToken) => {
-    localStorage.setItem('refreshToken', refreshToken)
     try {
       const payload = JSON.parse(atob(accessToken.split('.')[1]))
       const user: User = { email: payload.sub, role: payload.role }
+      localStorage.setItem('refreshToken', refreshToken)
       localStorage.setItem('user', JSON.stringify(user))
       set({ accessToken, refreshToken, user })
     } catch {
-      set({ accessToken, refreshToken, user: null })
+      localStorage.removeItem('refreshToken')
+      localStorage.removeItem('user')
+      set({ accessToken: null, refreshToken: null, user: null })
     }
   },
 
@@ -48,7 +50,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.setItem('user', JSON.stringify(user))
       set({ accessToken, user })
     } catch {
-      set({ accessToken, user: null })
+      localStorage.removeItem('user')
+      set({ accessToken: null, user: null })
     }
   },
 
