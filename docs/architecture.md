@@ -1,0 +1,51 @@
+# Frontend 아키텍처
+
+## 개요
+
+React + TypeScript + Vite 기반 SPA.
+`kyw511.ddns.net`에서 Nginx가 정적 파일을 서빙하고, Backend API는 `api.kyw511.ddns.net`으로 분리되어 있다.
+
+## 폴더 구조
+
+```
+src/
+├── api/              # axios 인스턴스 + 도메인별 API 함수
+│   └── client.ts     # axios 인스턴스, 요청/응답 인터셉터
+├── hooks/            # TanStack Query 래핑 커스텀 훅
+├── store/            # Zustand 클라이언트 상태
+├── types/            # 공용 TypeScript 타입 정의
+├── components/       # 재사용 가능한 UI 컴포넌트
+├── pages/            # 라우트 단위 페이지 컴포넌트
+└── router/
+    ├── index.tsx
+    └── guards/       # PrivateRoute, AdminRoute
+```
+
+## 레이어 역할
+
+**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. `window`, `document` 참조 금지. `localStorage`는 `authStore.ts`에서만 접근.
+
+**웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음.
+
+## 상태 관리
+
+| 상태 | 관리 방법 |
+|---|---|
+| 서버 데이터 | TanStack Query |
+| 인증 상태 | Zustand (`authStore.ts`) |
+| 폼 상태 | React Hook Form |
+
+## 인증 흐름
+
+- `accessToken`: Zustand 메모리 저장
+- `refreshToken`: `localStorage` 저장 (`authStore.ts`에서만 접근)
+- 401 응답 시 `api/client.ts` 인터셉터가 자동으로 `/auth/reissue` 호출 후 재시도
+
+## 라우팅
+
+| 경로 | 접근 제어 |
+|---|---|
+| `/`, `/products/:id`, `/login`, `/signup` | 공개 |
+| `/orders` | 로그인 필요 |
+| `/admin/*` | ROLE_ADMIN |
+| `*` | 404 |
