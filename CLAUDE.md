@@ -29,8 +29,8 @@ Backend API는 `api.kyw511.ddns.net`을 통해 호출한다.
 - 서버 상태(API 응답 데이터)는 TanStack Query로 관리한다. 컴포넌트에서 직접 `apiClient`를 호출하지 않는다.
 - 클라이언트 상태(인증 등)는 Zustand로 관리한다.
 - API 호출은 반드시 `src/api/`를 통해서만 한다.
-- `src/api/`, `src/hooks/`, `src/store/`는 플랫폼 독립 레이어다. `window`, `document`, `localStorage` 직접 참조를 금지한다.
-- `localStorage`는 `src/store/authStore.ts`에서만 접근한다.
+- `src/api/`, `src/hooks/`, `src/store/`는 플랫폼 독립 레이어다. `window`, `document` 직접 참조를 금지한다.
+- `localStorage`는 `src/store/authStore.ts`에서만 접근한다. 다른 파일에서 `localStorage`를 직접 참조하지 않는다.
 - 기존 프로젝트 패턴과 폴더 구조를 따른다.
 - 불필요한 추상화와 과한 설계를 피한다.
 

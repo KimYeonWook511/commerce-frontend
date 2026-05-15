@@ -33,7 +33,7 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config
 
     if (error.response?.status === 401 && !originalRequest._retry) {
-      const refreshToken = localStorage.getItem('refreshToken')
+      const refreshToken = useAuthStore.getState().refreshToken
 
       if (!refreshToken) {
         useAuthStore.getState().clearAuth()

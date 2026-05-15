@@ -7,6 +7,7 @@ interface User {
 
 interface AuthState {
   accessToken: string | null
+  refreshToken: string | null
   user: User | null
   setTokens: (accessToken: string, refreshToken: string) => void
   setAccessToken: (accessToken: string) => void
@@ -15,12 +16,13 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
+  refreshToken: localStorage.getItem('refreshToken'),
   user: null,
 
   setTokens: (accessToken, refreshToken) => {
     localStorage.setItem('refreshToken', refreshToken)
     const payload = JSON.parse(atob(accessToken.split('.')[1]))
-    set({ accessToken, user: { email: payload.sub, role: payload.role } })
+    set({ accessToken, refreshToken, user: { email: payload.sub, role: payload.role } })
   },
 
   setAccessToken: (accessToken) => {
@@ -30,6 +32,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   clearAuth: () => {
     localStorage.removeItem('refreshToken')
-    set({ accessToken: null, user: null })
+    set({ accessToken: null, refreshToken: null, user: null })
   },
 }))
