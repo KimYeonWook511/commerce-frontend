@@ -32,10 +32,10 @@ git fetch -p
 
 ### 3. 정리 대상 브랜치 자동 감지
 
-`git fetch -p` 이후 원격이 삭제된 브랜치는 `git branch -vv`에서 `: gone]`으로 표시된다.
+`git fetch -p` 이후 원격이 삭제된 브랜치를 plumbing 명령어로 안정적으로 감지한다.
 
 ```bash
-git branch -vv | grep ': gone]' | awk '{print ($1 == "*" || $1 == "+" ? $2 : $1)}'
+git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads | grep '\[gone\]' | awk '{print $1}'
 ```
 
 출력된 브랜치 목록이 정리 대상이다.
