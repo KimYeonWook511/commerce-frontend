@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import PageLayout from '../../components/layout/PageLayout'
 import Badge from '../../components/ui/Badge'
@@ -9,7 +9,6 @@ import Spinner from '../../components/ui/Spinner'
 import { useCreateOrder } from '../../hooks/useOrders'
 import { useProduct } from '../../hooks/useProducts'
 import { useAuthStore } from '../../store/authStore'
-import { useNavigate } from 'react-router-dom'
 
 export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()

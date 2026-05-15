@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuthStore } from '../../store/authStore'
 
@@ -7,10 +7,12 @@ const CATEGORIES = ['상의', '하의', '아우터', '가방', '신발'] as cons
 
 export default function Header() {
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const { pathname } = useLocation()
+  const [searchParams] = useSearchParams()
   const activeCategory = searchParams.get('category') ?? ''
 
-  const { user, clearAuth } = useAuthStore()
+  const user = useAuthStore((state) => state.user)
+  const clearAuth = useAuthStore((state) => state.clearAuth)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -25,14 +27,13 @@ export default function Header() {
   }, [])
 
   const handleCategoryClick = (category: string) => {
-    const params = new URLSearchParams(searchParams)
+    const params = new URLSearchParams(pathname === '/' ? searchParams : undefined)
     if (category === activeCategory) {
       params.delete('category')
     } else {
       params.set('category', category)
     }
-    setSearchParams(params)
-    if (window.location.pathname !== '/') navigate(`/?${params.toString()}`)
+    navigate(`/?${params.toString()}`)
   }
 
   const handleCart = () => {
