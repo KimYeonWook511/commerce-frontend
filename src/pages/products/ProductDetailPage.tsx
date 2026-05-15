@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import PageLayout from '../../components/layout/PageLayout'
 import Badge from '../../components/ui/Badge'
@@ -13,6 +13,7 @@ import { useAuthStore } from '../../store/authStore'
 export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { data: product, isLoading, isError } = useProduct(Number(productId))
   const createOrder = useCreateOrder()
   const user = useAuthStore((state) => state.user)
@@ -46,7 +47,7 @@ export default function ProductDetailPage() {
       return
     }
     if (!user) {
-      navigate('/login')
+      navigate('/login', { state: { from: pathname } })
       return
     }
     createOrder([

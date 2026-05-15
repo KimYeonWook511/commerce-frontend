@@ -14,44 +14,50 @@ interface AuthState {
   clearAuth: () => void
 }
 
-function parseTokenPayload(token: string): User | null {
+function restoreUser(): User | null {
+  const raw = localStorage.getItem('user')
+  if (!raw) return null
   try {
-    const payload = JSON.parse(atob(token.split('.')[1]))
-    return { email: payload.sub, role: payload.role }
+    return JSON.parse(raw) as User
   } catch {
     return null
   }
 }
 
-const storedRefreshToken = localStorage.getItem('refreshToken')
-const restoredUser = storedRefreshToken ? parseTokenPayload(storedRefreshToken) : null
-
 export const useAuthStore = create<AuthState>((set) => ({
-  accessToken: restoredUser ? storedRefreshToken : null,
-  refreshToken: storedRefreshToken,
-  user: restoredUser,
+  accessToken: null,
+  refreshToken: localStorage.getItem('refreshToken'),
+  user: restoreUser(),
 
   setTokens: (accessToken, refreshToken) => {
-    localStorage.setItem('refreshToken', refreshToken)
     try {
       const payload = JSON.parse(atob(accessToken.split('.')[1]))
-      set({ accessToken, refreshToken, user: { email: payload.sub, role: payload.role } })
+      const user: User = { email: payload.sub, role: payload.role }
+      localStorage.setItem('refreshToken', refreshToken)
+      localStorage.setItem('user', JSON.stringify(user))
+      set({ accessToken, refreshToken, user })
     } catch {
-      set({ accessToken, refreshToken, user: null })
+      localStorage.removeItem('refreshToken')
+      localStorage.removeItem('user')
+      set({ accessToken: null, refreshToken: null, user: null })
     }
   },
 
   setAccessToken: (accessToken) => {
     try {
       const payload = JSON.parse(atob(accessToken.split('.')[1]))
-      set({ accessToken, user: { email: payload.sub, role: payload.role } })
+      const user: User = { email: payload.sub, role: payload.role }
+      localStorage.setItem('user', JSON.stringify(user))
+      set({ accessToken, user })
     } catch {
-      set({ accessToken, user: null })
+      localStorage.removeItem('user')
+      set({ accessToken: null, user: null })
     }
   },
 
   clearAuth: () => {
     localStorage.removeItem('refreshToken')
+    localStorage.removeItem('user')
     set({ accessToken: null, refreshToken: null, user: null })
   },
 }))
