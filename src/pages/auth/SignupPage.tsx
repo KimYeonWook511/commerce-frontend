@@ -17,7 +17,8 @@ export default function SignupPage() {
   const {
     register,
     handleSubmit,
-    watch,
+    getValues,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<SignupForm>()
 
@@ -56,6 +57,7 @@ export default function SignupPage() {
               {...register('password', {
                 required: '비밀번호를 입력해주세요',
                 minLength: { value: 8, message: '비밀번호는 8자 이상이어야 합니다' },
+                onChange: () => { if (getValues('passwordConfirm')) trigger('passwordConfirm') },
               })}
             />
             <Input
@@ -65,7 +67,7 @@ export default function SignupPage() {
               error={errors.passwordConfirm?.message}
               {...register('passwordConfirm', {
                 required: '비밀번호를 다시 입력해주세요',
-                validate: (v) => v === watch('password') || '비밀번호가 일치하지 않습니다',
+                validate: (v) => v === getValues('password') || '비밀번호가 일치하지 않습니다',
               })}
             />
             <Button type="submit" loading={isSubmitting} className="w-full mt-2">
