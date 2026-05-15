@@ -7,6 +7,9 @@ export interface Product {
   description: string
   status: string
   stockQuantity?: number
+  imageUrl: string
+  category: '상의' | '하의' | '아우터' | '가방' | '신발'
+  sizes: string[]
 }
 
 export const getProducts = async (): Promise<Product[]> => {
