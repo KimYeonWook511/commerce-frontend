@@ -1,0 +1,41 @@
+{
+  "workflow": "dev-start",
+  "status": "drafting",
+  "items": [
+    {
+      "order": 1,
+      "title": "Explore",
+      "status": "completed"
+    },
+    {
+      "order": 2,
+      "title": "Discuss",
+      "status": "completed"
+    },
+    {
+      "order": 3,
+      "title": "Step Design",
+      "status": "completed"
+    },
+    {
+      "order": 4,
+      "title": "Worktree 생성 및 이동",
+      "status": "completed"
+    },
+    {
+      "order": 5,
+      "title": "File Drafting",
+      "status": "completed"
+    },
+    {
+      "order": 6,
+      "title": "Execution Authorization",
+      "status": "pending"
+    },
+    {
+      "order": 7,
+      "title": "Execution",
+      "status": "pending"
+    }
+  ]
+}
