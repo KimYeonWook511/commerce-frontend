@@ -47,8 +47,8 @@ export default function OrdersPage() {
                 </div>
 
                 <div className="flex flex-col gap-2 mb-4">
-                  {order.items.map((item, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-sm">
+                  {order.items.map((item) => (
+                    <div key={`${item.productId}-${item.size}`} className="flex items-center justify-between text-sm">
                       <span className="text-(--color-primary)">
                         {item.productName}
                         <span className="text-(--color-muted) ml-2">/ {item.size} / {item.quantity}개</span>

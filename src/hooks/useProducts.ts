@@ -5,11 +5,8 @@ import { MOCK_PRODUCTS } from '../mocks/products'
 function filterAndSort(category?: string, sort?: string): Product[] {
   let result = category ? MOCK_PRODUCTS.filter((p) => p.category === category) : [...MOCK_PRODUCTS]
 
-  if (sort === 'price_asc') {
-    result = result.sort((a, b) => a.price - b.price)
-  } else if (sort === 'price_desc') {
-    result = result.sort((a, b) => b.price - a.price)
-  }
+  if (sort === 'price_asc') result.sort((a, b) => a.price - b.price)
+  else if (sort === 'price_desc') result.sort((a, b) => b.price - a.price)
 
   return result
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuthStore } from '../../store/authStore'
 
@@ -7,7 +7,6 @@ const CATEGORIES = ['상의', '하의', '아우터', '가방', '신발'] as cons
 
 export default function Header() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
   const [searchParams] = useSearchParams()
   const activeCategory = searchParams.get('category') ?? ''
 
@@ -27,7 +26,7 @@ export default function Header() {
   }, [])
 
   const handleCategoryClick = (category: string) => {
-    const params = new URLSearchParams(pathname === '/' ? searchParams : undefined)
+    const params = new URLSearchParams(searchParams)
     if (category === activeCategory) {
       params.delete('category')
     } else {

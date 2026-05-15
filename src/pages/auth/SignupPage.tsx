@@ -21,7 +21,7 @@ export default function SignupPage() {
     formState: { errors, isSubmitting },
   } = useForm<SignupForm>()
 
-  const onSubmit = (data: SignupForm) => {
+  const onSubmit = async (data: SignupForm) => {
     signup(data.email)
   }
 
