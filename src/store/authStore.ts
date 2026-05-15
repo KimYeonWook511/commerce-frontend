@@ -14,10 +14,22 @@ interface AuthState {
   clearAuth: () => void
 }
 
+function parseTokenPayload(token: string): User | null {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]))
+    return { email: payload.sub, role: payload.role }
+  } catch {
+    return null
+  }
+}
+
+const storedRefreshToken = localStorage.getItem('refreshToken')
+const restoredUser = storedRefreshToken ? parseTokenPayload(storedRefreshToken) : null
+
 export const useAuthStore = create<AuthState>((set) => ({
-  accessToken: null,
-  refreshToken: localStorage.getItem('refreshToken'),
-  user: null,
+  accessToken: restoredUser ? storedRefreshToken : null,
+  refreshToken: storedRefreshToken,
+  user: restoredUser,
 
   setTokens: (accessToken, refreshToken) => {
     localStorage.setItem('refreshToken', refreshToken)
