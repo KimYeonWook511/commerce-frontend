@@ -9,7 +9,7 @@ export interface MockOrderItem {
 }
 
 export interface MockOrder {
-  orderId: number
+  orderId: string
   items: MockOrderItem[]
   totalPrice: number
   status: 'PAID' | 'CANCELLED'
@@ -19,7 +19,7 @@ export interface MockOrder {
 interface OrderState {
   orders: MockOrder[]
   addOrder: (items: MockOrderItem[]) => void
-  cancelOrder: (orderId: number) => void
+  cancelOrder: (orderId: string) => void
 }
 
 export const useOrderStore = create<OrderState>((set) => ({
@@ -28,7 +28,7 @@ export const useOrderStore = create<OrderState>((set) => ({
   addOrder: (items) => {
     const totalPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
     const order: MockOrder = {
-      orderId: Date.now(),
+      orderId: crypto.randomUUID(),
       items,
       totalPrice,
       status: 'PAID',
