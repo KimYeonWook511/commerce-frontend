@@ -42,17 +42,21 @@ Backend API는 `api.kyw511.ddns.net`을 통해 호출한다.
 ## Git 규칙
 
 - 커밋 메시지에 `Co-Authored-By` 줄을 붙이지 않는다.
+- PR 머지 전략은 squash and merge를 기본으로 한다.
+- force push가 필요한 상황이 생기면 사용자에게 먼저 알리고 명시적 승인을 받는다.
 
 ## 컨벤션 확인 규칙
 
-- `git commit` 전: `docs/commit-conventions.md`를 읽고 타입, subject 문체(`~한다`), 형식을 확인한다.
-- `gh pr create` 전: `docs/pr-conventions.md`를 읽고 타입, 형식, draft 여부를 확인한다.
-- 브랜치 생성(`git worktree add`) 전: `docs/branch-conventions.md`를 읽고 형식을 확인한다.
+- `git commit` 실행 전: 반드시 `docs/commit-conventions.md`를 읽고 타입, subject 문체(`~한다`), 본문 작성 여부, 형식을 확인한다.
+- `gh pr create` 실행 전: 반드시 `docs/pr-conventions.md`를 읽고 타입, 제목 형식, draft 여부, 본문 구조를 확인한다.
+- 브랜치 생성(`git worktree add`) 실행 전: 반드시 `docs/branch-conventions.md`를 읽고 타입, 형식, worktree 디렉토리명 규칙을 확인한다.
+- 컨벤션을 위반한 채로 commit/PR/브랜치를 만들지 않는다. 위반이 의심되면 작성을 중단하고 컨벤션부터 다시 확인한다.
 
 ## Plan Mode
 
 - 구현 전에 Plan Mode로 계획을 작성하고 `ExitPlanMode`로 사용자 승인을 받은 뒤 실행한다.
 - 사용자가 승인하기 전에는 파일을 생성하거나 수정하지 않는다.
+- `/harness` skill 사용 시 `workflow-checklist.json`의 `Execution Authorization`이 `completed`가 된 뒤에만 `execute.py`를 실행한다.
 
 ## 환경변수
 
