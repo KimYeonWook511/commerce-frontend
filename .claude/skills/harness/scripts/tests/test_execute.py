@@ -59,36 +59,36 @@ class StepExecutorTest(unittest.TestCase):
                 "task": "skill-test",
                 "steps": [
                     {
-                        "step": 0,
+                        "step": 1,
                         "name": "setup",
                         "status": "completed",
                         "summary": "프로젝트 초기화 완료",
                         "completed_at": "2026-04-30T15:00:00+0900",
                     },
                     {
-                        "step": 1,
+                        "step": 2,
                         "name": "core",
                         "status": "completed",
                         "summary": "핵심 로직 구현",
                         "completed_at": "2026-04-30T15:10:00+0900",
                     },
-                    {"step": 2, "name": "api", "status": "pending"},
+                    {"step": 3, "name": "api", "status": "pending"},
                 ],
             },
         )
         self.write_workflow_checklist()
-        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2.md").write_text(
-            "# Step 2: api\n\n"
+        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3.md").write_text(
+            "# Step 3: api\n\n"
             "`docs/ADR.md`를 참고해 API를 구현하세요.\n\n"
             "## Acceptance Criteria\n\n```bash\nnpm run build\n```\n",
             encoding="utf-8",
         )
-        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step0.md").write_text(
-            "# Step 0: setup\n",
+        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step1.md").write_text(
+            "# Step 1: setup\n",
             encoding="utf-8",
         )
-        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step1.md").write_text(
-            "# Step 1: core\n",
+        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2.md").write_text(
+            "# Step 2: core\n",
             encoding="utf-8",
         )
 
@@ -254,7 +254,7 @@ class StepExecutorTest(unittest.TestCase):
         self.assertNotIn("관련 문서 (docs/ADR.md)", result)
         self.assertNotIn("구조 규칙", result)
 
-    def test_load_step_context_tolerates_missing_feature_docs(self):
+    def test_load_step_context_tolerates_missing_task_docs(self):
         executor = self.make_executor()
         (self.root / "docs" / "tasks" / "skill-test" / "ui-spec.md").unlink()
         result = executor.load_step_context("# Step 2\n\n코드를 정리하세요.")
@@ -264,8 +264,8 @@ class StepExecutorTest(unittest.TestCase):
     def test_build_previous_step_context_includes_completed_with_summary(self):
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
         result = self.execute.StepExecutor.build_previous_step_context(index)
-        self.assertIn("Step 0 (setup): 프로젝트 초기화 완료", result)
-        self.assertIn("Step 1 (core): 핵심 로직 구현", result)
+        self.assertIn("Step 1 (setup): 프로젝트 초기화 완료", result)
+        self.assertIn("Step 2 (core): 핵심 로직 구현", result)
 
     def test_build_previous_step_context_excludes_pending(self):
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
@@ -274,7 +274,7 @@ class StepExecutorTest(unittest.TestCase):
 
     def test_build_previous_step_context_empty_when_no_completed(self):
         result = self.execute.StepExecutor.build_previous_step_context(
-            {"steps": [{"step": 0, "name": "a", "status": "pending"}]}
+            {"steps": [{"step": 1, "name": "a", "status": "pending"}]}
         )
         self.assertEqual("", result)
 
@@ -293,13 +293,13 @@ class StepExecutorTest(unittest.TestCase):
         self.assertEqual("completed", task["phases"][0]["status"])
         self.assertIn("completed_at", task["phases"][0])
 
-    def test_missing_feature_index_exits(self):
+    def test_missing_task_index_exits(self):
         (self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json").unlink()
         with self.assertRaises(SystemExit) as exc:
             self.make_executor()
         self.assertEqual(1, exc.exception.code)
 
-    def test_phase_missing_from_feature_index_exits(self):
+    def test_phase_missing_from_task_index_exits(self):
         self.write_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json",
             {"phases": [{"dir": "1-polish", "status": "pending"}]},
@@ -499,7 +499,7 @@ class StepExecutorTest(unittest.TestCase):
         self.assertEqual(1, exc.exception.code)
 
     def test_validate_completed_step_artifacts_exits_when_step_file_missing(self):
-        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step0.md").unlink()
+        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step1.md").unlink()
 
         with self.assertRaises(SystemExit) as exc:
             self.make_executor().validate_completed_step_artifacts()
@@ -621,8 +621,8 @@ class StepExecutorTest(unittest.TestCase):
             executor.execute_single_step({"step": 2, "name": "api"})
 
         self.assertEqual(2, exc.exception.code)
-        feature = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
-        self.assertEqual("blocked", feature["phases"][0]["status"])
+        task = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
+        self.assertEqual("blocked", task["phases"][0]["status"])
 
     def test_execute_single_step_marks_error_after_retries(self):
         executor = self.make_executor()
@@ -651,17 +651,24 @@ class StepExecutorTest(unittest.TestCase):
         self.assertEqual(1, exc.exception.code)
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
         self.assertEqual("error", index["steps"][2]["status"])
-        feature = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
-        self.assertEqual("error", feature["phases"][0]["status"])
+        task = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
+        self.assertEqual("error", task["phases"][0]["status"])
 
     def test_finalize_commits_index_state_and_pushes_when_enabled(self):
+        """task 문서 잔여 변경분이 없는 경우 chore: 커밋만 만들어진다 (idempotent)."""
         executor = self.make_executor(auto_push=True)
         executor.branch_name = "feature/skill-test"
         calls = []
+        diff_call_count = {"count": 0}
 
         def fake_git(*args):
             calls.append(args)
             if args[:2] == ("diff", "--cached"):
+                diff_call_count["count"] += 1
+                # 첫 번째 diff: task 문서 잔여 변경분 없음 → docs commit 생략
+                # 두 번째 diff: phase index 변경 있음 → chore commit
+                if diff_call_count["count"] == 1:
+                    return MagicMock(returncode=0, stdout="", stderr="")
                 return MagicMock(returncode=1, stdout="", stderr="")
             return MagicMock(returncode=0, stdout="", stderr="")
 
@@ -670,8 +677,8 @@ class StepExecutorTest(unittest.TestCase):
 
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
         self.assertIn("completed_at", index)
-        feature = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
-        self.assertEqual("completed", feature["phases"][0]["status"])
+        task = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
+        self.assertEqual("completed", task["phases"][0]["status"])
         self.assertIn(("push", "-u", "origin", "feature/skill-test"), calls)
         self.assertIn(
             (
@@ -686,6 +693,37 @@ class StepExecutorTest(unittest.TestCase):
         commit_calls = [call for call in calls if call[0] == "commit"]
         self.assertEqual(1, len(commit_calls))
         self.assertIn("chore: mvp 실행 상태를 기록한다", commit_calls[0])
+
+    def test_finalize_commits_remaining_task_docs_when_changes_present(self):
+        """task 문서 잔여 변경분이 있으면 docs: 커밋과 chore: 커밋 두 개가 만들어진다."""
+        executor = self.make_executor(auto_push=False)
+        executor.branch_name = "chore/skill-test"
+        calls = []
+
+        def fake_git(*args):
+            calls.append(args)
+            # 모든 diff --cached가 returncode=1 (변경분 있음)
+            if args[:2] == ("diff", "--cached"):
+                return MagicMock(returncode=1, stdout="", stderr="")
+            return MagicMock(returncode=0, stdout="", stderr="")
+
+        executor.run_git = fake_git
+        executor.finalize()
+
+        commit_calls = [call for call in calls if call[0] == "commit"]
+        self.assertEqual(2, len(commit_calls))
+        self.assertIn("docs: skill-test 태스크 문서 변경분을 반영한다", commit_calls[0])
+        self.assertIn("chore: mvp 실행 상태를 기록한다", commit_calls[1])
+
+        # phase index reset 호출 검증 (chore 커밋용으로 분리되었는지)
+        # task-level index와 모든 phase index를 와일드카드로 제외
+        reset_calls = [call for call in calls if call[0] == "reset"]
+        self.assertTrue(
+            any("docs/tasks/skill-test/phases/index.json" in call for call in reset_calls)
+        )
+        self.assertTrue(
+            any("docs/tasks/skill-test/phases/*/index.json" in call for call in reset_calls)
+        )
 
     def test_execute_single_step_retries_when_completed_has_no_summary(self):
         executor = self.make_executor()
@@ -808,7 +846,7 @@ class StepExecutorTest(unittest.TestCase):
     def test_resolve_phase_dir_exits_when_directory_missing(self):
         executor = self.make_executor()
         with self.assertRaises(SystemExit) as exc:
-            executor.resolve_phase_dir("docs/features/nonexistent/phases/0-mvp")
+            executor.resolve_phase_dir("docs/tasks/nonexistent/phases/0-mvp")
         self.assertEqual(1, exc.exception.code)
 
     def test_main_invalid_phase_exits(self):
