@@ -40,9 +40,13 @@ worktree 디렉토리는 repo 루트의 `worktrees/` 아래에 생성한다. `wo
 # 브랜치 생성 (develop 기준)
 git worktree add worktrees/<type>-<name> -b <type>/<name> develop
 
+# 기존 브랜치로 worktree 생성 (원격/로컬에 이미 존재하는 브랜치)
+git worktree add worktrees/<type>-<name> <type>/<name>
+
 # 예시
 git worktree add worktrees/feature-product-list -b feature/product-list develop
 git worktree add worktrees/fix-auth-token-expiry -b fix/auth-token-expiry develop
+git worktree add worktrees/feature-product-list feature/product-list
 
 # 작업 후 정리
 git worktree remove worktrees/feature-product-list
