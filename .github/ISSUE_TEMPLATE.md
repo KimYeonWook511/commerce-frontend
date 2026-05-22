@@ -11,7 +11,7 @@ Issue 제목은 `<type>: <변경 요약>` 형식으로 작성합니다.
 - chore: ESLint 설정 import 정렬 규칙 추가
 
 허용 타입:
-feat, fix, refactor, test, docs, chore
+feat, fix, refactor, test, docs, chore (자세한 내용은 docs/commit-conventions.md 참고)
 -->
 
 ## 배경
