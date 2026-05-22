@@ -135,9 +135,9 @@ class StepExecutorTest(unittest.TestCase):
 
     def write_step_output(self, *, exit_code: int = 0, stdout: str = "npm run build", stderr: str = "", last_message: str = "테스트로 npm run build를 실행했다."):
         self.write_json(
-            self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2-output.json",
+            self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3-output.json",
             {
-                "step": 2,
+                "step": 3,
                 "name": "api",
                 "exitCode": exit_code,
                 "stdout": stdout,
@@ -148,16 +148,16 @@ class StepExecutorTest(unittest.TestCase):
 
     def write_ac_output(self, *, passed: bool = True, exit_code: int = 0):
         self.write_json(
-            self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2-ac-output.json",
+            self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3-ac-output.json",
             {
-                "step": 2,
+                "step": 3,
                 "commands": ["npm run build"],
                 "results": [{"command": "npm run build", "exitCode": exit_code, "stdout": "ok", "stderr": ""}],
                 "passed": passed,
             },
         )
 
-    def write_review_output(self, step_num: int = 2):
+    def write_review_output(self, step_num: int = 3):
         self.write_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / f"step{step_num}-review-output.json",
             {
@@ -230,7 +230,7 @@ class StepExecutorTest(unittest.TestCase):
 
     def test_load_step_context_loads_agents_and_selected_docs(self):
         executor = self.make_executor()
-        step_text = (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2.md").read_text(encoding="utf-8")
+        step_text = (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3.md").read_text(encoding="utf-8")
 
         result = executor.load_step_context(step_text)
 
@@ -243,13 +243,13 @@ class StepExecutorTest(unittest.TestCase):
 
     def test_load_step_context_uses_divider(self):
         executor = self.make_executor()
-        step_text = (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2.md").read_text(encoding="utf-8")
+        step_text = (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3.md").read_text(encoding="utf-8")
         result = executor.load_step_context(step_text)
         self.assertIn("---", result)
 
     def test_load_step_context_skips_unreferenced_agents_docs(self):
         executor = self.make_executor()
-        result = executor.load_step_context("# Step 2\n\n코드를 정리하세요.")
+        result = executor.load_step_context("# Step 3\n\n코드를 정리하세요.")
         self.assertIn("기능 문서 (docs/tasks/skill-test/architecture.md)", result)
         self.assertNotIn("관련 문서 (docs/ADR.md)", result)
         self.assertNotIn("구조 규칙", result)
@@ -257,7 +257,7 @@ class StepExecutorTest(unittest.TestCase):
     def test_load_step_context_tolerates_missing_task_docs(self):
         executor = self.make_executor()
         (self.root / "docs" / "tasks" / "skill-test" / "ui-spec.md").unlink()
-        result = executor.load_step_context("# Step 2\n\n코드를 정리하세요.")
+        result = executor.load_step_context("# Step 3\n\n코드를 정리하세요.")
         self.assertIn("기능 문서 (docs/tasks/skill-test/prd.md)", result)
         self.assertNotIn("기능 문서 (docs/tasks/skill-test/ui-spec.md)", result)
 
@@ -446,7 +446,7 @@ class StepExecutorTest(unittest.TestCase):
 
     def test_check_blockers_error_exits(self):
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
-        index["steps"][2] = {"step": 2, "name": "api", "status": "error", "error_message": "fail"}
+        index["steps"][2] = {"step": 3, "name": "api", "status": "error", "error_message": "fail"}
         self.write_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json", index)
         output = io.StringIO()
         with self.assertRaises(SystemExit) as exc:
@@ -457,7 +457,7 @@ class StepExecutorTest(unittest.TestCase):
 
     def test_check_blockers_blocked_exits(self):
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
-        index["steps"][2] = {"step": 2, "name": "api", "status": "blocked", "blocked_reason": "API key"}
+        index["steps"][2] = {"step": 3, "name": "api", "status": "blocked", "blocked_reason": "API key"}
         self.write_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json", index)
         output = io.StringIO()
         with self.assertRaises(SystemExit) as exc:
@@ -510,17 +510,17 @@ class StepExecutorTest(unittest.TestCase):
         executor = self.make_executor()
         index_before = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
         self.assertNotIn("started_at", index_before["steps"][2])
-        executor.mark_step_started(2)
+        executor.mark_step_started(3)
         first = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")["steps"][2]["started_at"]
-        executor.mark_step_started(2)
+        executor.mark_step_started(3)
         second = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")["steps"][2]["started_at"]
         self.assertEqual(first, second)
 
     def test_ensure_step_file_exists_exits_when_missing(self):
         executor = self.make_executor()
-        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2.md").unlink()
+        (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3.md").unlink()
         with self.assertRaises(SystemExit) as exc:
-            executor.ensure_step_file_exists(2)
+            executor.ensure_step_file_exists(3)
         self.assertEqual(1, exc.exception.code)
 
     def test_validate_worktree_context_passes_when_in_worktree_on_work_branch(self):
@@ -554,10 +554,10 @@ class StepExecutorTest(unittest.TestCase):
         executor = self.make_executor()
         mock_result = MagicMock(returncode=0, stdout="{}", stderr="")
         with patch.object(self.execute.developer_worker.subprocess, "run", return_value=mock_result):
-            executor.run_developer_worker({"step": 2, "name": "api"}, "CONTEXT", "GUARD")
+            executor.run_developer_worker({"step": 3, "name": "api"}, "CONTEXT", "GUARD")
 
-        output = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2-output.json")
-        self.assertEqual(2, output["step"])
+        output = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3-output.json")
+        self.assertEqual(3, output["step"])
         self.assertEqual("api", output["name"])
 
     def test_progress_indicator_sets_elapsed(self):
@@ -590,7 +590,7 @@ class StepExecutorTest(unittest.TestCase):
 
         with patch.object(self.execute.git_ops, "list_worktree_paths", return_value=["src/api/skillTest.ts"]):
             with patch.object(self.execute.commit_agent, "run") as mock_commit_agent:
-                result = executor.execute_single_step({"step": 2, "name": "api"})
+                result = executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertTrue(result)
         mock_commit_agent.assert_called_once_with(executor.root, executor.phase_dir, ANY)
@@ -618,7 +618,7 @@ class StepExecutorTest(unittest.TestCase):
         self.write_ac_output()
 
         with self.assertRaises(SystemExit) as exc:
-            executor.execute_single_step({"step": 2, "name": "api"})
+            executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertEqual(2, exc.exception.code)
         task = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json")
@@ -646,7 +646,7 @@ class StepExecutorTest(unittest.TestCase):
         executor.run_acceptance_checks = MagicMock(return_value={"passed": False})
 
         with self.assertRaises(SystemExit) as exc:
-            executor.execute_single_step({"step": 2, "name": "api"})
+            executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertEqual(1, exc.exception.code)
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
@@ -745,7 +745,7 @@ class StepExecutorTest(unittest.TestCase):
         executor.run_acceptance_checks = MagicMock(return_value={"passed": True})
 
         with self.assertRaises(SystemExit) as exc:
-            executor.execute_single_step({"step": 2, "name": "api"})
+            executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertEqual(1, exc.exception.code)
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
@@ -761,7 +761,7 @@ class StepExecutorTest(unittest.TestCase):
             yield types.SimpleNamespace(elapsed=0.0)
 
         def fake_invoke(step: dict, _context: str, _guardrails: str):
-            output_path = self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step2-output.json"
+            output_path = self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3-output.json"
             output_path.unlink(missing_ok=True)
             index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
             current = next(item for item in index["steps"] if item["step"] == step["step"])
@@ -773,12 +773,12 @@ class StepExecutorTest(unittest.TestCase):
         executor.run_developer_worker = fake_invoke
 
         with self.assertRaises(SystemExit) as exc:
-            executor.execute_single_step({"step": 2, "name": "api"})
+            executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertEqual(1, exc.exception.code)
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
         self.assertEqual("error", index["steps"][2]["status"])
-        self.assertIn("step2-output.json", index["steps"][2]["error_message"])
+        self.assertIn("step3-output.json", index["steps"][2]["error_message"])
 
     def test_execute_single_step_retries_when_review_worker_rejects(self):
         executor = self.make_executor()
@@ -804,7 +804,7 @@ class StepExecutorTest(unittest.TestCase):
         with patch.object(self.execute.git_ops, "list_worktree_paths", return_value=["src/api/skillTest.ts"]):
             self.write_ac_output()
             with self.assertRaises(SystemExit) as exc:
-                executor.execute_single_step({"step": 2, "name": "api"})
+                executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertEqual(1, exc.exception.code)
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
@@ -836,7 +836,7 @@ class StepExecutorTest(unittest.TestCase):
         executor.run_acceptance_checks = fake_run_acceptance
 
         with self.assertRaises(SystemExit) as exc:
-            executor.execute_single_step({"step": 2, "name": "api"})
+            executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertEqual(1, exc.exception.code)
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
