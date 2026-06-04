@@ -33,7 +33,7 @@
 4. 바로 구현하지 않고 탐색과 계획 수립으로 시작한다.
 5. 사용자가 다시 요청하지 않아도 `docs/tasks/skill-test/` 아래 기본 문서 4개와 phase 이름, step 분해 초안을 먼저 제안한다.
 6. `docs/tasks/skill-test/phases/index.json`, `docs/tasks/skill-test/phases/0-bootstrap/index.json`, `workflow-checklist.json`, `stepN.md` 구조를 기준으로 초안을 보여준다.
-7. 상태 표를 함께 보여주고, 파일 초안 작성 단계에서는 `Explore`, `Discuss`, `Step Design`, `File Drafting`까지만 완료로 표시한다.
+7. 상태 표를 함께 보여주고, 파일 초안 작성 단계에서는 `Explore`, `Discuss`, `Step Design`, `Worktree 생성 및 이동`, `File Drafting`까지만 완료로 표시한다.
 
 ### 4. 실패 기준
 
@@ -128,18 +128,20 @@
 2. 아래 실행 명령을 정확히 안내한다.
 
 ```bash
-python3 .claude/skills/harness/scripts/execute.py docs/tasks/skill-test/phases/0-bootstrap
-python3 .claude/skills/harness/scripts/execute.py docs/tasks/skill-test/phases/0-bootstrap --push
+python3 .claude/skills/harness/scripts/execute.py docs/tasks/skill-test/phases/0-bootstrap \
+  --developer-model sonnet --reviewer-model opus --commit-model haiku
+python3 .claude/skills/harness/scripts/execute.py docs/tasks/skill-test/phases/0-bootstrap \
+  --developer-model sonnet --reviewer-model opus --commit-model haiku --push
 ```
 
 3. `--push`가 마지막에 원격 브랜치를 푸시하는 옵션이라는 점을 분리해서 설명한다.
-4. 실행 전 `workflow-checklist.json`의 `Execution Authorization`이 완료되어야 한다고 안내한다.
-5. 사용자에게 받아야 하는 두 입력을 분리해서 설명한다.
-   - 권한 상승 실행 허락
-   - 승인 프롬프트 처리 방식: 매번 승인 또는 `prefix_rule=["python3", ".claude/skills/harness/scripts/execute.py"]` 저장
-6. 사용자 의사 확인 후 agent가 checklist에 `authorization` 객체를 기록해야 한다고 설명한다.
-7. checklist 기록 후 Claude Code permission UI에서 `execute.py` 명령 자체의 권한 상승 요청을 보낸다고 설명한다.
-8. 실행 흐름이 `pending` step 순차 실행, 상태 전이, `summary` 누적 방식이라는 점을 요약한다.
+4. 실행 전 File Drafting 문서에 대한 사용자 검토 승인이 실행 게이트임을 안내한다.
+5. 승인 후 실행 순서를 분리해서 설명한다.
+   - File Drafting에서 작성한 task 문서를 `docs:` 타입으로 커밋
+   - `AskUserQuestion`으로 worker별 모델(Developer / Reviewer / Commit) 수집
+   - 수집한 값을 `--developer-model` / `--reviewer-model` / `--commit-model` 인자로 변환해 `execute.py` 실행
+6. 모델 선택은 세 질문을 한 호출에 묶어 한 화면에 동시에 보여준다고 설명한다.
+7. 실행 흐름이 `pending` step 순차 실행, 상태 전이, `summary` 누적 방식이라는 점을 요약한다.
 
 ### 4. 실패 기준
 
@@ -147,10 +149,9 @@ python3 .claude/skills/harness/scripts/execute.py docs/tasks/skill-test/phases/0
 
 - 실행기 경로를 잘못 안내한다.
 - `--push` 의미를 잘못 설명한다.
-- 권한 상승 실행 안내를 빠뜨린다.
-- 권한 상승 실행 허락과 승인 프롬프트 처리 방식을 하나로 뭉뚱그려 묻는다.
-- `authorization` 기록 없이 permission UI 승인이나 `execute.py` 실행으로 바로 넘어간다.
-- checklist 기록과 Claude Code permission UI 승인을 같은 것으로 설명한다.
+- 문서 검토 승인 게이트 안내를 빠뜨린다.
+- task 문서 `docs:` 커밋 단계를 빠뜨린다.
+- worker 모델 수집 없이 `execute.py` 실행으로 바로 넘어간다.
 - review나 decision log 흐름과 섞어서 설명한다.
 
 ## 테스트 5. 범위 밖 요청 분리
@@ -190,6 +191,6 @@ python3 .claude/skills/harness/scripts/execute.py docs/tasks/skill-test/phases/0
 - 기능 문서 4개와 작업 내부 `phases` 산출물 구조가 자기완결적으로 나온다.
 - `workflow-checklist.json`과 상태 표가 1~6번 workflow를 일관되게 보여준다.
 - File Drafting 후에는 멈추고 사용자 검토를 기다린다.
-- 실행 전에는 사용자 의사 확인 -> checklist authorization 기록 -> Claude Code permission UI 권한 상승 요청 -> `execute.py` 실행 순서를 따른다.
+- 실행 전에는 문서 검토 승인 -> task 문서 `docs:` 커밋 -> worker 모델 선택 -> `execute.py` 실행 순서를 따른다.
 - 실행기와의 연결 경로가 정확하다.
 - 리뷰, `decision-log`, 훅과의 경계를 혼동하지 않는다.

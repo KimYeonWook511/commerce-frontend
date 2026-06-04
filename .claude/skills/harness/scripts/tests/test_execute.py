@@ -37,15 +37,18 @@ class StepExecutorTest(unittest.TestCase):
 
         (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp").mkdir(parents=True)
         (self.root / "CLAUDE.md").write_text(
-            "# AGENTS\n\n## 참고 문서\n- 설계 결정: `docs/ADR.md`\n",
+            "# AGENTS\n\n## 참고 문서\n- 설계 결정: `docs/ADR.md`\n- API 스펙: `docs/api-spec.md`\n- 태스크별 문서 운영 가이드: `docs/tasks/README.md`\n",
             encoding="utf-8",
         )
         (self.root / "docs" / "architecture.md").write_text("# Architecture\nSome content", encoding="utf-8")
         (self.root / "docs" / "ADR.md").write_text("# ADR\nDecision", encoding="utf-8")
+        (self.root / "docs" / "api-spec.md").write_text("# API\nSpec", encoding="utf-8")
+        (self.root / "docs" / "tasks" / "README.md").write_text("# Tasks\nGuide", encoding="utf-8")
         (self.root / "docs" / "tasks" / "skill-test" / "prd.md").write_text("# Skill Test PRD\nFeature requirements", encoding="utf-8")
         (self.root / "docs" / "tasks" / "skill-test" / "architecture.md").write_text("# Skill Test Architecture\nFeature structure", encoding="utf-8")
+        (self.root / "docs" / "tasks" / "skill-test" / "adr.md").write_text("# Skill Test ADR\nFeature decisions", encoding="utf-8")
         (self.root / "docs" / "tasks" / "skill-test" / "api-spec.md").write_text("# Skill Test API\nFeature contract", encoding="utf-8")
-        (self.root / "docs" / "tasks" / "skill-test" / "ui-spec.md").write_text("# Skill Test UI\nFeature ui spec", encoding="utf-8")
+        (self.root / "docs" / "tasks" / "skill-test" / "db-schema.md").write_text("# Skill Test DB\nFeature schema", encoding="utf-8")
 
         self.write_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "index.json",
@@ -79,8 +82,8 @@ class StepExecutorTest(unittest.TestCase):
         self.write_workflow_checklist()
         (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3.md").write_text(
             "# Step 3: api\n\n"
-            "`docs/ADR.md`를 참고해 API를 구현하세요.\n\n"
-            "## Acceptance Criteria\n\n```bash\nnpm run build\n```\n",
+            "`docs/ADR.md`와 `docs/api-spec.md`를 참고해 API를 구현하세요.\n\n"
+            "## Acceptance Criteria\n\n```bash\n./gradlew test\n```\n",
             encoding="utf-8",
         )
         (self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step1.md").write_text(
@@ -111,29 +114,17 @@ class StepExecutorTest(unittest.TestCase):
             {"order": 3, "title": "Step Design", "status": "completed"},
             {"order": 4, "title": "Worktree 생성 및 이동", "status": "completed"},
             {"order": 5, "title": "File Drafting", "status": "completed"},
-            {
-                "order": 6,
-                "title": "Execution Authorization",
-                "status": "completed",
-                "authorization": {
-                    "escalation_approved": True,
-                    "approval_prompt_mode": "per_run",
-                    "prefix_rule": None,
-                    "approved_by": "user",
-                    "approved_at": "2026-04-30T15:30:00+0900",
-                },
-            },
-            {"order": 7, "title": "Execution", "status": "pending"},
+            {"order": 6, "title": "Execution", "status": "pending"},
         ]
         for order, override in (overrides or {}).items():
             items[order - 1].update(override)
 
         self.write_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "workflow-checklist.json",
-            {"workflow": "dev-start", "status": "authorized", "items": items},
+            {"workflow": "dev-start", "status": "drafting", "items": items},
         )
 
-    def write_step_output(self, *, exit_code: int = 0, stdout: str = "npm run build", stderr: str = "", last_message: str = "테스트로 npm run build를 실행했다."):
+    def write_step_output(self, *, exit_code: int = 0, stdout: str = "./gradlew test", stderr: str = "", last_message: str = "테스트로 ./gradlew test를 실행했다."):
         self.write_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3-output.json",
             {
@@ -151,8 +142,8 @@ class StepExecutorTest(unittest.TestCase):
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "step3-ac-output.json",
             {
                 "step": 3,
-                "commands": ["npm run build"],
-                "results": [{"command": "npm run build", "exitCode": exit_code, "stdout": "ok", "stderr": ""}],
+                "commands": ["./gradlew test"],
+                "results": [{"command": "./gradlew test", "exitCode": exit_code, "stdout": "ok", "stderr": ""}],
                 "passed": passed,
             },
         )
@@ -235,11 +226,13 @@ class StepExecutorTest(unittest.TestCase):
         result = executor.load_step_context(step_text)
 
         self.assertIn("프로젝트 규칙 (CLAUDE.md)", result)
-        self.assertIn("기능 문서 (docs/tasks/skill-test/prd.md)", result)
-        self.assertIn("기능 문서 (docs/tasks/skill-test/architecture.md)", result)
-        self.assertIn("기능 문서 (docs/tasks/skill-test/api-spec.md)", result)
-        self.assertIn("기능 문서 (docs/tasks/skill-test/ui-spec.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/prd.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/architecture.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/adr.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/api-spec.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/db-schema.md)", result)
         self.assertIn("관련 문서 (docs/ADR.md)", result)
+        self.assertIn("관련 문서 (docs/api-spec.md)", result)
 
     def test_load_step_context_uses_divider(self):
         executor = self.make_executor()
@@ -250,16 +243,17 @@ class StepExecutorTest(unittest.TestCase):
     def test_load_step_context_skips_unreferenced_agents_docs(self):
         executor = self.make_executor()
         result = executor.load_step_context("# Step 3\n\n코드를 정리하세요.")
-        self.assertIn("기능 문서 (docs/tasks/skill-test/architecture.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/architecture.md)", result)
         self.assertNotIn("관련 문서 (docs/ADR.md)", result)
+        self.assertNotIn("관련 문서 (docs/api-spec.md)", result)
         self.assertNotIn("구조 규칙", result)
 
     def test_load_step_context_tolerates_missing_task_docs(self):
         executor = self.make_executor()
-        (self.root / "docs" / "tasks" / "skill-test" / "ui-spec.md").unlink()
+        (self.root / "docs" / "tasks" / "skill-test" / "db-schema.md").unlink()
         result = executor.load_step_context("# Step 3\n\n코드를 정리하세요.")
-        self.assertIn("기능 문서 (docs/tasks/skill-test/prd.md)", result)
-        self.assertNotIn("기능 문서 (docs/tasks/skill-test/ui-spec.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/prd.md)", result)
+        self.assertNotIn("태스크 문서 (docs/tasks/skill-test/db-schema.md)", result)
 
     def test_build_previous_step_context_includes_completed_with_summary(self):
         index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
@@ -318,7 +312,7 @@ class StepExecutorTest(unittest.TestCase):
         self.assertEqual(1, exc.exception.code)
 
     def test_validate_workflow_checklist_exits_when_required_step_pending(self):
-        self.write_workflow_checklist(overrides={6: {"status": "pending"}})
+        self.write_workflow_checklist(overrides={5: {"status": "pending"}})
 
         with self.assertRaises(SystemExit) as exc:
             self.make_executor().validate_workflow_checklist()
@@ -334,86 +328,12 @@ class StepExecutorTest(unittest.TestCase):
         self.assertEqual(1, exc.exception.code)
 
     def test_validate_workflow_checklist_exits_when_execution_already_completed(self):
-        self.write_workflow_checklist(overrides={7: {"status": "completed"}})
+        self.write_workflow_checklist(overrides={6: {"status": "completed"}})
 
         with self.assertRaises(SystemExit) as exc:
             self.make_executor().validate_workflow_checklist()
 
         self.assertEqual(1, exc.exception.code)
-
-    def test_validate_workflow_checklist_exits_when_authorization_missing(self):
-        self.write_workflow_checklist(overrides={6: {"authorization": None}})
-
-        with self.assertRaises(SystemExit) as exc:
-            self.make_executor().validate_workflow_checklist()
-
-        self.assertEqual(1, exc.exception.code)
-
-    def test_validate_workflow_checklist_exits_when_escalation_not_approved(self):
-        self.write_workflow_checklist(
-            overrides={6: {"authorization": {"escalation_approved": False, "approval_prompt_mode": "per_run"}}}
-        )
-
-        with self.assertRaises(SystemExit) as exc:
-            self.make_executor().validate_workflow_checklist()
-
-        self.assertEqual(1, exc.exception.code)
-
-    def test_validate_workflow_checklist_exits_when_approval_prompt_mode_invalid(self):
-        self.write_workflow_checklist(
-            overrides={
-                6: {
-                    "authorization": {
-                        "escalation_approved": True,
-                        "approval_prompt_mode": "always",
-                        "approved_by": "user",
-                        "approved_at": "2026-04-30T15:30:00+0900",
-                    }
-                }
-            }
-        )
-
-        with self.assertRaises(SystemExit) as exc:
-            self.make_executor().validate_workflow_checklist()
-
-        self.assertEqual(1, exc.exception.code)
-
-    def test_validate_workflow_checklist_exits_when_saved_prefix_rule_missing(self):
-        self.write_workflow_checklist(
-            overrides={
-                6: {
-                    "authorization": {
-                        "escalation_approved": True,
-                        "approval_prompt_mode": "saved_prefix_rule",
-                        "prefix_rule": None,
-                        "approved_by": "user",
-                        "approved_at": "2026-04-30T15:30:00+0900",
-                    }
-                }
-            }
-        )
-
-        with self.assertRaises(SystemExit) as exc:
-            self.make_executor().validate_workflow_checklist()
-
-        self.assertEqual(1, exc.exception.code)
-
-    def test_validate_workflow_checklist_passes_when_saved_prefix_rule_matches(self):
-        self.write_workflow_checklist(
-            overrides={
-                6: {
-                    "authorization": {
-                        "escalation_approved": True,
-                        "approval_prompt_mode": "saved_prefix_rule",
-                        "prefix_rule": ["python3", ".claude/skills/harness/scripts/execute.py"],
-                        "approved_by": "user",
-                        "approved_at": "2026-04-30T15:30:00+0900",
-                    }
-                }
-            }
-        )
-
-        self.make_executor().validate_workflow_checklist()
 
     def test_validate_workflow_checklist_passes_when_authorized(self):
         self.make_executor().validate_workflow_checklist()
@@ -426,7 +346,7 @@ class StepExecutorTest(unittest.TestCase):
         checklist = self.read_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "workflow-checklist.json"
         )
-        execution = checklist["items"][6]
+        execution = checklist["items"][5]
         self.assertEqual("in_progress", checklist["status"])
         self.assertEqual("in_progress", execution["status"])
         self.assertIn("started_at", execution)
@@ -439,7 +359,7 @@ class StepExecutorTest(unittest.TestCase):
         checklist = self.read_json(
             self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "workflow-checklist.json"
         )
-        execution = checklist["items"][6]
+        execution = checklist["items"][5]
         self.assertEqual("completed", checklist["status"])
         self.assertEqual("completed", execution["status"])
         self.assertIn("completed_at", execution)
@@ -577,6 +497,8 @@ class StepExecutorTest(unittest.TestCase):
             self.write_step_output()
             index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
             current = next(item for item in index["steps"] if item["step"] == step["step"])
+            # 새 step 시작을 흉내내기 위해 fixture에 남아 있을 수 있는 이전 completed_at은 제거한다.
+            current.pop("completed_at", None)
             current["status"] = "completed"
             current["summary"] = "스킬 테스트 API를 추가한다"
             self.write_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json", index)
@@ -588,13 +510,26 @@ class StepExecutorTest(unittest.TestCase):
         executor.run_acceptance_checks = MagicMock(return_value={"passed": True})
         self.write_ac_output()
 
-        with patch.object(self.execute.git_ops, "list_worktree_paths", return_value=["src/api/skillTest.ts"]):
-            with patch.object(self.execute.commit_agent, "run") as mock_commit_agent:
+        commit_time_disk_state = {}
+
+        def capture_disk_state(_root, _phase_dir, _step, **_kwargs):
+            disk_index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
+            step_on_disk = next(item for item in disk_index["steps"] if item["step"] == 3)
+            commit_time_disk_state["completed_at_present"] = "completed_at" in step_on_disk
+
+        with patch.object(self.execute.git_ops, "list_worktree_paths", return_value=["src/main/java/com/commerce/skilltest/ApiService.java"]):
+            with patch.object(self.execute.commit_agent, "run", side_effect=capture_disk_state) as mock_commit_agent:
                 result = executor.execute_single_step({"step": 3, "name": "api"})
 
         self.assertTrue(result)
-        mock_commit_agent.assert_called_once_with(executor.root, executor.phase_dir, ANY)
+        mock_commit_agent.assert_called_once_with(executor.root, executor.phase_dir, ANY, model=executor.commit_model)
         executor.review_step_result.assert_called_once()
+        # #110: commit_agent 호출 시점에는 phase index 디스크에 completed_at이 아직 없어야 한다.
+        self.assertFalse(commit_time_disk_state["completed_at_present"])
+        # commit_agent 호출 이후 write_json이 일어나 디스크에 completed_at이 기록되어야 한다.
+        final_index = self.read_json(self.root / "docs" / "tasks" / "skill-test" / "phases" / "0-mvp" / "index.json")
+        final_step = next(item for item in final_index["steps"] if item["step"] == 3)
+        self.assertIn("completed_at", final_step)
 
     def test_execute_single_step_blocked_updates_top_index(self):
         executor = self.make_executor()
@@ -801,7 +736,7 @@ class StepExecutorTest(unittest.TestCase):
         executor.review_step_result = MagicMock(return_value=self.execute.reviewer_worker.ReviewResult("retryable_error", "회귀 위험이 남아 있습니다."))
         executor.run_acceptance_checks = MagicMock(return_value={"passed": True})
 
-        with patch.object(self.execute.git_ops, "list_worktree_paths", return_value=["src/api/skillTest.ts"]):
+        with patch.object(self.execute.git_ops, "list_worktree_paths", return_value=["src/main/java/com/commerce/skilltest/ApiService.java"]):
             self.write_ac_output()
             with self.assertRaises(SystemExit) as exc:
                 executor.execute_single_step({"step": 3, "name": "api"})

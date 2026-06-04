@@ -29,6 +29,11 @@ def build_prompt(step_name: str, summary: str) -> str:
         "금지사항:\n"
         "- git push, git pull, 브랜치 생성/변경/삭제는 절대 하지 마라.\n"
         "- commit 외 다른 git 작업은 수행하지 마라.\n"
+        "- phase index 파일(`docs/tasks/<task-name>/phases/index.json`, "
+        "`docs/tasks/<task-name>/phases/<phase-name>/index.json`)은 staging하지 마라. "
+        "두 파일은 phase 종료 시 finalize 단계에서 chore 커밋으로 한 번에 처리된다.\n"
+        "- commit body는 작성하지 마라. subject 한 줄만 작성한다. "
+        "변경 의도는 PR 본문에서 단일 관리되므로 자동화 commit에서 body를 추측해 적지 않는다.\n"
     )
 
 
@@ -43,7 +48,7 @@ def ensure_tmux_session(session: str):
         subprocess.run(["tmux", "new-session", "-d", "-s", session], capture_output=True)
 
 
-def run(root: str, phase_dir: Path, step: dict) -> None:
+def run(root: str, phase_dir: Path, step: dict, model: str = "haiku") -> None:
     """commit agent를 tmux pane에서 실행한다."""
     step_num = step["step"]
     step_name = step.get("name", f"step{step_num}")
@@ -63,7 +68,7 @@ def run(root: str, phase_dir: Path, step: dict) -> None:
     done_signal = f"{pane_name}-done-{uuid.uuid4().hex[:8]}"
 
     cmd = (
-        f"cd {root} && claude -p --dangerously-skip-permissions"
+        f"cd {root} && claude -p --dangerously-skip-permissions --model {model}"
         f" --allowedTools 'Bash(git *) Read'"
         f" < {prompt_path}"
         f" > {output_path}"

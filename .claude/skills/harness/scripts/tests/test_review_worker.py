@@ -33,11 +33,11 @@ class ReviewerWorkerTest(unittest.TestCase):
             "GUARD",
             {"step": 2, "name": "api", "status": "completed", "summary": "완료"},
             "# Step 2",
-            ["src/api/skillTest.ts"],
+            ["src/main/java/com/commerce/skilltest/ApiService.java"],
             {"step": 2, "name": "api", "exitCode": 0, "stdout": "ok", "stderr": "", "lastMessage": "done"},
-            {"step": 2, "commands": ["npm run build"], "results": [], "passed": True},
+            {"step": 2, "commands": ["./gradlew test"], "results": [], "passed": True},
         )
-        self.assertIn("skillTest.ts", prompt)
+        self.assertIn("ApiService.java", prompt)
         self.assertIn("## 변경 경로", prompt)
         self.assertIn("## Acceptance Criteria 재검증 요약", prompt)
         self.assertIn("passed=True", prompt)

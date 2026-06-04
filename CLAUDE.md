@@ -56,7 +56,6 @@ Backend API는 `api.kyw511.ddns.net`을 통해 호출한다.
 
 - 구현 전에 Plan Mode로 계획을 작성하고 `ExitPlanMode`로 사용자 승인을 받은 뒤 실행한다.
 - 사용자가 승인하기 전에는 파일을 생성하거나 수정하지 않는다.
-- `/harness` skill 사용 시 `workflow-checklist.json`의 `Execution Authorization`이 `completed`가 된 뒤에만 `execute.py`를 실행한다.
 
 ## 환경변수
 

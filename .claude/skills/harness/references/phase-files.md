@@ -73,12 +73,25 @@ step 실행 상태 파일이다.
 - `completed_at`
 - `failed_at`
 - `blocked_at`
+- `execution`: phase 최초 실행 시 `execute.py`가 1회 기록한다. 재실행 시 기존 값을 보존한다. 하위 필드는 `developer_model`, `reviewer_model`, `commit_model` (각각 `--developer-model` / `--reviewer-model` / `--commit-model` CLI 인자값)
 
 상태별 추가 필드 의미:
 
 - `summary`: 완료한 변경의 한 줄 요약
 - `error_message`: 실패 원인
 - `blocked_reason`: 사용자 개입 또는 외부 제약으로 인해 막힌 사유
+
+`execution` 필드 예:
+
+```json
+{
+  "execution": {
+    "developer_model": "sonnet",
+    "reviewer_model": "opus",
+    "commit_model": "haiku"
+  }
+}
+```
 
 ## `docs/tasks/<task-name>/phases/<phase-name>/workflow-checklist.json`
 
@@ -94,8 +107,7 @@ step 실행 상태 파일이다.
     { "order": 3, "title": "Step Design", "status": "completed" },
     { "order": 4, "title": "Worktree 생성 및 이동", "status": "completed" },
     { "order": 5, "title": "File Drafting", "status": "completed" },
-    { "order": 6, "title": "Execution Authorization", "status": "pending" },
-    { "order": 7, "title": "Execution", "status": "pending" }
+    { "order": 6, "title": "Execution", "status": "pending" }
   ]
 }
 ```
@@ -103,28 +115,9 @@ step 실행 상태 파일이다.
 필드 규칙:
 
 - `workflow`: 항상 `dev-start`
-- `status`: `drafting` | `authorized` | `in_progress` | `completed`
-- `items`: `SKILL.md`의 1~7번 Workflow 순서와 제목을 그대로 사용한다.
-- `Execution Authorization`이 `completed`이면 `authorization` 객체를 포함한다.
-
-`authorization` 예시:
-
-```json
-{
-  "order": 6,
-  "title": "Execution Authorization",
-  "status": "completed",
-  "authorization": {
-    "escalation_approved": true,
-    "approval_prompt_mode": "per_run",
-    "prefix_rule": null,
-    "approved_by": "user",
-    "approved_at": "2026-04-30T15:30:00+0900"
-  }
-}
-```
-
-`approval_prompt_mode`는 `per_run` 또는 `saved_prefix_rule`을 사용한다. `saved_prefix_rule`이면 `prefix_rule`은 `["python3", ".claude/skills/harness/scripts/execute.py"]`다.
+- `status`: `drafting` | `in_progress` | `completed`
+- `items`: `SKILL.md`의 1~6번 Workflow 순서와 제목을 그대로 사용한다.
+- `Execution`은 `execute.py`가 시작할 때 `in_progress`로, phase 종료 시 `completed`로 갱신된다. 별도 `authorization` 객체는 사용하지 않는다.
 
 ## `docs/tasks/<task-name>/phases/<phase-name>/step{N}.md`
 
@@ -245,6 +238,6 @@ python3 .claude/skills/harness/scripts/execute.py docs/tasks/<task-name>/phases/
 - `stepN-ac-output.json`: Acceptance Criteria 재실행 결과
 - `stepN-review-output.json`: reviewer worker 검토 결과
 
-위 output 파일과 `workflow-checklist.json`은 로컬 실행 추적용이며 커밋하지 않는다. phase index는 step 진행 기준으로 사용하고 phase 종료 시 커밋한다. task 문서 초안은 step 6(Execution Authorization) 완료 직후 `docs:` 커밋으로 등록한다.
+위 output 파일과 `workflow-checklist.json`은 로컬 실행 추적용이며 커밋하지 않는다. phase index는 step 진행 기준으로 사용하고 phase 종료 시 커밋한다. task 문서 초안은 step 6(Execution)에서 문서 검토 승인 직후 `docs:` 커밋으로 등록한다.
 
 이미 `completed`인 step은 phase index의 `summary`와 `completed_at`으로 확인한다. output 파일 존재 여부는 이전 step 재개 조건으로 사용하지 않는다.

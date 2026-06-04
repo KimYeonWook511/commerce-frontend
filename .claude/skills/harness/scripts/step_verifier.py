@@ -50,7 +50,7 @@ def verify_step_result(step: dict, step_text: str, output_path: Path, ac_output_
         return VerificationResult("retryable_error", "Step이 status를 completed, error, blocked 중 하나로 갱신하지 않았습니다.")
 
     if status == "completed" and exit_code != 0:
-        return VerificationResult("retryable_error", "worker 실행 exitCode가 0이 아닌데 step이 completed로 기록되었습니다.")
+        return VerificationResult("retryable_error", "Codex 실행 exitCode가 0이 아닌데 step이 completed로 기록되었습니다.")
 
     ac_commands = acceptance_runner.extract_acceptance_commands(step_text)
     if status == "completed" and ac_commands and ac_output_path is not None:

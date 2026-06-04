@@ -23,12 +23,13 @@ class StepContextTest(unittest.TestCase):
         self.task_dir = self.root / "docs" / "tasks" / "skill-test"
         self.task_dir.mkdir(parents=True)
         (self.root / "CLAUDE.md").write_text(
-            "# AGENTS\n\n## 참고 문서\n- 설계 결정: `docs/ADR.md`\n",
+            "# AGENTS\n\n## 참고 문서\n- 설계 결정: `docs/ADR.md`\n- API 스펙: `docs/api-spec.md`\n",
             encoding="utf-8",
         )
         (self.root / "docs" / "ADR.md").parent.mkdir(parents=True, exist_ok=True)
         (self.root / "docs" / "ADR.md").write_text("# ADR", encoding="utf-8")
-        for filename in ("prd.md", "architecture.md", "api-spec.md", "ui-spec.md"):
+        (self.root / "docs" / "api-spec.md").write_text("# API", encoding="utf-8")
+        for filename in ("prd.md", "architecture.md", "adr.md", "api-spec.md", "db-schema.md"):
             (self.task_dir / filename).write_text(f"# {filename}", encoding="utf-8")
 
     def tearDown(self):
@@ -37,8 +38,9 @@ class StepContextTest(unittest.TestCase):
     def test_load_step_documents_includes_task_and_referenced_docs(self):
         result = self.module.load_step_documents(self.root, self.task_dir, "`docs/ADR.md`를 읽어라.")
         self.assertIn("프로젝트 규칙 (CLAUDE.md)", result)
-        self.assertIn("기능 문서 (docs/tasks/skill-test/prd.md)", result)
+        self.assertIn("태스크 문서 (docs/tasks/skill-test/prd.md)", result)
         self.assertIn("관련 문서 (docs/ADR.md)", result)
+        self.assertNotIn("관련 문서 (docs/api-spec.md)", result)
 
     def test_list_agents_reference_docs_excludes_paths_outside_reference_section(self):
         (self.root / "docs" / "other.md").write_text("# other", encoding="utf-8")
