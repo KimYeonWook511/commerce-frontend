@@ -209,7 +209,7 @@ class StepExecutor:
         checklist_path = self.workflow_checklist_path()
         if not checklist_path.exists():
             print(f"\n  ERROR: {checklist_path.relative_to(ROOT).as_posix()} not found")
-            print("  Create workflow-checklist.json and complete Execution Authorization before running execute.py.")
+            print("  Create workflow-checklist.json and complete the dev-start workflow before running execute.py.")
             raise SystemExit(1)
 
         checklist = self.read_json(checklist_path)
@@ -219,7 +219,7 @@ class StepExecutor:
 
         items = checklist.get("items")
         if not isinstance(items, list) or len(items) != len(self.WORKFLOW_ITEMS):
-            print("\n  ERROR: workflow-checklist.json must contain the seven dev-start workflow items.")
+            print("\n  ERROR: workflow-checklist.json must contain the six dev-start workflow items.")
             raise SystemExit(1)
 
         invalid_items: list[str] = []
@@ -251,10 +251,10 @@ class StepExecutor:
             raise SystemExit(1)
 
         if incomplete_items:
-            print("\n  ERROR: dev-start workflow is not authorized for execution.")
+            print("\n  ERROR: dev-start workflow is not ready for execution.")
             for title in incomplete_items:
                 print(f"  - {title}: not completed")
-            print("  Complete document review and Execution Authorization before running execute.py.")
+            print("  Complete File Drafting and document review before running execute.py.")
             raise SystemExit(1)
 
     def update_workflow_item(self, title: str, status: str):
@@ -277,7 +277,7 @@ class StepExecutor:
             raise SystemExit(1)
 
         checklist["status"] = {
-            "pending": "authorized",
+            "pending": "drafting",
             "in_progress": "in_progress",
             "completed": "completed",
         }.get(status, checklist.get("status", "drafting"))
