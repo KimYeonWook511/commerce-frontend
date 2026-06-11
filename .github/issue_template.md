@@ -48,7 +48,7 @@ feat, fix, refactor, test, docs, chore (자세한 내용은 docs/commit-conventi
 완료 판단 기준을 구체적인 행위로 적습니다.
 - 어떤 빌드/lint/테스트가 통과해야 하는가 (예: npm run build, npm run lint)
 - 어떤 동작이 보장되어야 하는가
-- 어떤 문서가 갱신되어야 하는가 (docs/architecture.md, docs/ADR.md 등)
+- 어떤 문서가 갱신되어야 하는가 (docs/architecture.md, docs/adr.md 등)
 -->
 
 -

@@ -51,8 +51,11 @@ feat, fix, refactor, test, docs, chore
 ## 후속 작업
 
 <!--
-이 PR 작업 중 발견했으나 본 PR 범위에 포함하지 않은 항목을 적습니다.
-머지 전까지 각 항목을 별도 issue로 등록하고 번호를 채운 뒤 체크합니다.
+본 PR 머지 전까지 처리·체크되어야 하는 항목만 적습니다 (머지 조건).
+단순히 관련 있는 다른 이슈나 본 PR과 무관한 작업은 적지 않습니다.
+모든 항목이 체크되어야 머지 가능합니다.
+
+각 항목은 별도 issue로 등록하고 번호를 채운 뒤 체크합니다.
 
 예:
 - [x] auth refresh interceptor 통합 테스트 추가 → #25
@@ -65,9 +68,18 @@ feat, fix, refactor, test, docs, chore
 
 ## 문서/하네스 변경
 
-- [ ] 해당 없음
+<!--
+변경 종류로 동기화 대상을 "대조"합니다 (판단하지 말 것). CLAUDE.md "코드 변경 후 루트 문서 동기화" 표와 동일합니다.
+- 폴더 구조·레이어 책임 이동(`api/`/`hooks/`/`store/`/`components/`/`pages/`/`router/`) → docs/architecture.md 갱신
+- 상태 관리 전략·인증 흐름 변경 → docs/architecture.md 갱신
+- 설계 결정(정책·트레이드오프) → docs/adr.md append (기존 ADR 수정 금지, 새 번호 + supersede)
+- Backend API 계약 소비 방식 변경 → workspace docs/api-contract.md 계약 싱크
+- 내부 구현만(이름 정리·로직 리팩터) → 동기화 불필요 → "해당 없음"
+-->
+
+- [ ] 해당 없음 (내부 구현만 변경)
 - [ ] 태스크 문서(`docs/tasks/**`)를 함께 수정했습니다.
-- [ ] 루트 기준 문서(`docs/architecture.md`, `docs/ADR.md`, `docs/branch-conventions.md`, `docs/commit-conventions.md`, `docs/pr-conventions.md` 등)를 함께 수정했습니다.
+- [ ] 루트 기준 문서(`docs/architecture.md`, `docs/adr.md`, `docs/branch-conventions.md`, `docs/commit-conventions.md`, `docs/pr-conventions.md` 등)를 함께 수정했습니다.
 - [ ] Claude Code 하네스, hook, skill, slash command 문서(`.claude/**`)를 함께 수정했습니다.
 
 ## 테스트
