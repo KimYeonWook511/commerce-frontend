@@ -79,16 +79,24 @@ class StepExecutor:
         (3, "Step Design"),
         (4, "Worktree 생성 및 이동"),
         (5, "File Drafting"),
-        (6, "Execution Authorization"),
-        (7, "Execution"),
+        (6, "Execution"),
     ]
-    EXECUTE_PREFIX_RULE = ["python3", ".claude/skills/harness/scripts/execute.py"]
-    APPROVAL_PROMPT_MODES = {"per_run", "saved_prefix_rule"}
 
-    def __init__(self, phase_path: str, *, auto_push: bool = False):
+    def __init__(
+        self,
+        phase_path: str,
+        *,
+        auto_push: bool = False,
+        developer_model: str = "sonnet",
+        reviewer_model: str = "opus",
+        commit_model: str = "haiku",
+    ):
         self.root = str(ROOT)
         self.root_path = ROOT
         self.auto_push = auto_push
+        self.developer_model = developer_model
+        self.reviewer_model = reviewer_model
+        self.commit_model = commit_model
         self.phase_dir = self.resolve_phase_dir(phase_path)
         self.phase_relpath = self.phase_dir.relative_to(ROOT).as_posix()
         self.phase_dir_name = self.phase_dir.name
@@ -123,7 +131,7 @@ class StepExecutor:
         raise SystemExit(1)
 
     def extract_task_name(self, index: dict) -> str:
-        """phase 경로 또는 index 정보에서 작업명을 추출한다."""
+        """phase 경로 또는 index 정보에서 task명을 추출한다."""
         parts = self.phase_dir.relative_to(ROOT).parts
         if len(parts) >= 4 and parts[0] == "docs" and parts[1] == "tasks":
             return parts[2]
@@ -201,7 +209,7 @@ class StepExecutor:
         checklist_path = self.workflow_checklist_path()
         if not checklist_path.exists():
             print(f"\n  ERROR: {checklist_path.relative_to(ROOT).as_posix()} not found")
-            print("  Create workflow-checklist.json and complete Execution Authorization before running execute.py.")
+            print("  Create workflow-checklist.json and complete the dev-start workflow before running execute.py.")
             raise SystemExit(1)
 
         checklist = self.read_json(checklist_path)
@@ -211,7 +219,7 @@ class StepExecutor:
 
         items = checklist.get("items")
         if not isinstance(items, list) or len(items) != len(self.WORKFLOW_ITEMS):
-            print("\n  ERROR: workflow-checklist.json must contain the seven dev-start workflow items.")
+            print("\n  ERROR: workflow-checklist.json must contain the six dev-start workflow items.")
             raise SystemExit(1)
 
         invalid_items: list[str] = []
@@ -225,12 +233,10 @@ class StepExecutor:
                 continue
 
             status = item.get("status")
-            if expected_order <= 6 and status != "completed":
+            if expected_order <= 5 and status != "completed":
                 incomplete_items.append(expected_title)
-            if expected_order == 7 and status not in {"pending", "in_progress"}:
+            if expected_order == 6 and status not in {"pending", "in_progress"}:
                 invalid_items.append(f"{expected_order}. {expected_title} status must be pending or in_progress")
-            if expected_order == 6 and status == "completed":
-                invalid_items.extend(self.validate_execution_authorization_item(item))
 
         if invalid_items:
             print("\n  ERROR: workflow-checklist.json has invalid workflow items.")
@@ -245,36 +251,11 @@ class StepExecutor:
             raise SystemExit(1)
 
         if incomplete_items:
-            print("\n  ERROR: dev-start workflow is not authorized for execution.")
+            print("\n  ERROR: dev-start workflow is not ready for execution.")
             for title in incomplete_items:
                 print(f"  - {title}: not completed")
-            print("  Complete document review and Execution Authorization before running execute.py.")
+            print("  Complete File Drafting and document review before running execute.py.")
             raise SystemExit(1)
-
-    def validate_execution_authorization_item(self, item: dict) -> list[str]:
-        """Execution Authorization 완료 항목의 상세 승인 기록을 검증한다."""
-        errors: list[str] = []
-        authorization = item.get("authorization")
-        if not isinstance(authorization, dict):
-            return ["6. Execution Authorization authorization is required"]
-
-        if authorization.get("escalation_approved") is not True:
-            errors.append("6. Execution Authorization escalation_approved must be true")
-
-        mode = authorization.get("approval_prompt_mode")
-        if mode not in self.APPROVAL_PROMPT_MODES:
-            errors.append("6. Execution Authorization approval_prompt_mode must be per_run or saved_prefix_rule")
-        elif mode == "saved_prefix_rule" and authorization.get("prefix_rule") != self.EXECUTE_PREFIX_RULE:
-            errors.append("6. Execution Authorization prefix_rule must match execute.py command")
-        elif mode == "per_run" and authorization.get("prefix_rule") not in (None, []):
-            errors.append("6. Execution Authorization prefix_rule must be null or empty for per_run")
-
-        if authorization.get("approved_by") != "user":
-            errors.append("6. Execution Authorization approved_by must be user")
-        if not authorization.get("approved_at"):
-            errors.append("6. Execution Authorization approved_at is required")
-
-        return errors
 
     def update_workflow_item(self, title: str, status: str):
         """workflow checklist의 단일 항목 상태를 갱신한다."""
@@ -296,7 +277,7 @@ class StepExecutor:
             raise SystemExit(1)
 
         checklist["status"] = {
-            "pending": "authorized",
+            "pending": "drafting",
             "in_progress": "in_progress",
             "completed": "completed",
         }.get(status, checklist.get("status", "drafting"))
@@ -359,7 +340,7 @@ class StepExecutor:
         return git_ops.run_git(self, *args)
 
     def update_task_index(self, status: str):
-        """task 내부 phases index와 현재 phase 상태를 동기화한다."""
+        """태스크 내부 phases index와 현재 phase 상태를 동기화한다."""
         if not self.task_index_file.exists():
             return
 
@@ -419,7 +400,7 @@ class StepExecutor:
         return reviewer_guardrails.build(self.project)
 
     def verify_step_result(self, current: dict, step_text: str, *, require_acceptance: bool = False) -> step_verifier.VerificationResult:
-        """worker 실행 직후 step 상태와 output 파일을 후검증한다."""
+        """Codex 실행 직후 step 상태와 output 파일을 후검증한다."""
         ac_output_path = self.step_acceptance_output_path(current["step"]) if require_acceptance else None
         return step_verifier.verify_step_result(
             current,
@@ -443,6 +424,7 @@ class StepExecutor:
             output=output,
             ac_output=ac_output,
             guardrails_text=self.build_reviewer_guardrails(),
+            model=self.reviewer_model,
         )
 
     def run_acceptance_checks(self, current: dict, step_text: str) -> dict | None:
@@ -477,7 +459,7 @@ class StepExecutor:
 
     def run_developer_worker(self, step: dict, context_text: str, guardrails_text: str) -> dict:
         """developer worker를 실행한다."""
-        return developer_worker.run(self.root, self.phase_dir, self.write_json, step, context_text, guardrails_text)
+        return developer_worker.run(self.root, self.phase_dir, self.write_json, step, context_text, guardrails_text, model=self.developer_model)
 
     # --- header & validation ---
 
@@ -536,10 +518,21 @@ class StepExecutor:
             raise SystemExit(1)
 
     def ensure_created_at(self):
-        """phase index 최초 실행 시점을 한 번만 기록한다."""
+        """phase index 최초 실행 시점과 실행 옵션을 한 번만 기록한다."""
         index = self.read_json(self.index_file)
+        dirty = False
         if "created_at" not in index:
             index["created_at"] = self.stamp()
+            dirty = True
+        # execution 필드는 최초 1회만 기록한다. 재실행 시 기존 값을 보존해 첫 실행의 의도를 유지한다.
+        if "execution" not in index:
+            index["execution"] = {
+                "developer_model": self.developer_model,
+                "reviewer_model": self.reviewer_model,
+                "commit_model": self.commit_model,
+            }
+            dirty = True
+        if dirty:
             self.write_json(self.index_file, index)
 
     def mark_step_started(self, step_num: int):
@@ -654,9 +647,8 @@ class StepExecutor:
                     raise SystemExit(1)
 
                 current["completed_at"] = timestamp
-                self.write_json(self.index_file, index)
                 try:
-                    commit_agent.run(self.root, self.phase_dir, current)
+                    commit_agent.run(self.root, self.phase_dir, current, model=self.commit_model)
                 except Exception as e:
                     self.mark_step_error(current, str(e), timestamp)
                     self.write_json(self.index_file, index)
@@ -664,6 +656,7 @@ class StepExecutor:
                     print(f"    Error: {e}")
                     self.update_task_index("error")
                     raise SystemExit(1)
+                self.write_json(self.index_file, index)
                 print(f"  ✓ Step {step_num}: {step_name} [{elapsed}s]")
                 return True
 
@@ -766,9 +759,18 @@ def main():
     parser = argparse.ArgumentParser(description="Harness Step Executor")
     parser.add_argument("phase_dir", help="Phase path (e.g. docs/tasks/<task-name>/phases/<phase-name>)")
     parser.add_argument("--push", action="store_true", help="Push branch after completion")
+    parser.add_argument("--developer-model", default="sonnet", help="Developer worker 모델 alias 또는 full name (기본: sonnet)")
+    parser.add_argument("--reviewer-model", default="opus", help="Reviewer worker 모델 alias 또는 full name (기본: opus)")
+    parser.add_argument("--commit-model", default="haiku", help="Commit agent 모델 alias 또는 full name (기본: haiku)")
     args = parser.parse_args()
 
-    StepExecutor(args.phase_dir, auto_push=args.push).run()
+    StepExecutor(
+        args.phase_dir,
+        auto_push=args.push,
+        developer_model=args.developer_model,
+        reviewer_model=args.reviewer_model,
+        commit_model=args.commit_model,
+    ).run()
 
 
 if __name__ == "__main__":

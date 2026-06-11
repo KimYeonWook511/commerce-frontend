@@ -4,11 +4,12 @@ import re
 from pathlib import Path
 from typing import Optional
 
-FEATURE_DOC_FILES = [
+TASK_DOC_FILES = [
     "prd.md",
     "architecture.md",
+    "adr.md",
     "api-spec.md",
-    "ui-spec.md",
+    "db-schema.md",
 ]
 
 
@@ -41,9 +42,9 @@ def list_agents_reference_docs(root_path: Path) -> list[Path]:
 
 
 def list_task_docs(task_dir: Path) -> list[Path]:
-    """작업 폴더에서 기본 문서 4개 중 존재하는 문서만 순서대로 반환한다."""
+    """태스크 폴더에서 기본 문서 5개 중 존재하는 문서만 순서대로 반환한다."""
     docs: list[Path] = []
-    for filename in FEATURE_DOC_FILES:
+    for filename in TASK_DOC_FILES:
         path = task_dir / filename
         if path.exists():
             docs.append(path)
@@ -60,7 +61,7 @@ def load_step_documents(root_path: Path, task_dir: Path, step_text: str) -> str:
 
     for doc in list_task_docs(task_dir):
         rel_path = doc.relative_to(root_path).as_posix()
-        sections.append(f"## 기능 문서 ({rel_path})\n\n{doc.read_text(encoding='utf-8')}")
+        sections.append(f"## 태스크 문서 ({rel_path})\n\n{doc.read_text(encoding='utf-8')}")
 
     referenced_docs: list[Path] = []
     for doc in list_agents_reference_docs(root_path):
