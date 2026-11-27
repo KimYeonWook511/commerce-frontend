@@ -54,3 +54,6 @@ docs/spec-harness/**/phases/*/logs/
 
 ### log4brains 빌드 결과 ###
 .log4brains/
+
+### commerce-brain 연결 (brain skill이 brain 저장소를 찾는 로컬 설정) ###
+.brain
