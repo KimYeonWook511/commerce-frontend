@@ -101,7 +101,7 @@ def main():
     comments = json.loads(gh('api', f'repos/{repo}/issues/{pr}/comments', '--paginate', '--slurp'))
     mine = [c for page in comments for c in page if c['user']['login'] == me and MARKER in c['body']]
     payload = json.dumps({'body': body}, ensure_ascii=False)
-    # 조회하는 사이 push되거나 PR이 닫혔으면 쓰지 않는다. 이 확인과 쓰기 사이의 짧은 틈은 남는다
+    # 조회하는 사이 push되거나 PR이 닫혔으면 쓰지 않는다
     latest = json.loads(gh('pr', 'view', pr, '--json', 'state,headRefOid'))
     if latest['state'] != 'OPEN':
         sys.exit(f'평가 결과를 쓰지 않는다.\n- 그사이 PR #{pr}이 닫혔다')
