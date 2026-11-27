@@ -7,7 +7,7 @@
 
 ## PR 리뷰 기준
 
-- 기존 프로젝트 컨벤션과 문서화된 규칙(`docs/commit-conventions.md`, `docs/pr-conventions.md`, `docs/branch-conventions.md`, `CLAUDE.md`)을 우선합니다.
+- 기존 프로젝트 컨벤션과 문서화된 규칙(`docs/conventions/` 문서, `CLAUDE.md`)을 우선합니다.
 - React, TypeScript, Vite, TanStack Query, Zustand, Axios, Tailwind CSS, React Router 기반 frontend 프로젝트임을 전제로 리뷰합니다.
 - 서버 상태는 TanStack Query, 클라이언트 상태는 Zustand로 관리하는지 확인합니다.
 - 컴포넌트가 `apiClient`를 직접 호출하지 않고 `src/api/`를 통해 호출하는지 확인합니다.
@@ -65,8 +65,8 @@
 - suggestion 적용으로 생성되는 커밋 메시지 또는 커밋 제목은 `<type>: <subject>` 형식을 따르도록 안내합니다.
 - suggestion 커밋의 `subject`도 `~한다` 형태의 한국어 현재형 문장으로 작성합니다.
 - suggestion 커밋 메시지를 `Apply suggestion`, `Update <file>`, `Fix issue`처럼 일반적인 기본 문구로 작성하지 않습니다.
-- 추천 커밋 메시지는 `docs/commit-conventions.md`와 동일한 규칙을 따릅니다.
-- Gemini가 `docs/commit-conventions.md`를 항상 읽는다고 가정하지 말고, 이 문서의 커밋 메시지 핵심 규칙을 우선 적용합니다.
+- 추천 커밋 메시지는 `docs/conventions/commit.md`와 동일한 규칙을 따릅니다.
+- Gemini가 `docs/conventions/commit.md`를 항상 읽는다고 가정하지 말고, 이 문서의 커밋 메시지 핵심 규칙을 우선 적용합니다.
 
 예:
 
