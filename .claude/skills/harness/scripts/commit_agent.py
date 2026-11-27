@@ -13,7 +13,7 @@ def build_prompt(step_name: str, summary: str) -> str:
         f"- step 이름: {step_name}\n"
         f"- developer summary: {summary}\n\n"
         "아래를 수행하세요:\n"
-        "1. docs/commit-conventions.md를 읽어 커밋 컨벤션을 파악한다.\n"
+        "1. docs/conventions/commit.md를 읽어 커밋 컨벤션을 파악한다.\n"
         "2. git status / git diff로 실제 변경 내용을 직접 확인한다.\n"
         "3. 변경 내용과 컨벤션을 바탕으로 적절한 커밋 단위와 메시지를 스스로 판단한다.\n"
         "4. 코드 변경분과 task 문서(`docs/tasks/<task-name>/` 아래) 변경분이 모두 있고 "

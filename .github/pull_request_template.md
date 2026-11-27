@@ -1,27 +1,4 @@
-<!--
-PR 제목은 `<type>: <변경 요약>` 형식으로 작성합니다.
-변경 요약은 명사형으로 작성하고, 마침표로 끝내지 않습니다.
-
-예:
-- feat: 상품 조회 페이지 구현
-- fix: 토큰 만료 시 무한 리다이렉트 수정
-- refactor: API 클라이언트 인터셉터 구조 개선
-- test: authStore 토큰 파싱 테스트 추가
-- docs: architecture.md 보강
-- chore: ESLint 설정 import 정렬 규칙 추가
-
-허용 타입:
-feat, fix, refactor, test, docs, chore
-
-타입 선택 기준:
-- PR의 주된 변경 목적을 기준으로 선택합니다.
-- 기능 구현이 주 목적이면 docs/ 수정이 함께 있어도 feat를 사용합니다.
-- 버그 수정이 주 목적이면 fix를 사용합니다.
-- 코드 리팩토링(기능 변경 없는 구조 개선)은 refactor를 사용합니다.
-- 테스트 코드 추가 및 수정은 test를 사용합니다.
-- 설명 문서만 수정하면 docs를 사용합니다.
-- 설정, 자동화, 하네스, AI 도구 설정(skill, agent, hook, slash command), 운영성 변경이 주 목적이면 chore를 사용합니다.
--->
+<!-- 제목과 머지는 docs/conventions/pull-request.md를 따른다. -->
 
 ## 요약
 
@@ -33,68 +10,22 @@ feat, fix, refactor, test, docs, chore
 
 ## 관련 이슈
 
-<!--
-이 PR이 해결하는 기존 이슈를 명시합니다.
-- 완전 해결: `Closes #N` (머지 시 자동 close)
-- 부분 해결: `Refs #N` (수동 close 필요)
-- 여러 개일 경우 각 줄에 별도로 적습니다.
-
-예:
-- Closes #14
-- Refs #20
-
-없으면 "없음".
--->
+<!-- 이 PR이 해결하는 이슈만 적는다. 다 해결하면 `Closes #N`, 일부만 해결하면 `Refs #N`. 없으면 "없음" -->
 
 -
-
-## 후속 작업
-
-<!--
-본 PR 머지 전까지 처리·체크되어야 하는 항목만 적습니다 (머지 조건).
-단순히 관련 있는 다른 이슈나 본 PR과 무관한 작업은 적지 않습니다.
-모든 항목이 체크되어야 머지 가능합니다.
-
-각 항목은 별도 issue로 등록하고 번호를 채운 뒤 체크합니다.
-
-예:
-- [x] auth refresh interceptor 통합 테스트 추가 → #25
-- [x] product list pagination 분리 → #26
-
-없으면 "없음".
--->
-
--
-
-## 문서/하네스 변경
-
-<!--
-변경 종류로 동기화 대상을 "대조"합니다 (판단하지 말 것). CLAUDE.md "코드 변경 후 루트 문서 동기화" 표와 동일합니다.
-- 폴더 구조·레이어 책임 이동(`api/`/`hooks/`/`store/`/`components/`/`pages/`/`router/`) → docs/architecture.md 갱신
-- 상태 관리 전략·인증 흐름 변경 → docs/architecture.md 갱신
-- 설계 결정(정책·트레이드오프) → docs/adr.md append (기존 ADR 수정 금지, 새 번호 + supersede)
-- Backend API 계약 소비 방식 변경 → workspace docs/api-contract.md 계약 싱크
-- 내부 구현만(이름 정리·로직 리팩터) → 동기화 불필요 → "해당 없음"
--->
-
-- [ ] 해당 없음 (내부 구현만 변경)
-- [ ] 태스크 문서(`docs/tasks/**`)를 함께 수정했습니다.
-- [ ] 루트 기준 문서(`docs/architecture.md`, `docs/adr.md`, `docs/branch-conventions.md`, `docs/commit-conventions.md`, `docs/pr-conventions.md` 등)를 함께 수정했습니다.
-- [ ] Claude Code 하네스, hook, skill, slash command 문서(`.claude/**`)를 함께 수정했습니다.
 
 ## 테스트
 
-- [ ] 로컬에서 `npm run dev` 실행 후 화면 확인
-- [ ] 빌드 오류 없음 (`npm run build`)
-- [ ] Lint 통과 (`npm run lint`)
-- [ ] 실행하지 않았습니다.
-  - 사유:
+- [ ] `npm run build`
+- [ ] `npm run lint`
+- [ ] `npm run dev`로 화면 확인
+- [ ] 실행하지 않았다. 사유:
+
+## 확인
+
+- [ ] 루트 문서(`docs/architecture.md`)와 ADR을 변경에 맞게 고쳤다
+- [ ] 루트 문서·ADR을 고칠 변경이 아니다
 
 ## 참고
-
-<!--
-ADR, 외부 문서, 설계 결정 배경 등 리뷰어가 알면 좋은 추가 정보를 작성합니다.
-관련 이슈는 위 `## 관련 이슈` 섹션, 후속 작업은 `## 후속 작업` 섹션에 적습니다.
--->
 
 -

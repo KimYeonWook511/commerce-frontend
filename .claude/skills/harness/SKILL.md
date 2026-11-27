@@ -46,7 +46,7 @@ description: 개발 시작 전 문서 탐색, 논의, step 설계, phases 초안
 항상 먼저 아래를 읽는다.
 
 - `CLAUDE.md`
-- `docs/commit-conventions.md`
+- `docs/conventions/commit.md`
 
 그 다음 현재 작업 대상 task 문서를 먼저 읽는다.
 
@@ -172,7 +172,7 @@ task 문서 초안 커밋 대상:
 - `docs/tasks/<task-name>/phases/<phase-name>/step{N}.md`
 
 `workflow-checklist.json`은 `.gitignore`로 제외되어 자동으로 커밋에서 빠진다. 별도 처리 불필요.
-커밋 메시지 타입은 `docs:`를 사용하고 `docs/commit-conventions.md`를 따른다.
+커밋 메시지 타입은 `docs:`를 사용하고 `docs/conventions/commit.md`를 따른다.
 이 초안 커밋이 누락되면 첫 step의 commit agent가 task 문서를 step 변경분과 어색하게 섞거나 누락할 위험이 있다. `execute.py` 실행 전에 반드시 있어야 한다.
 
 #### 실행 옵션 수집

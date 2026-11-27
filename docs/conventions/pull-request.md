@@ -1,0 +1,40 @@
+# PR 컨벤션
+
+## 제목과 본문
+
+- 작업 브랜치의 PR은 base가 `develop`이다. base가 `main`인 PR은 release·hotfix 브랜치만 올린다([branch.md](branch.md)).
+- 제목은 `<type>: <요약>`이다. type은 [commit.md](commit.md)의 타입 표를 따르고 여러 종류의 커밋이 섞이면 PR의 주된 목적으로 고른다. 요약은 명사형으로 쓰고 마침표를 찍지 않는다. 예: `feat: 상품 조회 페이지 구현`
+- 본문은 `.github/pull_request_template.md`를 따른다.
+- 작업이 끝나지 않았거나 머지 전에 끝내야 할 일이 남았으면 draft로 올리고 리뷰할 수 있게 되면 ready로 바꾼다.
+
+---
+
+## 머지
+
+작업 브랜치의 PR은 squash merge로 머지한다. 머지 커밋의 제목은 PR 제목이고 본문에는 각 커밋의 제목만 남긴다. GitHub 기본값은 커밋 body까지 넣으므로 CLI로 아래처럼 머지한다.
+
+```bash
+R=KimYeonWook511/commerce-frontend
+PR=$(gh pr view <N> -R $R --json commits,headRefOid) \
+  && BODY=$(jq -r '[.commits[].messageHeadline | select(startswith("Merge branch") | not)]
+       | if length == 1 then .[0] else map("* " + .) | join("\n\n") end' <<<"$PR") \
+  && gh pr merge <N> -R $R --squash --delete-branch \
+       --body "$BODY" --match-head-commit "$(jq -r .headRefOid <<<"$PR")"
+```
+
+- `&&`로 잇는 것은 조회가 실패하면 빈 본문으로 머지되기 때문이다.
+- `--match-head-commit`은 조회한 뒤 push된 커밋이 검토 없이 들어가는 것을 막는다.
+- `-R`을 붙이면 `gh`가 원격 브랜치만 지우고 로컬 브랜치는 건드리지 않는다. 로컬 브랜치는 worktree에 체크아웃돼 있어 `gh`가 지울 수 없다.
+- develop이 앞서 있어 머지가 막히면 `gh pr update-branch <N>`으로 develop을 반영하고 CI를 다시 기다린다. 이때 생기는 `Merge branch ...` 커밋은 위 명령이 본문에서 뺀다.
+
+release·hotfix PR은 merge commit으로 머지한다. squash는 커밋을 새 커밋 하나로 다시 만들어 붙이므로, main에 squash로 넣으면 git이 develop의 커밋과 다른 커밋으로 보고 다음 배포에서 충돌이 난다. hotfix 브랜치는 develop PR까지 머지한 뒤 지우므로 `--delete-branch`를 붙이지 않는다.
+
+```bash
+gh pr merge <N> -R $R --merge --match-head-commit "$(gh pr view <N> -R $R --json headRefOid -q .headRefOid)"
+```
+
+---
+
+## 머지한 뒤
+
+이 저장소의 `pr-merge-cleanup` skill로 develop을 받고 머지된 브랜치의 worktree와 로컬 브랜치를 지운다.

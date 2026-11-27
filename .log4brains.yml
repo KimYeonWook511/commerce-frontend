@@ -1,0 +1,5 @@
+project:
+  name: commerce-frontend
+  tz: Asia/Seoul
+  adrFolder: docs/adr
+  packages: []
