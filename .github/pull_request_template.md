@@ -25,6 +25,8 @@
 
 - [ ] 루트 문서(`docs/architecture.md`)와 ADR을 변경에 맞게 고쳤다
 - [ ] 루트 문서·ADR을 고칠 변경이 아니다
+- [ ] 바꾼 문서를 `doc-review` skill로 검사했다
+- [ ] 바꾼 문서가 없다
 
 ## 참고
 
