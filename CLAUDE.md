@@ -27,6 +27,8 @@ API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://
 | --- | --- |
 | commit | `docs/conventions/commit.md` |
 | PR 생성·머지 | `docs/conventions/pull-request.md` |
+| PR 올리기 전 리뷰, Codex 리뷰, risk score | `docs/conventions/review.md` |
+| 코드 리뷰(`/code-review` 포함) | `AGENTS.md`의 Review guidelines |
 | issue 생성 | `.github/issue_template.md` |
 | 브랜치·worktree 생성 | `docs/conventions/branch.md` |
 | 상태 관리·API 호출·플랫폼 독립 레이어 | `docs/conventions/code-structure.md` |
