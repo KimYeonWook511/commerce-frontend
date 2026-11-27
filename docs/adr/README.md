@@ -66,6 +66,15 @@ docs/adr/
 
 ---
 
+## spec-harness 작업 중의 결정
+
+spec-harness로 진행하는 작업은 결정을 그 작업 폴더의 `adr.md`(`docs/spec-harness/implementations/<spec명>/adr.md`)에 생길 때마다 이어 쓴다. Root Sync 단계에서 결정 하나를 파일 하나로 `docs/adr/`에 옮긴다. 그 밖의 작업은 결정이 확정되는 PR에서 `docs/adr/`에 바로 추가한다.
+
+- 작업 폴더의 `adr.md`는 임시 보관이라 한 파일에 쌓아도 된다. 그 안의 번호는 옮길 때 사라진다.
+- 작업 폴더가 `_archive/`로 옮겨질 때 `adr.md`도 함께 간다. 정본은 `docs/adr/`의 파일이고, `_archive/`의 것은 그 결정에 어떻게 도달했는지 보여 주는 기록이다.
+
+---
+
 ## log4brains로 보기
 
 ```bash

@@ -20,7 +20,7 @@ git flow를 따른다.
 
 - `<type>/<name>` 형식이고 `name`은 kebab-case다. 예: `feature/product-list`, `fix/auth-token-expiry`
 - `type`은 `feature`·`fix`·`docs`·`chore`·`refactor`·`test` 중 하나다. 고르는 기준은 [commit.md](commit.md)의 타입 표와 같다. 단 `feat` 커밋을 담는 브랜치는 `feature/`로 쓴다.
-- 브랜치 하나에는 작업 의도 하나만 담는다. 하네스의 phase 번호는 브랜치 이름에 넣지 않는다.
+- 브랜치 하나에는 작업 의도 하나만 담는다. spec-harness의 phase 번호는 브랜치 이름에 넣지 않는다.
 
 ---
 

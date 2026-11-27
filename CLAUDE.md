@@ -16,7 +16,7 @@ API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://
 
 1. 답변은 한국어로, 코드 식별자는 영어로 쓴다.
 2. 불명확하면 구현 전에 묻는다. 쓰이지 않는 코드를 미리 만들지 않는다.
-3. 머지된 작업 기록은 고치지 않는다. 대상은 `docs/tasks/`와 기존 ADR이다(supersede할 때는 옛 ADR의 Status만 바꾼다). 머지 뒤에 바뀐 내용은 루트 문서로 남긴다.
+3. 머지된 작업 기록은 고치지 않는다. 대상은 `docs/tasks/`, `docs/spec-harness/**/_archive/`, 기존 ADR이다(supersede할 때는 옛 ADR의 Status만 바꾼다). 머지 뒤에 바뀐 내용은 루트 문서로 남긴다.
 4. 코드 주석·테스트명에 spec·ADR 내부 ID(`FR-###` 등)를 남기지 않는다. 근거가 필요하면 문장으로 적는다.
 
 ---
@@ -30,6 +30,7 @@ API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://
 | issue 생성 | `.github/issue_template.md` |
 | 브랜치·worktree 생성 | `docs/conventions/branch.md` |
 | 상태 관리·API 호출·플랫폼 독립 레이어 | `docs/conventions/code-structure.md` |
+| 결제·인증·서버 상태값 해석·비밀 값 | `docs/conventions/spec-constitution.md` |
 | ADR 작성 | `docs/adr/README.md` |
 
 ---
@@ -50,6 +51,7 @@ API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://
 
 - 코드가 위 내용을 바꾸면 같은 작업 안에서 해당 문서를 현재 상태로 갱신한다. 갱신할 때는 기억으로 다시 쓰지 말고 현재 파일과 바뀐 코드를 둘 다 보고 이번 변경분만 고친다.
 - API 계약은 기능 spec 저장소의 `api/openapi.yaml`이 정본이다. 이 저장소에는 사본을 두지 않는다.
+- spec-harness로 작업 중이면 루트 문서 갱신은 Root Sync 단계에서 한 번에 한다.
 
 ---
 
@@ -58,4 +60,11 @@ API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://
 - 표준 기술 용어(멱등, 낙관 락)는 그대로 쓰고, 흔하지 않은 비유나 압축 표현은 풀어 쓴다.
 - 영문 용어 뒤 조사는 붙여 쓴다(`store가`, `hook으로`). 의존명사와 일반 명사는 띄어 쓴다(`mock 응답`, `component 간`).
 - 도구 호출 인자와 파일 내용의 한국어는 `\uXXXX`로 이스케이프하지 않는다(`json.dump`는 `ensure_ascii=False`).
-- README·`CLAUDE.md`·`docs/conventions/`는 `##` 섹션 사이에 `---` 구분선을 넣는다. ADR은 템플릿 서식을 따른다.
+- README·`CLAUDE.md`·`docs/conventions/`는 `##` 섹션 사이에 `---` 구분선을 넣는다. spec 문서와 ADR은 각자의 템플릿 서식을 따른다.
+
+---
+
+## spec-harness
+
+- `spec-harness@KimYeonWook511-harness` 플러그인으로 동작한다. 설정은 `.spec-harness/config.json`에, 작업 공간은 `docs/spec-harness/`에 있다.
+- 기능 spec 저장소에 동결된 기능 spec을 구현하는 작업만 spec-harness의 `implement` skill로 한다. 가져온 기능 spec은 읽기만 한다.

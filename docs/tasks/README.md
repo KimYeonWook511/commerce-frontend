@@ -2,6 +2,8 @@
 
 이 문서는 태스크 단위 작업을 `docs/tasks/<task-name>/` 아래에서 어떻게 관리할지 정의한다.
 
+> **동결 안내**: `docs/tasks/`는 로컬 harness skill을 쓰던 때의 작업 기록이다. 기존 폴더는 그대로 두고 고치지 않는다. 새 작업은 spec-harness 플러그인의 작업 공간 `docs/spec-harness/`에서 한다.
+
 ## 기본 원칙
 
 - 루트 `docs/` 문서는 프로젝트 전체의 기준 문서다.
