@@ -1,0 +1,16 @@
+{
+  "rule_docs": [
+    "docs/conventions/spec-constitution.md",
+    "docs/conventions/code-structure.md"
+  ],
+  "commit_rule_docs": ["docs/conventions/commit.md"],
+  "reference_docs": ["docs/architecture.md"],
+  "merge": { "agent": "root_sync" },
+  "workspace": {
+    "mode": "worktree",
+    "base_ref": "develop",
+    "branch_pattern": "<type>/<name>",
+    "worktree_pattern": "worktrees/<type>-<name>",
+    "types": ["feature", "fix", "docs", "chore", "refactor", "test"]
+  }
+}
