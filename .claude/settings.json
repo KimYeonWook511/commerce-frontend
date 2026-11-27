@@ -12,5 +12,16 @@
       "Bash(gh api *protection*)",
       "Bash(gh api *Protection*)"
     ]
+  },
+  "enabledPlugins": {
+    "spec-harness@KimYeonWook511-harness": true
+  },
+  "extraKnownMarketplaces": {
+    "KimYeonWook511-harness": {
+      "source": {
+        "source": "github",
+        "repo": "KimYeonWook511/spec-harness-plugin"
+      }
+    }
   }
 }

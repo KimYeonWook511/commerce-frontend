@@ -51,7 +51,7 @@
 - 자세한 배경은 PR 본문에 쓰고 body에는 그 커밋에서 짚어야 할 결정과 주의사항만 남긴다.
 - body의 어미는 자유다.
 - `Closes #N` 같은 이슈 연결은 커밋 메시지에 쓰지 않는다. PR 본문의 "관련 이슈"에만 쓴다.
-- agent가 자동으로 만드는 커밋(하네스의 커밋 agent, 이 저장소의 `pr-review-resolve` skill)은 subject만 쓴다. 자동화는 변경 의도를 정확히 짚기 어려워 사실과 다른 body를 만들 수 있다.
+- agent가 자동으로 만드는 커밋(spec-harness 플러그인의 `committer` agent, 이 저장소의 `pr-review-resolve` skill)은 subject만 쓴다. 자동화는 변경 의도를 정확히 짚기 어려워 사실과 다른 body를 만들 수 있다.
 - `Co-Authored-By` 줄을 붙이지 않는다.
 
 ---

@@ -22,13 +22,24 @@ __pycache__/
 ### Claude Code 로컬 설정 ###
 .claude/settings.local.json
 
-### harness 실행 산출물 ###
+### spec-harness 진행 상태·로컬 설정 ###
+/.spec-harness/run/
+/.spec-harness/local.json
+
+### 레거시 harness 실행 산출물 ###
 docs/tasks/**/phases/**/step*-output.json
 docs/tasks/**/phases/**/step*-ac-output.json
 docs/tasks/**/phases/**/step*-review-output.json
 docs/tasks/**/phases/**/step*-raw-output.txt
 docs/tasks/**/phases/**/step*-commit-output.txt
 docs/tasks/**/phases/**/workflow-checklist.json
+
+### spec-harness 작업 공간 (정본은 추적, 진행 상태·실행 부산물만 무시) ###
+docs/spec-harness/**/workflow-checklist.json
+docs/spec-harness/**/phases/index.json
+docs/spec-harness/**/phases/*/index.json
+docs/spec-harness/**/phases/*/step*-ac-output.json
+docs/spec-harness/**/phases/*/logs/
 
 # Editor directories and files
 .vscode/*
