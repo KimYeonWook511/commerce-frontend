@@ -79,13 +79,20 @@ Backend API는 `api.kyw511.ddns.net`을 통해 호출한다.
 
 ---
 
+## 보호 장치
+
+- `main`·`develop`은 GitHub branch protection이 보호한다. 변경은 다른 브랜치에서 PR로만 반영한다.
+- 되돌릴 수 없는 명령과 보호 설정 변경은 `.claude/settings.json`의 `permissions.deny`가 막는다. 막힌 작업을 다른 경로로 돌아가지 않는다.
+
+---
+
 ## 표기·Git 세부
 
 - 한국어 문장에서 영문 용어 뒤 조사는 붙여 쓴다 (`store가`, `hook으로`, `mock은`, `render한다`). 의존명사(`자체`, `간`, `등`)나 일반 명사는 띄어 쓴다 (`mock 응답`, `component 간`).
 - 커밋 메시지에 `Co-Authored-By` 줄을 붙이지 않는다.
 - PR 머지 전략은 squash and merge를 기본으로 한다.
 - **PR 머지는 기본적으로 사용자가 직접 한다. 사용자가 명시적으로 머지를 지시하지 않는 한 agent는 PR을 직접 머지하지 않는다** (상세는 `docs/pr-conventions.md` 머지 규칙).
-- force push가 필요한 상황이 생기면 사용자에게 먼저 알리고 명시적 승인을 받는다.
+- force push가 필요하면 사용자에게 알리고 사용자가 직접 실행한다.
 
 ---
 
