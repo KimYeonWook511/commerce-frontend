@@ -40,3 +40,6 @@ docs/tasks/**/phases/**/workflow-checklist.json
 *.njsproj
 *.sln
 *.sw?
+
+### log4brains 빌드 결과 ###
+.log4brains/
