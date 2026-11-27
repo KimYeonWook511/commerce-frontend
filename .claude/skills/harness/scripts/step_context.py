@@ -23,20 +23,17 @@ def resolve_doc(root_path: Path, *candidates: str) -> Optional[Path]:
 
 
 def list_agents_reference_docs(root_path: Path) -> list[Path]:
-    """CLAUDE.md의 `참고 문서` 섹션에 나열된 markdown 경로를 반환한다."""
+    """CLAUDE.md에 나열된 markdown 경로를 반환한다."""
     claude_md = resolve_doc(root_path, "CLAUDE.md")
     if not claude_md:
         return []
 
     text = claude_md.read_text(encoding="utf-8")
-    marker = "## 참고 문서"
-    idx = text.find(marker)
-    section = text[idx:] if idx != -1 else ""
-    matches = re.findall(r"`([^`]+\.md)`", section)
+    matches = re.findall(r"`([^`]+\.md)`", text)
     docs: list[Path] = []
     for match in matches:
         path = root_path / match
-        if path.exists():
+        if path.exists() and path.resolve() != claude_md.resolve():
             docs.append(path)
     return docs
 
@@ -46,7 +43,7 @@ def list_task_docs(task_dir: Path) -> list[Path]:
     docs: list[Path] = []
     for filename in TASK_DOC_FILES:
         path = task_dir / filename
-        if path.exists():
+        if path.exists() and path.resolve() != claude_md.resolve():
             docs.append(path)
     return docs
 
