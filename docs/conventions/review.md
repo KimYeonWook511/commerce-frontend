@@ -79,7 +79,13 @@ PR의 변경이 얼마나 위험한지 0~100점으로 매겨 PR 댓글로 보여
 | 사용자 입력을 그대로 그리거나 이동에 쓰는 곳 (`dangerouslySetInnerHTML`, URL 파라미터로 정하는 이동 경로) | +5 |
 | 의존성 추가·버전 변경 (`package.json`의 `dependencies`·`devDependencies`) | +5 |
 
-**2. 📏 변경 규모 (최대 20점)**. 5파일 100줄이면 낮게, 30파일 2,000줄이면 만점에 가깝게 둔다. 큰 PR은 사람이 봐야 한다. 문서와 skill 파일도 센다. `package-lock.json`은 사람이 읽는 변경이 아니라 세지 않는다.
+**2. 📏 변경 규모 (최대 20점)**. 5파일 100줄이면 낮게, 30파일 2,000줄이면 만점에 가깝게 둔다. 큰 PR은 사람이 봐야 한다. 파일 수와 줄 수는 `.claude/skills/risk-score/scope.py`가 아래처럼 세고, 댓글에 종류별로 보여 준다.
+
+| 경로 | 세는 것 |
+| --- | --- |
+| `docs/spec-harness/` (spec 문서·`_archive`·`execution-history.json`) | 세지 않는다. 명세 단계에서 이미 검토한 작업 기록이다 |
+| `package-lock.json` | 세지 않는다. 사람이 읽는 변경이 아니다 |
+| 그 밖 (운영 코드, 설정, 문서, skill 등) | 바뀐 파일과 추가·삭제 줄을 모두 센다 |
 
 | 바뀐 파일 수 | 점수 | 바뀐 줄 수 (추가 + 삭제) | 점수 |
 | --- | --- | --- | --- |
@@ -127,4 +133,4 @@ PR의 변경이 얼마나 위험한지 0~100점으로 매겨 PR 댓글로 보여
 | 36~60 | 🟠 `risk:high` | 사람이 요약에 적힌 위험한 부분을 자세히 보고, Claude Code의 `/security-review`로 보안 리뷰를 한 번 더 한다 |
 | 61~100 | 🔴 `risk:critical` | 사람이 근거가 된 설계 기록(ADR·spec 문서)을 PR 본문에 링크하고, 그 기록과 맞춰 보며 전부 본다 |
 
-축 이름·최대 점수·단계 구간·라벨 이름을 바꾸면 `.claude/skills/risk-score/post_comment.py`도 함께 고친다.
+축 이름·최대 점수·단계 구간·라벨 이름을 바꾸면 `.claude/skills/risk-score/post_comment.py`를, 변경 규모를 세는 기준을 바꾸면 `scope.py`를 함께 고친다.
