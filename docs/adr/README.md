@@ -25,7 +25,6 @@ ADR(Architecture Decision Record)을 쓰고 관리하는 규칙이다. ADR은 `d
 docs/adr/
 ├── README.md                 ← 이 문서
 ├── index.md                  ← log4brains 첫 화면
-├── legacy-numbers.md         ← 옛 번호(ADR-NNN) → 파일 매핑
 ├── template.md
 └── YYYYMMDD-pr<번호>-<slug>.md
 ```
@@ -34,8 +33,10 @@ docs/adr/
   - `YYYYMMDD`는 결정한 날짜다. log4brains가 이 접두어로 ADR을 알아보고 타임라인을 정렬한다.
   - `pr<번호>`는 그 결정이 들어간 PR 번호다.
   - `<slug>`는 kebab-case 핵심 명사다.
+- `README.md`·`index.md`·`template.md` 말고 ADR이 아닌 문서는 이 폴더에 두지 않는다. log4brains가 ADR로 센다.
 - 한 파일에 여러 결정을 쌓지 않는다. 여러 PR이 같은 파일을 고치면 머지 충돌이 난다.
 - 목록은 손으로 관리하지 않는다. log4brains가 만든다.
+- 옛 번호(`ADR-NNN`)로 파일을 찾을 때는 [adr-legacy-numbers.md](../adr-legacy-numbers.md)를 본다.
 - 다른 문서에서 가리킬 때는 `PR#16`처럼 짧게 쓴다.
 
 ---
@@ -45,7 +46,7 @@ docs/adr/
 [template.md](template.md)를 따른다.
 
 - **제목**: 결정을 단언하는 한 문장. "캐시에 대하여"가 아니라 "토큰 재발급은 인터셉터 한 곳에서만 한다"
-- **Status**: `proposed` / `accepted` / `superseded`
+- **Status**: `proposed` / `accepted` / `superseded by [<파일 이름>](<파일 이름>.md)`
 - **Context**: 어떤 상황·제약 때문에 필요했나
 - **Decision**: 무엇을 결정했나
 - **Consequences**: 얻는 것과 감수하는 trade-off
@@ -55,14 +56,10 @@ docs/adr/
 ## 고치지 않고 대체한다
 
 - 한 번 쓴 ADR은 본문을 고치지 않는다. 생각이 바뀌면 새 ADR을 쓰고 옛 ADR은 `Status:` 줄만 바꾼다.
-- 결정 전체가 바뀌면 `superseded by [새 파일](새 파일.md)`로 적는다.
-- 일부만 바뀌면 상태는 `accepted`로 두고 무엇이 대체됐고 무엇이 남았는지 이어 적는다.
-
-  ```text
-  - Status: accepted — PR#40이 부분 대체. <대체된 부분>은 <이유>로 대체됐다([링크]). 나머지(<남은 것>)는 유지된다.
-  ```
-
-- 두 작업이 같은 ADR을 서로 다른 방향으로 대체하면 git은 충돌로 잡지 못한다. 새 ADR이 어느 ADR을 건드리는지 `Status:` 줄과 본문에 적고, 둘 이상이 같은 ADR을 건드리면 사람이 모순인지 판단한다.
+- 결정이 일부만 바뀌어도 바뀐 결정과 그대로 남는 결정을 합쳐 새 ADR을 쓰고, 옛 ADR의 `Status:`를 `superseded by [<파일 이름>](<파일 이름>.md)`로 바꾼다. 링크 글자는 `.md`를 뺀 새 파일 이름과 똑같이 적는다.
+- 무엇이 왜 바뀌었는지는 새 ADR의 Context에 적는다.
+- `Status:` 줄에는 값만 적는다. 설명을 덧붙이면 log4brains가 상태를 잘못 읽거나 사이트를 만들지 못한다.
+- 새 ADR이 어느 ADR을 건드리는지 본문에 적는다. 두 작업이 같은 ADR을 대체해 `Status:` 줄이 충돌하면 한쪽 링크만 고르지 않는다. 두 결정이 모순인지 사람이 판단하고 새 ADR 하나로 합친다.
 
 ---
 
