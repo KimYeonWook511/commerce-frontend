@@ -15,7 +15,7 @@ export default function ProductDetailPage() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: product, isLoading, isError } = useProduct(Number(productId))
-  const { mutate: createOrder, isPending: isOrdering } = useCreateOrder()
+  const { mutateAsync: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
   const [quantity, setQuantity] = useState(1)
@@ -45,15 +45,13 @@ export default function ProductDetailPage() {
       navigate('/login', { state: { from: pathname } })
       return
     }
+    // 이동은 이 화면에 있을 때만 하고, 알림은 화면을 떠나도 띄운다
     createOrder(
       { items: [{ productId: product.productId, quantity }] },
-      {
-        onSuccess: () => {
-          toast.success('주문이 생성되었습니다')
-          navigate('/orders')
-        },
-        onError: () => toast.error('주문을 만들지 못했습니다'),
-      },
+      { onSuccess: () => navigate('/orders') },
+    ).then(
+      () => toast.success('주문이 생성되었습니다'),
+      () => toast.error('주문을 만들지 못했습니다'),
     )
   }
 

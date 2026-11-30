@@ -25,14 +25,15 @@ function formatDate(isoString: string): string {
 }
 
 function OrderCard({ order }: { order: OrderSummary }) {
-  const { mutate: cancelOrder, isPending } = useCancelOrder()
+  const { mutateAsync: cancelOrder, isPending } = useCancelOrder()
   const badge = STATUS_BADGES[order.status]
 
   const handleCancel = () => {
-    cancelOrder(order.orderId, {
-      onSuccess: () => toast.success('주문이 취소되었습니다'),
-      onError: () => toast.error('주문을 취소하지 못했습니다'),
-    })
+    // mutate의 callback은 화면을 떠나면 불리지 않아 promise로 알린다
+    cancelOrder(order.orderId).then(
+      () => toast.success('주문이 취소되었습니다'),
+      () => toast.error('주문을 취소하지 못했습니다'),
+    )
   }
 
   return (
