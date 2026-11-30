@@ -12,6 +12,7 @@ src/
 ├── api/              # axios 인스턴스 + 도메인별 API 함수
 │   └── client.ts     # axios 인스턴스, 요청/응답 인터셉터
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
+├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
 ├── types/            # 공용 TypeScript 타입 정의
 ├── components/       # 재사용 가능한 UI 컴포넌트
