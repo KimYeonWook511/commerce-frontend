@@ -62,7 +62,8 @@ function OrderCard({ order }: { order: OrderSummary }) {
 }
 
 function OrderListSection() {
-  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } = useOrders()
+  const { data, isLoading, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
+    useOrders()
 
   if (isLoading) {
     return (
@@ -97,7 +98,13 @@ function OrderListSection() {
         <p className="text-center text-sm text-(--color-muted)">주문을 더 불러오지 못했습니다.</p>
       )}
       {hasNextPage && (
-        <Button variant="secondary" loading={isFetchingNextPage} onClick={() => fetchNextPage()}>
+        // fetchNextPage는 진행 중인 재조회를 취소하므로 재조회가 끝날 때까지 막는다
+        <Button
+          variant="secondary"
+          loading={isFetchingNextPage}
+          disabled={isFetching}
+          onClick={() => fetchNextPage()}
+        >
           더 보기
         </Button>
       )}
