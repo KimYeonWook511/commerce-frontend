@@ -45,7 +45,7 @@ docs/adr/
 [template.md](template.md)를 따른다.
 
 - **제목**: 결정을 단언하는 한 문장. "캐시에 대하여"가 아니라 "토큰 재발급은 인터셉터 한 곳에서만 한다"
-- **Status**: `proposed` / `accepted` / `superseded`
+- **Status**: `proposed` / `accepted` / `superseded by [<파일 이름>](<파일 이름>.md)`
 - **Context**: 어떤 상황·제약 때문에 필요했나
 - **Decision**: 무엇을 결정했나
 - **Consequences**: 얻는 것과 감수하는 trade-off
