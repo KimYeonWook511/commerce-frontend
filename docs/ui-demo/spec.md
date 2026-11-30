@@ -45,13 +45,11 @@
 - 모바일: 이미지 → 정보 1열
 
 **상태**
-- 사이즈 선택: 선택된 버튼만 primary 스타일
 - 수량: 1 ~ stockQuantity
 
 **흐름**
-1. 사이즈 미선택 + 주문 → `toast.warning("사이즈를 선택해주세요")`
-2. 비로그인 + 주문 → `/login` navigate
-3. 로그인 + 주문 → `useCreateOrder` mutation → `toast.success` → `/orders` navigate
+1. 비로그인 + 주문 → `/login` navigate
+2. 로그인 + 주문 → `useCreateOrder` mutation → `toast.success` → `/orders` navigate
 
 ---
 

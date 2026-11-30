@@ -10,7 +10,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 50,
     imageUrl: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&auto=format&fit=crop',
     category: '상의',
-    sizes: ['S', 'M', 'L', 'XL'],
   },
   {
     productId: 2,
@@ -21,7 +20,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 30,
     imageUrl: 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?w=600&auto=format&fit=crop',
     category: '상의',
-    sizes: ['S', 'M', 'L', 'XL'],
   },
   {
     productId: 3,
@@ -32,7 +30,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 40,
     imageUrl: 'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?w=600&auto=format&fit=crop',
     category: '하의',
-    sizes: ['S', 'M', 'L', 'XL'],
   },
   {
     productId: 4,
@@ -43,7 +40,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 35,
     imageUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4b5eea?w=600&auto=format&fit=crop',
     category: '하의',
-    sizes: ['S', 'M', 'L', 'XL'],
   },
   {
     productId: 5,
@@ -54,7 +50,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 20,
     imageUrl: 'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=600&auto=format&fit=crop',
     category: '아우터',
-    sizes: ['S', 'M', 'L', 'XL'],
   },
   {
     productId: 6,
@@ -65,7 +60,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 25,
     imageUrl: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600&auto=format&fit=crop',
     category: '가방',
-    sizes: ['FREE'],
   },
   {
     productId: 7,
@@ -76,7 +70,6 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 45,
     imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop',
     category: '신발',
-    sizes: ['240', '250', '260', '270', '280'],
   },
   {
     productId: 8,
@@ -87,6 +80,5 @@ export const MOCK_PRODUCTS: Product[] = [
     stockQuantity: 15,
     imageUrl: 'https://images.unsplash.com/photo-1608256246200-53e635b5b65f?w=600&auto=format&fit=crop',
     category: '신발',
-    sizes: ['240', '250', '260', '270', '280'],
   },
 ]

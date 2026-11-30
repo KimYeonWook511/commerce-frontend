@@ -18,7 +18,6 @@ export default function ProductDetailPage() {
   const { mutate: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
-  const [selectedSize, setSelectedSize] = useState<string | null>(null)
   const [quantity, setQuantity] = useState(1)
 
   if (isLoading) {
@@ -42,10 +41,6 @@ export default function ProductDetailPage() {
   const maxQty = product.stockQuantity ?? 99
 
   const handleOrder = () => {
-    if (!selectedSize) {
-      toast.warning('사이즈를 선택해주세요')
-      return
-    }
     if (!user) {
       navigate('/login', { state: { from: pathname } })
       return
@@ -95,26 +90,6 @@ export default function ProductDetailPage() {
             </div>
 
             <p className="text-sm text-(--color-muted) leading-relaxed">{product.description}</p>
-
-            {/* 사이즈 선택 */}
-            <div>
-              <p className="text-sm font-medium mb-2">사이즈</p>
-              <div className="flex flex-wrap gap-2">
-                {product.sizes.map((size) => (
-                  <button
-                    key={size}
-                    onClick={() => setSelectedSize(size)}
-                    className={`px-4 py-2 text-sm border rounded-(--radius-md) transition-colors cursor-pointer ${
-                      selectedSize === size
-                        ? 'bg-(--color-primary) text-white border-(--color-primary)'
-                        : 'border-(--color-border) hover:border-(--color-primary)'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
 
             {/* 수량 선택 */}
             <div>
