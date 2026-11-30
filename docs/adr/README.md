@@ -36,6 +36,7 @@ docs/adr/
 - `README.md`·`index.md`·`template.md` 말고 ADR이 아닌 문서는 이 폴더에 두지 않는다. log4brains가 ADR로 센다.
 - 한 파일에 여러 결정을 쌓지 않는다. 여러 PR이 같은 파일을 고치면 머지 충돌이 난다.
 - 목록은 손으로 관리하지 않는다. log4brains가 만든다.
+- 옛 번호(`ADR-NNN`)로 파일을 찾을 때는 [adr-legacy-numbers.md](../adr-legacy-numbers.md)를 본다.
 - 다른 문서에서 가리킬 때는 `PR#16`처럼 짧게 쓴다.
 
 ---
