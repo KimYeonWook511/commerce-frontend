@@ -15,10 +15,9 @@ export default function ProductDetailPage() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: product, isLoading, isError } = useProduct(Number(productId))
-  const createOrder = useCreateOrder()
+  const { mutateAsync: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
-  const [selectedSize, setSelectedSize] = useState<string | null>(null)
   const [quantity, setQuantity] = useState(1)
 
   if (isLoading) {
@@ -42,23 +41,18 @@ export default function ProductDetailPage() {
   const maxQty = product.stockQuantity ?? 99
 
   const handleOrder = () => {
-    if (!selectedSize) {
-      toast.warning('사이즈를 선택해주세요')
-      return
-    }
     if (!user) {
       navigate('/login', { state: { from: pathname } })
       return
     }
-    createOrder([
-      {
-        productId: product.productId,
-        productName: product.name,
-        size: selectedSize,
-        quantity,
-        price: product.price,
-      },
-    ])
+    // 이동은 이 화면에 있을 때만 하고, 알림은 화면을 떠나도 띄운다
+    createOrder(
+      { items: [{ productId: product.productId, quantity }] },
+      { onSuccess: () => navigate('/orders') },
+    ).then(
+      () => toast.success('주문이 생성되었습니다'),
+      () => toast.error('주문을 만들지 못했습니다'),
+    )
   }
 
   return (
@@ -95,26 +89,6 @@ export default function ProductDetailPage() {
 
             <p className="text-sm text-(--color-muted) leading-relaxed">{product.description}</p>
 
-            {/* 사이즈 선택 */}
-            <div>
-              <p className="text-sm font-medium mb-2">사이즈</p>
-              <div className="flex flex-wrap gap-2">
-                {product.sizes.map((size) => (
-                  <button
-                    key={size}
-                    onClick={() => setSelectedSize(size)}
-                    className={`px-4 py-2 text-sm border rounded-(--radius-md) transition-colors cursor-pointer ${
-                      selectedSize === size
-                        ? 'bg-(--color-primary) text-white border-(--color-primary)'
-                        : 'border-(--color-border) hover:border-(--color-primary)'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* 수량 선택 */}
             <div>
               <p className="text-sm font-medium mb-2">수량</p>
@@ -135,7 +109,7 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            <Button size="lg" className="w-full" onClick={handleOrder}>
+            <Button size="lg" className="w-full" loading={isOrdering} onClick={handleOrder}>
               주문하기
             </Button>
           </div>

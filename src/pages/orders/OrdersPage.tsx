@@ -1,9 +1,30 @@
 import { motion } from 'framer-motion'
+import { toast } from 'sonner'
+import { type OrderStatus, type OrderSummary } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
+import Spinner from '../../components/ui/Spinner'
 import { useCancelOrder, useOrders } from '../../hooks/useOrders'
+
+interface StatusBadge {
+  label: string
+  variant: 'default' | 'success' | 'danger'
+}
+
+const STATUS_BADGES: Record<OrderStatus, StatusBadge> = {
+  INIT: { label: '결제 전', variant: 'default' },
+  RECEIVED: { label: '주문접수', variant: 'default' },
+  PAID: { label: '결제완료', variant: 'success' },
+  COMPLETED: { label: '처리완료', variant: 'success' },
+  CANCELED: { label: '취소됨', variant: 'danger' },
+}
+
+function getBadge({ status, paymentStatus }: OrderSummary): StatusBadge {
+  if (status === 'INIT' && paymentStatus === 'PENDING') return { label: '결제 확인 중', variant: 'default' }
+  return STATUS_BADGES[status]
+}
 
 function formatDate(isoString: string): string {
   const d = new Date(isoString)
@@ -13,10 +34,96 @@ function formatDate(isoString: string): string {
   return `${y}.${m}.${day}`
 }
 
-export default function OrdersPage() {
-  const orders = useOrders()
-  const cancelOrder = useCancelOrder()
+function OrderCard({ order }: { order: OrderSummary }) {
+  const { mutateAsync: cancelOrder, isPending } = useCancelOrder()
+  const badge = getBadge(order)
 
+  const handleCancel = () => {
+    // mutate의 callback은 화면을 떠나면 불리지 않아 promise로 알린다
+    cancelOrder(order.orderId).then(
+      () => toast.success('주문이 취소되었습니다'),
+      () => toast.error('주문을 취소하지 못했습니다'),
+    )
+  }
+
+  return (
+    <div className="border border-(--color-border) rounded-(--radius-lg) p-5">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-sm text-(--color-muted)">{formatDate(order.orderedAt)}</span>
+        <Badge variant={badge.variant}>{badge.label}</Badge>
+      </div>
+
+      <p className="text-sm text-(--color-primary) mb-4">
+        {order.productName}
+        {order.itemCount > 1 && (
+          <span className="text-(--color-muted) ml-2">외 {order.itemCount - 1}건</span>
+        )}
+      </p>
+
+      <div className="flex items-center justify-between border-t border-(--color-border) pt-3">
+        <span className="text-sm font-semibold">총 {order.totalPrice.toLocaleString()}원</span>
+        {order.status === 'PAID' && (
+          <Button variant="secondary" size="sm" loading={isPending} onClick={handleCancel}>
+            주문 취소
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function OrderListSection() {
+  const { data, isLoading, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
+    useOrders()
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner />
+      </div>
+    )
+  }
+
+  if (!data) {
+    return <div className="py-20 text-center text-(--color-muted)">주문 내역을 불러오지 못했습니다.</div>
+  }
+
+  const orders = data.pages.flatMap((page) => page.orders)
+
+  if (orders.length === 0) {
+    return (
+      <EmptyState
+        title="주문 내역이 없습니다"
+        description="아직 주문하신 상품이 없어요."
+        action={{ label: '쇼핑하러 가기', href: '/' }}
+      />
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {orders.map((order) => (
+        <OrderCard key={order.orderId} order={order} />
+      ))}
+      {isFetchNextPageError && (
+        <p className="text-center text-sm text-(--color-muted)">주문을 더 불러오지 못했습니다.</p>
+      )}
+      {hasNextPage && (
+        // fetchNextPage는 진행 중인 재조회를 취소하므로 재조회가 끝날 때까지 막는다
+        <Button
+          variant="secondary"
+          loading={isFetchingNextPage}
+          disabled={isFetching}
+          onClick={() => fetchNextPage()}
+        >
+          더 보기
+        </Button>
+      )}
+    </div>
+  )
+}
+
+export default function OrdersPage() {
   return (
     <PageLayout>
       <motion.div
@@ -25,57 +132,7 @@ export default function OrdersPage() {
         transition={{ duration: 0.2, ease: 'easeOut' }}
       >
         <h1 className="text-xl font-bold mb-6">주문 내역</h1>
-
-        {orders.length === 0 ? (
-          <EmptyState
-            title="주문 내역이 없습니다"
-            description="아직 주문하신 상품이 없어요."
-            action={{ label: '쇼핑하러 가기', href: '/' }}
-          />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {orders.map((order) => (
-              <div
-                key={order.orderId}
-                className="border border-(--color-border) rounded-(--radius-lg) p-5"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm text-(--color-muted)">{formatDate(order.createdAt)}</span>
-                  <Badge variant={order.status === 'PAID' ? 'success' : 'danger'}>
-                    {order.status === 'PAID' ? '결제완료' : '취소됨'}
-                  </Badge>
-                </div>
-
-                <div className="flex flex-col gap-2 mb-4">
-                  {order.items.map((item) => (
-                    <div key={`${item.productId}-${item.size}`} className="flex items-center justify-between text-sm">
-                      <span className="text-(--color-primary)">
-                        {item.productName}
-                        <span className="text-(--color-muted) ml-2">/ {item.size} / {item.quantity}개</span>
-                      </span>
-                      <span className="font-medium">{(item.price * item.quantity).toLocaleString()}원</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between border-t border-(--color-border) pt-3">
-                  <span className="text-sm font-semibold">
-                    총 {order.totalPrice.toLocaleString()}원
-                  </span>
-                  {order.status === 'PAID' && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => cancelOrder(order.orderId)}
-                    >
-                      주문 취소
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <OrderListSection />
       </motion.div>
     </PageLayout>
   )

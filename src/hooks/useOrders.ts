@@ -1,27 +1,32 @@
-import { useNavigate } from 'react-router-dom'
-import { toast } from 'sonner'
-import { type MockOrderItem, useOrderStore } from '../store/orderStore'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { type CreateOrderRequest } from '../api/orders'
+import { cancelMockOrder, createMockOrder, getMockOrders } from '../mocks/orders'
+
+const ORDERS_KEY = ['orders']
 
 export function useOrders() {
-  return useOrderStore((state) => state.orders)
+  return useInfiniteQuery({
+    queryKey: ORDERS_KEY,
+    queryFn: ({ pageParam }) => getMockOrders(pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+  })
 }
 
 export function useCreateOrder() {
-  const addOrder = useOrderStore((state) => state.addOrder)
-  const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
-  return (items: MockOrderItem[]) => {
-    addOrder(items)
-    toast.success('결제가 완료되었습니다')
-    navigate('/orders')
-  }
+  return useMutation({
+    mutationFn: (body: CreateOrderRequest) => createMockOrder(body),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY }),
+  })
 }
 
 export function useCancelOrder() {
-  const cancelOrder = useOrderStore((state) => state.cancelOrder)
+  const queryClient = useQueryClient()
 
-  return (orderId: string) => {
-    cancelOrder(orderId)
-    toast.success('주문이 취소되었습니다')
-  }
+  return useMutation({
+    mutationFn: (orderId: number) => cancelMockOrder(orderId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ORDERS_KEY }),
+  })
 }
