@@ -8,12 +8,22 @@ import EmptyState from '../../components/ui/EmptyState'
 import Spinner from '../../components/ui/Spinner'
 import { useCancelOrder, useOrders } from '../../hooks/useOrders'
 
-const STATUS_BADGES: Record<OrderStatus, { label: string; variant: 'default' | 'success' | 'danger' }> = {
+interface StatusBadge {
+  label: string
+  variant: 'default' | 'success' | 'danger'
+}
+
+const STATUS_BADGES: Record<OrderStatus, StatusBadge> = {
   INIT: { label: '결제 전', variant: 'default' },
   RECEIVED: { label: '주문접수', variant: 'default' },
   PAID: { label: '결제완료', variant: 'success' },
   COMPLETED: { label: '처리완료', variant: 'success' },
   CANCELED: { label: '취소됨', variant: 'danger' },
+}
+
+function getBadge({ status, paymentStatus }: OrderSummary): StatusBadge {
+  if (status === 'INIT' && paymentStatus === 'PENDING') return { label: '결제 확인 중', variant: 'default' }
+  return STATUS_BADGES[status]
 }
 
 function formatDate(isoString: string): string {
@@ -26,7 +36,7 @@ function formatDate(isoString: string): string {
 
 function OrderCard({ order }: { order: OrderSummary }) {
   const { mutateAsync: cancelOrder, isPending } = useCancelOrder()
-  const badge = STATUS_BADGES[order.status]
+  const badge = getBadge(order)
 
   const handleCancel = () => {
     // mutate의 callback은 화면을 떠나면 불리지 않아 promise로 알린다
