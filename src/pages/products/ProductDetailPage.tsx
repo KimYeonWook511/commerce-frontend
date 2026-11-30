@@ -15,7 +15,7 @@ export default function ProductDetailPage() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: product, isLoading, isError } = useProduct(Number(productId))
-  const createOrder = useCreateOrder()
+  const { mutate: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
   const [selectedSize, setSelectedSize] = useState<string | null>(null)
@@ -50,15 +50,16 @@ export default function ProductDetailPage() {
       navigate('/login', { state: { from: pathname } })
       return
     }
-    createOrder([
+    createOrder(
+      { items: [{ productId: product.productId, quantity }] },
       {
-        productId: product.productId,
-        productName: product.name,
-        size: selectedSize,
-        quantity,
-        price: product.price,
+        onSuccess: () => {
+          toast.success('주문이 생성되었습니다')
+          navigate('/orders')
+        },
+        onError: () => toast.error('주문을 만들지 못했습니다'),
       },
-    ])
+    )
   }
 
   return (
@@ -135,7 +136,7 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            <Button size="lg" className="w-full" onClick={handleOrder}>
+            <Button size="lg" className="w-full" loading={isOrdering} onClick={handleOrder}>
               주문하기
             </Button>
           </div>

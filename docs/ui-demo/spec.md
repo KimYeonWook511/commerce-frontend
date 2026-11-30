@@ -51,7 +51,7 @@
 **흐름**
 1. 사이즈 미선택 + 주문 → `toast.warning("사이즈를 선택해주세요")`
 2. 비로그인 + 주문 → `/login` navigate
-3. 로그인 + 주문 → orderStore에 추가 → `toast.success` → `/orders` navigate
+3. 로그인 + 주문 → `useCreateOrder` mutation → `toast.success` → `/orders` navigate
 
 ---
 
@@ -83,10 +83,10 @@
 
 **구성**
 - 주문 없음: EmptyState + "쇼핑하러 가기"
-- 주문 있음: 최신순 카드 목록 (상품명/사이즈/수량, 총금액, 상태 Badge, 날짜)
+- 주문 있음: 최신순 카드 목록 (첫 상품명 외 N건, 총금액, 상태 Badge, 날짜). 다음 페이지가 있으면 "더 보기" 버튼
 
 **흐름**
-- PAID 주문 "주문 취소" 클릭 → orderStore.cancelOrder() → `toast.success`
+- PAID 주문 "주문 취소" 클릭 → `useCancelOrder` mutation → `toast.success`
 - 비로그인 접근 → PrivateRoute가 `/login` 리다이렉트
 
 ---
