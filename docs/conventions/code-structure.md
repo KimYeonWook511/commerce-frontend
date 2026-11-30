@@ -18,11 +18,23 @@
 
 ---
 
+## 데모 단계 (mock 데이터)
+
+서버 API를 연결하기 전까지 화면은 mock 데이터로 돈다. 데모는 별도 앱이나 브랜치를 두지 않고 같은 앱을 mock 데이터로 채우는 단계다.
+
+- 화면은 데모 단계에도 hook으로만 데이터를 받는다. `src/mocks/`를 화면에서 가져오지 않는다.
+- 데모 단계의 hook은 `src/mocks/`의 데이터를 돌려준다. mock은 `src/api/`의 응답 타입을 쓴다.
+- 데모 단계의 hook도 API를 연결했을 때와 같은 인자와 반환 모양으로 만든다. 서버 데이터는 TanStack Query의 query·mutation으로 돌려준다.
+- mock 데이터를 store에 두지 않는다. store에는 클라이언트 상태만 둔다.
+- API를 연결할 때는 hook 안만 서버 호출로 바꾸고 그 mock을 지운다. 화면 코드는 고치지 않는다.
+
+---
+
 ## 플랫폼 독립 레이어
 
 `src/api/`, `src/hooks/`, `src/store/`는 나중에 React Native 앱에서 그대로 다시 쓴다([ADR](../adr/20260611-pr14-platform-independent-layers.md)).
 
-- 이 세 폴더에서 `window`, `document`를 직접 참조하지 않는다.
+- 이 세 폴더와 hook이 가져오는 `src/mocks/`에서 `window`, `document`를 직접 참조하지 않는다.
 - `localStorage`는 `src/store/authStore.ts`에서만 접근한다. 저장소를 바꿀 때 이 파일 하나만 고치면 되게 하려는 것이다.
 
 ---

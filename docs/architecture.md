@@ -12,8 +12,8 @@ src/
 ├── api/              # axios 인스턴스 + 도메인별 API 함수
 │   └── client.ts     # axios 인스턴스, 요청/응답 인터셉터
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
+├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
-├── types/            # 공용 TypeScript 타입 정의
 ├── components/       # 재사용 가능한 UI 컴포넌트
 ├── pages/            # 라우트 단위 페이지 컴포넌트
 └── router/
@@ -23,7 +23,7 @@ src/
 
 ## 레이어 역할
 
-**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. `window`, `document` 참조 금지. `localStorage`는 `authStore.ts`에서만 접근.
+**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage`는 `authStore.ts`에서만 접근.
 
 **웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음.
 
