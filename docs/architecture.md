@@ -24,7 +24,7 @@ src/
 
 ## 레이어 역할
 
-**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. `window`, `document` 참조 금지. `localStorage`는 `authStore.ts`에서만 접근.
+**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage`는 `authStore.ts`에서만 접근.
 
 **웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음.
 

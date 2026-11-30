@@ -34,7 +34,7 @@
 
 `src/api/`, `src/hooks/`, `src/store/`는 나중에 React Native 앱에서 그대로 다시 쓴다([ADR](../adr/20260611-pr14-platform-independent-layers.md)).
 
-- 이 세 폴더에서 `window`, `document`를 직접 참조하지 않는다.
+- 이 세 폴더와 hook이 가져오는 `src/mocks/`에서 `window`, `document`를 직접 참조하지 않는다.
 - `localStorage`는 `src/store/authStore.ts`에서만 접근한다. 저장소를 바꿀 때 이 파일 하나만 고치면 되게 하려는 것이다.
 
 ---
