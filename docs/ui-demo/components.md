@@ -61,7 +61,7 @@ HTML `<input>` 속성 전체 전달 가능 (forwardRef). error 시 테두리 빨
 |---|---|---|
 | `size` | `'sm' \| 'md'` | `'md'` |
 
-**사용 페이지**: Button(내부), ProductDetailPage
+**사용 페이지**: Button(내부), ProductDetailPage, OrdersPage
 
 ---
 
