@@ -28,6 +28,12 @@
 - [ ] 바꾼 문서를 `doc-review` skill로 검사했다
 - [ ] 바꾼 문서가 없다
 
+## 확인이 필요한 공통 처리
+
+<!-- docs/conventions/common-handling.md의 "코드를 쓰다 만난 예외"를 따른다. spec 폴더의 common-handling-checks.md와 똑같이 `- [ ]` 항목으로 적는다. 없으면 "없음" -->
+
+-
+
 ## 참고
 
 -

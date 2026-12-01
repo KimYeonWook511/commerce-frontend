@@ -1,7 +1,8 @@
 {
   "rule_docs": [
     "docs/conventions/spec-constitution.md",
-    "docs/conventions/code-structure.md"
+    "docs/conventions/code-structure.md",
+    "docs/conventions/common-handling.md"
   ],
   "commit_rule_docs": ["docs/conventions/commit.md"],
   "reference_docs": ["docs/architecture.md"],
