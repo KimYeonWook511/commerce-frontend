@@ -33,6 +33,7 @@ API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://
 | 브랜치·worktree 생성 | `docs/conventions/branch.md` |
 | 상태 관리·API 호출·플랫폼 독립 레이어 | `docs/conventions/code-structure.md` |
 | 결제·인증·서버 상태값 해석·비밀 값 | `docs/conventions/spec-constitution.md` |
+| 예외 상황을 묻거나 정하거나 구현할 때 | `docs/conventions/common-handling.md` |
 | ADR 작성 | `docs/adr/README.md` |
 
 ---
