@@ -30,9 +30,9 @@
 
 ## 확인이 필요한 공통 처리
 
-<!-- docs/conventions/common-handling.md의 "코드를 쓰다 만난 예외"를 따른다. spec 폴더의 common-handling-checks.md와 똑같이 적는다. 없으면 "없음" -->
+<!-- docs/conventions/common-handling.md의 "코드를 쓰다 만난 예외"를 따른다. spec 폴더의 common-handling-checks.md와 똑같이 `- [ ]` 항목으로 적는다. 없으면 "없음" -->
 
-- [ ]
+-
 
 ## 참고
 
