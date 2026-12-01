@@ -24,6 +24,7 @@ Codex의 PR 리뷰와 Claude Code의 `/code-review`가 이 저장소를 리뷰�
 | 볼 것 | 문서 |
 | --- | --- |
 | 위험영역과 금전 안전 원칙 | `docs/conventions/spec-constitution.md` |
+| 예외 상황의 공통 처리 | `docs/conventions/common-handling.md` |
 | 상태 관리·API 호출·플랫폼 독립 레이어 | `docs/conventions/code-structure.md` |
 | 폴더 구조·인증 흐름·라우팅 | `docs/architecture.md` |
 | 커밋·PR 형식 | `docs/conventions/commit.md`, `docs/conventions/pull-request.md` |
