@@ -23,3 +23,6 @@ jobs:
 
       - name: 타입 체크 및 빌드
         run: npm run build
+
+      - name: 테스트
+        run: npm test
