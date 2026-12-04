@@ -29,7 +29,7 @@ export interface OrderSummary {
   /** 첫 품목의 상품 이름 */
   productName: string
   itemCount: number
-  /** 결제를 시작하지 않았으면 null */
+  /** 주문 내역에 보일 결제 구분(확인 중, 결제 완료·전부 취소, 결제 불성립)이 없으면 null */
   paymentStatus: OrderPaymentStatus | null
 }
 
