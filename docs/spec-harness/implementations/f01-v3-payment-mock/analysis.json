@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-04T00:00:00+09:00",
-  "closed_at": "2026-12-04T18:04:16.535957+09:00",
+  "closed_at": "2026-12-04T21:08:02.158588+09:00",
   "inspectors": [
     "traceability",
     "domain",
@@ -18,19 +18,19 @@
   "coverage": [],
   "fingerprint": {
     "spec.md": "24c6aa6906f7",
-    "verification.md": "2307ab29c765",
+    "verification.md": "f78245766430",
     "plan.md": "ab06b0e60884",
     "adr.md": "e62190ab07bb",
     "screens.md": "8691f20ee615",
-    "data-layer.md": "02bcabd12c7f",
+    "data-layer.md": "ebe9af5bb9b5",
     "phases/1-data/step1.md": "8c88f33fe7ef",
     "phases/1-data/step2.md": "2953b04555d1",
-    "phases/1-data/step3.md": "233da834f7f6",
+    "phases/1-data/step3.md": "a841c6954f5d",
     "phases/1-data/step4.md": "f364674dac61",
-    "phases/1-data/step5.md": "c54c25c55ab6",
-    "phases/1-data/step6.md": "dadcec6a5280",
-    "phases/2-screens/step1.md": "a4250cce9945",
-    "phases/2-screens/step2.md": "8ef85ba85a9e",
+    "phases/1-data/step5.md": "cd0ea38b13ea",
+    "phases/1-data/step6.md": "40a43793f6a5",
+    "phases/2-screens/step1.md": "06860276ebc8",
+    "phases/2-screens/step2.md": "521154e42583",
     "upstream/contract.md": "449131084888",
     "upstream/domain/README.md": "5c98a7767b39",
     "upstream/domain/member.md": "e24973a9976b",
@@ -636,7 +636,7 @@
       "spec.md",
       "verification.md"
     ],
-    "reason": "구현 spec 이름을 card-payment에서 f01-v3-payment-mock으로 바꾸며 문서 제목과 step의 관련 문서 경로만 바꿨다. 내용 변경이 없어 사용자 확인을 받고 다시 검사 없이 닫는다",
-    "at": "2026-12-04T18:04:16.526769+09:00"
+    "reason": "사용자 지시로 테스트 시간 도구를 가리키는 말 '가짜 시계'를 'fake timer'로 바꿨다. 낱말만 바뀌고 내용 변경이 없어 다시 검사 없이 닫는다",
+    "at": "2026-12-04T21:08:02.150332+09:00"
   }
 }

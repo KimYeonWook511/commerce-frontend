@@ -3160,14 +3160,14 @@
       "TR8"
     ]
   },
-  "closed_at": "2026-12-04T18:04:16.466380+09:00",
+  "closed_at": "2026-12-04T21:08:02.093477+09:00",
   "fingerprint": {
     "spec.md": "24c6aa6906f7",
-    "verification.md": "2307ab29c765",
+    "verification.md": "f78245766430",
     "plan.md": "ab06b0e60884",
     "adr.md": "e62190ab07bb",
     "screens.md": "8691f20ee615",
-    "data-layer.md": "02bcabd12c7f",
+    "data-layer.md": "ebe9af5bb9b5",
     "upstream/contract.md": "449131084888",
     "upstream/domain/README.md": "5c98a7767b39",
     "upstream/domain/member.md": "e24973a9976b",
@@ -3189,7 +3189,7 @@
       "spec.md",
       "verification.md"
     ],
-    "reason": "구현 spec 이름을 card-payment에서 f01-v3-payment-mock으로 바꾸며 문서 제목과 step의 관련 문서 경로만 바꿨다. 내용 변경이 없어 사용자 확인을 받고 다시 검사 없이 닫는다",
-    "at": "2026-12-04T18:04:16.465618+09:00"
+    "reason": "사용자 지시로 테스트 시간 도구를 가리키는 말 '가짜 시계'를 'fake timer'로 바꿨다. 낱말만 바뀌고 내용 변경이 없어 다시 검사 없이 닫는다",
+    "at": "2026-12-04T21:08:02.092699+09:00"
   }
 }
