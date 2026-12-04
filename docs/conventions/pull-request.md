@@ -6,7 +6,7 @@
 - 제목은 `<type>: <요약>`이다. type은 [commit.md](commit.md)의 타입 표를 따르고 여러 종류의 커밋이 섞이면 PR의 주된 목적으로 고른다. 요약은 명사형으로 쓰고 마침표를 찍지 않는다. `type:`을 포함해 50자 이내다. 예: `feat: 상품 조회 페이지 구현`
 - 본문은 `.github/pull_request_template.md`를 따른다.
 - PR 본문과 댓글에는 재리뷰 요청 댓글(`@codex review` 한 줄) 말고는 `@codex`를 쓰지 않는다. Codex가 작업 요청으로 읽어, Codex 작업 환경(environment)을 먼저 만들라는 안내만 남기고 리뷰하지 않는다.
-- 작업이 끝나지 않았거나 머지 전에 끝내야 할 일이 남았으면 draft로 올리고 리뷰할 수 있게 되면 ready로 바꾼다.
+- 작업이 끝나지 않았거나 머지 전에 끝내야 할 일이 남았으면 draft로 올리고 리뷰할 수 있게 되면 ready로 바꾼다. 다만 spec-harness로 만든 PR은 Root Sync(루트 문서 반영 단계)가 남아 있어도 ready로 연다. Root Sync는 PR 리뷰를 받은 뒤에 하는데, draft PR에는 Codex 리뷰가 돌지 않는다.
 - PR을 올리기 전에 [review.md](review.md)의 pre-PR 리뷰를 한 번 한다.
 
 ---
