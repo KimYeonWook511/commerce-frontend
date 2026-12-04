@@ -6,6 +6,8 @@ import ProductDetailPage from '../pages/products/ProductDetailPage'
 import LoginPage from '../pages/auth/LoginPage'
 import SignupPage from '../pages/auth/SignupPage'
 import OrdersPage from '../pages/orders/OrdersPage'
+import PaymentPage from '../pages/payments/PaymentPage'
+import PaymentResultPage from '../pages/payments/PaymentResultPage'
 import AdminProductsPage from '../pages/admin/AdminProductsPage'
 import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
@@ -17,7 +19,11 @@ const router = createBrowserRouter([
   { path: '/signup', element: <SignupPage /> },
   {
     element: <PrivateRoute />,
-    children: [{ path: '/orders', element: <OrdersPage /> }],
+    children: [
+      { path: '/orders', element: <OrdersPage /> },
+      { path: '/orders/:orderId/payment', element: <PaymentPage /> },
+      { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },
+    ],
   },
   {
     element: <AdminRoute />,
