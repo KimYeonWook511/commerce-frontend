@@ -677,7 +677,7 @@ describe('결제할 주문', () => {
     }
   })
 
-  it('진행 중인 주문 조회가 3초 간격으로 3번 다시 불러도 실패하면 불러오지 못했다고 보이고 결제하기가 없다', async () => {
+  it('진행 중인 주문 조회가 3초 간격으로 3번 다시 불러도 실패하면 불러오지 못했다고 보이고 주문 내역 링크가 있고 결제하기가 없다', async () => {
     getInProgressOrder.mockRejectedValue(LOST())
     renderPaymentPage()
     await advance(0)
@@ -690,6 +690,7 @@ describe('결제할 주문', () => {
 
     expect(getInProgressOrder).toHaveBeenCalledTimes(4)
     expect(screen.getByText('주문을 불러오지 못했습니다.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
     expect(payButton()).toBeNull()
   })
 })

@@ -39,7 +39,7 @@ function PaymentContent({ orderId }: { orderId: number }) {
       </div>
     )
   }
-  if (isFetchedAfterMount && isError) return <Message text="주문을 불러오지 못했습니다." />
+  if (isFetchedAfterMount && isError) return <Message text="주문을 불러오지 못했습니다." link={{ label: '주문 내역', to: '/orders' }} />
   if (!settled) {
     return (
       <div role="status" aria-label="불러오는 중" className="flex justify-center py-20">
