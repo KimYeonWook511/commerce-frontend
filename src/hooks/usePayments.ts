@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import {
+  focusManager,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -9,22 +11,33 @@ import {
   matchQuery,
 } from '@tanstack/react-query'
 import {
+  classifyApprovalData,
+  classifyApprovalError,
   classifyPaymentQueryError,
   classifyStartError,
   parsePayment,
   parsePaymentStart,
+  type ApprovalOutcome,
   type Payment,
+  type PaymentApproveRequest,
   type PaymentStartRequest,
   type StartFailure,
 } from '../api/payments'
 import {
   MOCK_CHECKOUT_CASES,
   MOCK_PENDING_OUTCOMES,
+  approveMockPayment,
   createMockPaymentKey,
   getMockPayment,
   startMockPayment,
 } from '../mocks/payments'
 import { useAuthStore } from '../store/authStore'
+import {
+  usePaymentApprovalStore,
+  type ApprovalRecord,
+  type ApprovalRecordState,
+} from '../store/paymentApprovalStore'
+import { ordersQueryKey } from './useOrders'
 
 const RETRY_LIMIT = 3
 const RETRY_DELAY_MS = 3_000
@@ -137,6 +150,7 @@ async function fetchPayment(
     try {
       const payment = parsePayment(await getMockPayment(paymentNumber), paymentNumber)
       if (!payment) throw new MalformedResponseError()
+      if (payment.status !== 'READY') usePaymentApprovalStore.getState().clear(paymentNumber)
       return payment
     } catch (error) {
       if (retries >= RETRY_LIMIT || classifyPaymentQueryError(error).kind !== 'failed') throw error
@@ -220,6 +234,204 @@ export function usePayment(paymentNumber: string, enabled: boolean, pollRound: n
   }, [active, email, paymentNumber, pollRound, queryClient, refetch])
 
   return query
+}
+
+/** 진행 중인지와 받은 답을 회원별로 두어, 다시 그려지거나 떠났다 돌아온 화면이 이어 받는다. */
+export const paymentApprovalMutationKey = (email: string | null, paymentNumber: string) =>
+  ['paymentApproval', email, paymentNumber] as const
+
+interface ApprovalVariables extends PaymentApproveRequest {
+  paymentNumber: string
+  /** 보낸 때의 회원. 응답은 이 회원의 key에만 넣는다 */
+  email: string
+  /** 결과를 모름 쓰기에 실패해 기록을 지운 채 보냈으면 `null`이다 */
+  requestId: string | null
+  /** 결과를 모름으로 바꾸기 직전의 기록 값 */
+  previous: ApprovalRecordState | null
+}
+
+interface ApprovalEntry {
+  id: number
+  status: 'idle' | 'pending' | 'success' | 'error'
+  variables: ApprovalVariables | undefined
+  data: ApprovalOutcome | undefined
+}
+
+const approvalStore = () => usePaymentApprovalStore.getState()
+
+const requestOf = (record: ApprovalRecord | null): PaymentApproveRequest | null =>
+  record && record.state !== 'TO_SEND' ? { paymentKey: record.paymentKey, amount: record.amount } : null
+
+const requestOfEntry = (entry: ApprovalEntry | undefined): PaymentApproveRequest | null =>
+  entry?.variables ? { paymentKey: entry.variables.paymentKey, amount: entry.variables.amount } : null
+
+const latestOf = (entries: ApprovalEntry[]): ApprovalEntry | undefined =>
+  entries.reduce<ApprovalEntry | undefined>((latest, entry) => (latest && latest.id > entry.id ? latest : entry), undefined)
+
+const toApprovalEntry = (mutation: {
+  mutationId: number
+  state: { status: ApprovalEntry['status']; variables: unknown; data: unknown }
+}): ApprovalEntry => ({
+  id: mutation.mutationId,
+  status: mutation.state.status,
+  variables: mutation.state.variables as ApprovalVariables | undefined,
+  data: mutation.state.data as ApprovalOutcome | undefined,
+})
+
+/** 화면이 그린 값이 아니라 지금의 mutation cache를 읽는다. */
+const findLatestApproval = (queryClient: QueryClient, mutationKey: QueryKey): ApprovalEntry | undefined =>
+  latestOf(
+    queryClient
+      .getMutationCache()
+      .findAll({ mutationKey, exact: true })
+      .map(toApprovalEntry),
+  )
+
+/** 기록을 지운 채 보낸 요청은 그 사이 다른 요청이 기록을 쓰지 않았을 때만 이 요청의 것으로 본다. */
+const isRecordOf = (paymentNumber: string, requestId: string | null) =>
+  (approvalStore().getRecord(paymentNumber)?.requestId ?? null) === requestId
+
+/**
+ * 받은 답을 기록과 cache에 반영하고 화면이 쓸 답을 돌려준다.
+ * 앞서 보낸 요청의 결제사 장애나 거절은 뒤 요청의 기록을 덮지 않고 화면에도 결과를 모름으로 건넨다.
+ */
+function settleApproval(queryClient: QueryClient, variables: ApprovalVariables, outcome: ApprovalOutcome): ApprovalOutcome {
+  const { paymentNumber, email, requestId, previous } = variables
+  const store = approvalStore()
+  switch (outcome.kind) {
+    case 'status':
+      store.clear(paymentNumber)
+      queryClient.setQueryData(paymentQueryKey(email, paymentNumber), outcome.payment)
+      return outcome
+    case 'pgUnavailable': {
+      // 직전 기록이 결과를 모름이거나 없었으면 앞서 보낸 요청이 늦게 처리될 수 있다.
+      const mayMark = requestId !== null && (previous === 'TO_SEND' || previous === 'PG_UNAVAILABLE')
+      return mayMark && store.markPgUnavailable(paymentNumber, requestId) === 'done' ? outcome : { kind: 'unknown' }
+    }
+    case 'rejected': {
+      // 결제를 찾을 수 없다는 거절은 다른 회원이 보낸 요청일 수 있어 기록을 그대로 둔다.
+      if (outcome.code === 'PAYMENT_NOT_FOUND' || requestId === null) {
+        return isRecordOf(paymentNumber, requestId) ? outcome : { kind: 'unknown' }
+      }
+      return store.clearForRequest(paymentNumber, requestId) === 'skipped' ? { kind: 'unknown' } : outcome
+    }
+    case 'unknown':
+      return outcome
+  }
+}
+
+/**
+ * 결제 결과 화면의 승인 요청과 결제 상태 조회.
+ * `request`는 주소의 결제 키와 결제창 금액이다. 기록이 보낼 차례일 때만 저절로 한 번 보내고, 그 뒤로는 `resend`를 부를 때만 보낸다.
+ */
+export function usePaymentApproval(paymentNumber: string, request: PaymentApproveRequest | null) {
+  const email = useMemberEmail()
+  const queryClient = useQueryClient()
+  const mutationKey = paymentApprovalMutationKey(email, paymentNumber)
+  /** 이 화면이 저절로 보낼지 판단한 결제 번호 */
+  const autoSendCheckedRef = useRef<string | null>(null)
+  const [checkedPaymentNumber, setCheckedPaymentNumber] = useState<string | null>(null)
+  const [resendFailedFor, setResendFailedFor] = useState<string | null>(null)
+  const [, rereadRecord] = useReducer((count: number) => count + 1, 0)
+
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: async (variables: ApprovalVariables): Promise<ApprovalOutcome> => {
+      let outcome: ApprovalOutcome
+      try {
+        const data = await approveMockPayment(variables.paymentNumber, {
+          paymentKey: variables.paymentKey,
+          amount: variables.amount,
+        })
+        outcome = classifyApprovalData(data, variables.paymentNumber)
+      } catch (error) {
+        outcome = classifyApprovalError(error)
+      }
+      const settled = settleApproval(queryClient, variables, outcome)
+      void queryClient.invalidateQueries({ queryKey: ordersQueryKey(variables.email) })
+      return settled
+    },
+    retry: false,
+    networkMode: 'always',
+    gcTime: Infinity,
+  })
+
+  const latest = latestOf(useMutationState({ filters: { mutationKey, exact: true }, select: toApprovalEntry }))
+  const isSending = latest?.status === 'pending'
+  const outcome = latest?.status === 'success' ? latest.data : undefined
+
+  /** 결과를 모름 쓰기에 실패하면 저절로는 보내지 않고, 다시 보내기는 기록을 지운 뒤 보낸다. 보내지 못하면 `false`다. */
+  const send = useCallback(
+    (target: PaymentApproveRequest, byBuyer: boolean): boolean => {
+      if (email === null) return false
+      const store = approvalStore()
+      const marked = store.markUnknown(paymentNumber, target)
+      let requestId: string | null = marked.requestId
+      if (!marked.written) {
+        if (!byBuyer || !store.clear(paymentNumber)) return false
+        requestId = null
+      }
+      void queryClient.cancelQueries({ queryKey: paymentQueryKey(email, paymentNumber) })
+      mutate({ ...target, paymentNumber, email, requestId, previous: marked.previous?.state ?? null })
+      return true
+    },
+    [email, mutate, paymentNumber, queryClient],
+  )
+
+  useEffect(() => {
+    if (autoSendCheckedRef.current === paymentNumber) return
+    autoSendCheckedRef.current = paymentNumber
+    const sending = findLatestApproval(queryClient, paymentApprovalMutationKey(email, paymentNumber))?.status === 'pending'
+    if (request && !sending && approvalStore().getRecord(paymentNumber)?.state === 'TO_SEND') send(request, false)
+    // 판단을 마치기 전에 조회가 나가면 승인 요청과 겹친다.
+    setCheckedPaymentNumber(paymentNumber)
+  }, [email, paymentNumber, queryClient, request, send])
+
+  useEffect(
+    () =>
+      focusManager.subscribe((focused) => {
+        if (focused) rereadRecord()
+      }),
+    [],
+  )
+
+  // 화면에 보일 값이다. 보낼지와 결제사 장애로 바꿀지는 그때 다시 읽어 정한다.
+  const record = approvalStore().getRecord(paymentNumber)
+  const isResultUnknown =
+    record?.state !== 'PG_UNAVAILABLE' &&
+    (record?.state === 'UNKNOWN' || request !== null || isSending || outcome?.kind === 'unknown')
+  const pollRound = isResultUnknown ? (outcome?.kind === 'unknown' && latest ? latest.id : 0) : null
+  const payment = usePayment(paymentNumber, checkedPaymentNumber === paymentNumber && !isSending, pollRound)
+  const rejectedCode = outcome?.kind === 'rejected' ? outcome.code : null
+
+  const resend = useCallback(() => {
+    if (findLatestApproval(queryClient, paymentApprovalMutationKey(email, paymentNumber))?.status === 'pending') return
+    const target =
+      request ??
+      requestOf(approvalStore().getRecord(paymentNumber)) ??
+      requestOfEntry(findLatestApproval(queryClient, paymentApprovalMutationKey(email, paymentNumber)))
+    if (!target) {
+      rereadRecord()
+      return
+    }
+    setResendFailedFor(send(target, true) ? null : paymentNumber)
+  }, [email, paymentNumber, queryClient, request, send])
+
+  return {
+    payment,
+    isSending,
+    record,
+    rejectedCode,
+    /** 결과를 모르는 결제다. 기록이 결제사 장애면 아니다 */
+    isResultUnknown,
+    resend,
+    /** 다시 보내기에 쓸 결제 키와 금액이 주소, 기록, 이 탭에서 지금 회원이 보낸 승인 요청 가운데 있다 */
+    canResend: (request ?? requestOf(record) ?? requestOfEntry(latest)) !== null,
+    /** 기록을 바꾸지도 지우지도 못해 다시 보내기를 보내지 못했다 */
+    resendFailed: resendFailedFor === paymentNumber,
+    /** 받은 상태나 거절로 결과가 정해져 주소에서 결제 키와 금액을 뺄 때다 */
+    shouldRemoveRequestFromUrl: (payment.data !== undefined && payment.data.status !== 'READY') || rejectedCode !== null,
+  }
 }
 
 /** mock 결제창이 고를 경우 목록과, 고른 경우를 담은 결제 키를 만든다. 서버를 연결할 때 지운다. */
