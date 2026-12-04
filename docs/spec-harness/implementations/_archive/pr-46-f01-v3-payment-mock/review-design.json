@@ -1,0 +1,3195 @@
+{
+  "stage": "Design Review",
+  "round": 5,
+  "findings": [
+    {
+      "id": "AC7",
+      "category": "회원 간 영향 · 승인 요청 기록(다시 보내기)",
+      "severity": "MEDIUM",
+      "location": "data-layer.md#승인 요청 기록, screens.md#화면별 상태(아직 확인하지 못함), screens.md#다시 보내기 문단, adr.md#ADR-L1",
+      "summary": "회원을 가리지 않는 결과를 모름·결제사 장애 기록 때문에, 첫 조회가 실패한 다음 회원 화면에 앞 회원 결제의 다시 보내기가 보이고, 그 거절로 앞 회원의 기록이 지워지는데 설계의 회원 간 안전 문장은 이 경로를 다루지 않는다",
+      "scenario": "공용 PC에서 A의 승인 요청 결과를 모름 → A 로그아웃, B 로그인 → B가 뒤로 가기로 A의 결제 결과 주소에 들어가고 첫 조회가 실패 → 아직 확인하지 못함과 다시 보내기가 보임 → B가 누르면 PAYMENT_NOT_FOUND로 거절되고 A의 기록이 지워짐 → A가 결제 키 없는 주소로 다시 열면 결제 대기만 보인다",
+      "evidence": "data-layer.md 회원 간 문장은 저절로 보내기만 다룸; screens.md 결과를 모르는 결제 정의·아직 확인하지 못함 행·다시 보내기 문단; data-layer.md '그 밖의 거절: 기록을 지운다'",
+      "same_kind": [
+        "adr.md ADR-L1 결과에 거절 뒤 기록 삭제 영향이 없다",
+        "기록이 결제사 장애일 때도 같다"
+      ],
+      "recommendation_kind": "weaken",
+      "recommendation": "회원 간 문장을 넓혀 이 경로를 적고, 거절로 앞 회원 기록이 지워지는 것을 받아들일지(D1·ADR-L1 한계와 같음) 승인 요청의 PAYMENT_NOT_FOUND는 기록을 지우지 않게 할지 사용자가 고른다",
+      "origin": "changed",
+      "carried_disposition": "2회차 AC4 결정은 다투지 않는다",
+      "inspector": "access-control",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. 승인 요청의 PAYMENT_NOT_FOUND는 기록을 지우지 않는다. 회원 간 문장을 고치고 P-SCN-017에 hook 테스트를 더한다"
+    },
+    {
+      "id": "CL30",
+      "category": "같은 개념 다른 범위·이름(결과를 모르는 결제)",
+      "severity": "MEDIUM",
+      "location": "screens.md#결과를 모르는 결제 정의, spec.md#P-FR-007·P-FR-020, data-layer.md",
+      "summary": "'결과를 모르는 결제'가 결제사 장애 기록을 포함해 이름과 구성원이 어긋나고, 다른 문서의 '결과를 모를 때' 류 표현과 같은지 갈린다",
+      "scenario": "기록이 결제사 장애이고 READY인 화면을 새로고침하면 정의로는 30초 조회, P-FR-020으로는 조회하지 않는 쪽으로 읽혀 구현이 갈린다",
+      "evidence": "screens.md 정의; spec.md P-FR-020; P-SCN-010 '결과를 모름으로 남은 결제사 장애'",
+      "same_kind": [
+        "data-layer.md의 '결과를 모를 때' 표현들",
+        "spec.md P-FR-020"
+      ],
+      "recommendation_kind": "weaken",
+      "recommendation": "정의에서 결제사 장애 기록을 빼고 결제사 장애 화면의 조회 여부와 조회 실패 때 화면을 screens.md 한 곳에 정하며, 다른 문서 표현을 맞춘다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "명료성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. 정의에서 결제사 장애 기록을 빼고 그 결제는 30초 조회를 하지 않으며, 첫 조회가 끝내 실패하면 아직 확인하지 못함을 보인다고 screens.md에 적고 spec.md 공통 처리·P-SCN-010·016·019를 맞춘다"
+    },
+    {
+      "id": "CL31",
+      "category": "측정 기준 없는 요구(진행 상태의 범위와 보존 기간)",
+      "severity": "MEDIUM",
+      "location": "data-layer.md#조회와 승인 요청이 겹칠 때, screens.md#정의 셋째 조건·다시 보내기 문단",
+      "summary": "mutation cache의 답이 얼마나 남는지, '이 화면이 보낸'이 어디까지인지, 끝난 요청의 답을 새로 연 화면이 쓰는지 정해지지 않았다",
+      "scenario": "기록이 지워진 채 보낸 다시 보내기의 응답을 잃고 떠났다 돌아오면 gcTime(5분)에 따라 화면이 갈린다",
+      "evidence": "data-layer.md mutation cache 문장; screens.md 정의 셋째",
+      "same_kind": [
+        "P-SCN-002·022·028"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "범위를 '이 탭에서 같은 회원이 보낸 것'으로 쓰고 보존 기간을 정하거나 진행 중에만 쓴다고 줄인다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "명료성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "CF21과 같이 고친다"
+    },
+    {
+      "id": "CL32",
+      "category": "대상 없는 요구(더 나가지 않는다)",
+      "severity": "MEDIUM",
+      "location": "spec.md#P-FR-004, plan.md#원칙 점검, verification.md#P-SCN-001",
+      "summary": "P-FR-004의 '더 나가지 않는다'가 저절로 보내는 것만인지 구매자가 누른 것까지인지 적혀 있지 않다",
+      "scenario": "새로고침 뒤 다시 보내기를 누를 때 구현자마다 막거나 보낸다",
+      "evidence": "spec.md P-FR-004; P-SCN-004",
+      "same_kind": [
+        "plan.md 원칙 점검",
+        "P-SCN-001·002"
+      ],
+      "recommendation_kind": "weaken",
+      "recommendation": "새로고침·뒤로 가기·다시 연 화면은 저절로 보내지 않고, 구매자가 누른 것은 한 번 나가며, 연타는 처리하는 동안 막는다로 대상을 붙인다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "명료성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. P-FR-004를 저절로 보내지 않음·한 번 누르면 한 번·처리 중 연타 막음으로 대상을 붙이고 plan.md 원칙 점검을 맞춘다"
+    },
+    {
+      "id": "CL33",
+      "category": "문서끼리 충돌(다시 보내기가 보이는 조건)",
+      "severity": "LOW",
+      "location": "screens.md#화면별 상태, 다시 보내기 문단",
+      "summary": "상태 행은 다시 보내기를 항상 보이고 문단은 결제 키가 없으면 숨긴다고 하는데 숨기는 경우가 언제인지 없다",
+      "scenario": "행만 보고 항상 그리면 보낼 키가 없다",
+      "evidence": "screens.md 두 행과 문단",
+      "same_kind": [
+        "spec.md F01-FR-022 행"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "두 행에 '(결제 키가 있을 때)'를 붙이고 숨기는 경우의 예를 적는다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "명료성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. 상태 표에 '(결제 키가 있을 때)'를 붙이고 숨는 경우의 예를 적는다"
+    },
+    {
+      "id": "CL34",
+      "category": "문서끼리 충돌(Clarifications)",
+      "severity": "LOW",
+      "location": "spec.md#Clarifications Session 2026-12-01",
+      "summary": "'결제 키 없이 연 결제 결과 화면이 READY면 결제 대기'가 조건 없이 남아 새 정의와 충돌한다",
+      "scenario": "이 절을 먼저 읽은 구현자가 기록이 결과를 모름인 화면도 결제 대기로 만든다",
+      "evidence": "spec.md Clarifications 2026-12-01",
+      "same_kind": [],
+      "recommendation_kind": "weaken",
+      "recommendation": "그 줄을 결과를 모르는 결제가 아닌 경우로 맞춘다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "명료성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. Clarifications 2026-12-01 답에 조건을 붙인다"
+    },
+    {
+      "id": "CF21",
+      "category": "결과를 모름 상태 유실(떠났다 돌아온 화면·mutation cache 보관 기간)",
+      "severity": "MEDIUM",
+      "location": "screens.md#결과를 모르는 결제 정의·다시 보내기 문단, data-layer.md#조회와 승인 요청이 겹칠 때, verification.md#P-SCN-004",
+      "summary": "'이 화면이 보낸 승인 요청'이 떠났다 돌아온 화면까지 포함하는지와 mutation cache를 얼마나 남기는지가 정해지지 않아, 기록 없이 보낸 다시 보내기의 결과를 모르는 결제가 다시 그려지면 결제 대기로 보일 수 있다",
+      "scenario": "키 없는 주소에서 기록 쓰기 실패·지우기 성공으로 다시 보내기 → 응답 잃음 → 주문 내역 갔다 뒤로 가기 → 인스턴스로 읽는 구현이나 gcTime 5분 지난 경우 결제 대기",
+      "evidence": "screens.md 정의 셋째·다시 보내기 문단; data-layer.md mutation cache 문장에 보관 기간 없음; P-SCN-004는 같은 화면만",
+      "same_kind": [
+        "떠났다 돌아온 화면의 다시 보내기 결제 키",
+        "다른 탭에서 열면 결제 대기(한계)"
+      ],
+      "recommendation_kind": "weaken",
+      "recommendation": "(가) 이 탭의 mutation cache에 남은 그 회원·결제의 승인 요청으로 넓히고 gcTime을 탭이 살아 있는 동안으로 정하거나, (나) 화면 인스턴스로 좁히고 한계로 ADR-L1에 적는다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "concurrency-failure",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. '이 화면이 보낸'을 '이 탭에서 지금 회원이 보낸 그 결제의 승인 요청'(mutation cache)으로 바꾸고 gcTime을 Infinity로 두며 다시 보내기의 결제 키도 거기서 찾는다. P-SCN-004에 떠났다 돌아온 경우를 더한다"
+    },
+    {
+      "id": "D-8",
+      "category": "결과를 모르는 결제의 정의 범위(떠났다 돌아온 화면)",
+      "severity": "MEDIUM",
+      "location": "screens.md#결과를 모르는 결제 정의·다시 보내기 문단, data-layer.md#조회와 승인 요청이 겹칠 때",
+      "summary": "'이 화면이 보낸 승인 요청'이 같은 탭에서 떠났다 돌아온 화면을 포함하는지 정해지지 않아, 기록이 지워진 채 결과를 모르게 된 결제가 돌아온 뒤 결제 대기로 보일 수 있다",
+      "scenario": "키 없는 주소에서 기록 쓰기 실패·지우기 성공으로 다시 보내기 → 응답 잃음 → 주문 내역 갔다 돌아옴 → READY, 기록·주소 키 없음 → 결제 대기와 주문 내역만",
+      "evidence": "screens.md 정의·다시 보내기 문단; data-layer.md mutation cache 문장; domain/payment.md READY",
+      "same_kind": [
+        "P-SCN-002 답이 응답 잃음일 때",
+        "승인 확인 중 행의 다시 연 화면이 답을 잃은 뒤"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "'이 탭에서 지금 회원이 보낸 그 결제의 승인 요청(mutation cache의 같은 key)'으로 정의하고 결제 키도 거기서 찾으며 P-SCN-004에 확인을 더하거나, 한계로 적는다",
+      "origin": "changed",
+      "carried_disposition": null,
+      "inspector": "domain",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "CF21과 같이 고친다"
+    },
+    {
+      "id": "R16",
+      "category": "spec-constitution.md 금전 안전 원칙(결과 불분명 단정 금지) 이탈 기록 누락",
+      "severity": "MEDIUM",
+      "location": "plan.md#원칙 점검, plan.md#복잡도·예외 기록",
+      "summary": "결과를 모르는데 '돈이 빠지지 않았다'를 보이는 표시 한계 두 가지(나란히 띄운 창, 두 탭 같은 순간 틈)가 원칙 이탈로 기록되지 않았다",
+      "scenario": "창 A·B를 나란히 띄우고 B에서 다시 보내기 후 늦게 결제되면 A는 계속 결제사 장애 안내를 보이는데 plan.md에 이탈 기록이 없다",
+      "evidence": "spec-constitution.md 금전 안전 원칙; data-layer.md 탭으로 돌아옴·승인 요청 기록; plan.md 원칙 점검",
+      "same_kind": [
+        "두 탭 같은 순간 틈의 결제사 장애 안내"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "plan.md '복잡도·예외 기록'에 두 표시 한계를 적고 원칙 점검을 맞춘다",
+      "origin": "changed",
+      "carried_disposition": "2회차 CF10 동작 결정은 다투지 않는다",
+      "inspector": "repo-rules",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. 두 창·두 탭에서 결제사 장애 안내가 남는 표시 한계를 plan.md '복잡도·예외 기록'에 적고 원칙 점검을 '셋'으로 맞춘다"
+    },
+    {
+      "id": "TR9",
+      "category": "설계 문장의 확인 누락(결과를 모르는 결제 정의)",
+      "severity": "MEDIUM",
+      "location": "verification.md#P-SCN-019, P-SCN-016",
+      "summary": "결과를 모르는 결제 정의의 '주소에 결제 키와 금액 둘 다'와 '이 화면이 보낸 요청' 조건에서 첫 조회가 실패했을 때의 화면을 확인하는 문장이 없다",
+      "scenario": "기록이 지워진 채 결제 키와 금액이 붙은 주소를 새로고침하고 첫 조회가 끝내 실패 → 기록 값만 보는 구현은 불러오기 실패만 보여 F01-SCN-075·076을 어기는데 걸리지 않는다",
+      "evidence": "screens.md 정의; P-SCN-019는 기록 기반만 적는다",
+      "same_kind": [
+        "P-SCN-016에 금액만 있는 주소가 없다"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-019에 주소의 키와 금액, 이 화면이 보낸 요청의 경우를, P-SCN-016에 금액만 있는 주소를 더한다",
+      "origin": "changed",
+      "carried_disposition": "검사관 원래 ID T1",
+      "inspector": "추적성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. P-SCN-019·016에 확인을 더한다"
+    },
+    {
+      "id": "TR10",
+      "category": "설계 문장의 확인 누락(다시 보내기 키 찾기)",
+      "severity": "MEDIUM",
+      "location": "verification.md#P-SCN-004",
+      "summary": "다시 보내기의 결제 키를 모두 못 찾으면 숨긴다는 규칙을 확인하는 문장이 없다",
+      "scenario": "열어 둔 화면의 기록이 다른 탭이나 24시간 만료로 지워진 뒤 다시 보내기를 누르면 보낼 키가 없어 빈 값으로 보내거나 멈춘다",
+      "evidence": "screens.md 다시 보내기 문단; P-SCN-004",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-004에 키를 모두 못 찾으면 다시 보내기가 보이지 않고 나가지 않는다는 확인을 더한다",
+      "origin": "changed",
+      "carried_disposition": "검사관 원래 ID T2",
+      "inspector": "추적성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. P-SCN-004에 확인을 더한다"
+    },
+    {
+      "id": "TR11",
+      "category": "설계 문장의 확인 누락(30초 조회 경계)",
+      "severity": "MEDIUM",
+      "location": "verification.md#P-SCN-010, spec.md#P-FR-007",
+      "summary": "30초 끝에 나가 있는 조회를 마저 받는다는 문장과 실패한 조회의 다시 부르기도 30초에 든다는 문장을 확인하는 시나리오가 없다",
+      "scenario": "재시도를 30초와 따로 세거나 30초 시점 응답을 버리는 구현이 P-SCN-010을 통과한다",
+      "evidence": "spec.md P-FR-007; P-SCN-010",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-010 가짜 시계 확인에 두 경우를 더한다",
+      "origin": "unchanged",
+      "carried_disposition": "4회차 CL27은 P-FR-007 문장만 고쳤다(검사관 원래 ID T3)",
+      "inspector": "추적성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. P-SCN-010에 확인을 더한다"
+    },
+    {
+      "id": "TR12",
+      "category": "설계 문장의 확인 누락(계약에 없는 code 경계)",
+      "severity": "MEDIUM",
+      "location": "verification.md#P-SCN-010, P-SCN-019, P-SCN-020",
+      "summary": "계약에 없는 code가 다른 요청에만 있는 code도 포함한다는 경계를 확인하는 시나리오가 없다",
+      "scenario": "승인 요청이 ORDER_ALREADY_PAID를 받을 때 그 밖의 거절로 모으는 구현이 기록을 지워도 걸리지 않는다",
+      "evidence": "data-layer.md API 클라이언트; P-SCN-010·019·020",
+      "same_kind": [
+        "결제 시작의 PAYMENT_PG_UNAVAILABLE",
+        "조회가 다른 요청의 code를 받음"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-010·019·020에 다른 요청의 code도 계약에 없는 응답으로 본다는 확인을 더한다",
+      "origin": "changed",
+      "carried_disposition": "검사관 원래 ID T4",
+      "inspector": "추적성 검사관",
+      "disposition": {
+        "kind": "fixed"
+      },
+      "decision": "고친다. P-SCN-010·019·020에 확인을 더한다"
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "CF1",
+          "category": "승인 요청 중복/기록 삭제",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "최종 상태·거절·하루 경과로 기록을 지우면 '보낸 적 없음'과 구분되지 않아, 결제 키가 남은 주소를 다시 열 때 승인 요청이 저절로 다시 나간다",
+          "scenario": "승인 요청 1을 보내고 응답 전에 뒤로 가기 → 화면을 떠난 뒤 SUCCEEDED가 도착해 기록을 지우지만 그 방문 기록 주소의 결제 키는 못 뺌 → 앞으로 가기로 키 있는 주소·기록 없음 → 승인 요청이 저절로 한 번 더 나가 F01-SC-012·P-FR-004를 어긴다(돈은 서버 F01-FR-004가 막음)",
+          "evidence": "data-layer.md '승인 요청 기록' \"결제 대기가 아닌 상태나 그 밖의 거절을 받으면 기록을 지운다\", \"응답은 화면을 떠난 뒤에 와도 기록에 반영한다\"; '요청 규칙 지키기' \"주소에 결제 키가 있고 그 결제의 기록이 없을 때만 저절로 한 번 보낸다\"",
+          "same_kind": [
+            "다른 탭에서 열어 둔 키 있는 주소를 한 탭이 최종 상태를 받은 뒤 새로고침",
+            "하루가 지나 지운 기록의 결제 키 주소를 방문 기록에서 다시 엶",
+            "그 밖의 거절(ORDER_NOT_PAYABLE 등)로 지운 기록",
+            "화면을 떠난 뒤 도착한 응답이 주소 바꿔치기를 실행해 다른 화면의 방문 기록을 바꿈"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "최종 상태·거절을 받아도 '보냈음' 기록을 지우지 않고 '끝남'으로 남겨 저절로 보낼지는 기록만으로 가르고, 주소에서 결제 키를 빼는 것은 결과 화면이 떠 있을 때만 하며, 기한 뒤에 남는 길은 기한을 늘리거나 기능 spec 저장소에 범위를 좁히는 변경을 요청해 정하고, '떠남→최종 응답→다시 엶'의 호출 수를 hook 테스트로 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "D1과 같은 문제로 합쳐 D1의 방식(가)으로 고친다.",
+          "merged_with": [
+            "D1"
+          ]
+        },
+        {
+          "id": "CF2",
+          "category": "기록 쓰기 순서",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "늦게 도착한 앞 승인 요청의 결제사 장애 응답이 뒤 요청이 쓴 '결과를 모름'을 덮어, 결과를 모르는데 '결제되지 않았고 돈이 빠지지 않았다'고 보인다",
+          "scenario": "요청 1을 보냄(직전 없음) → 뒤로·앞으로 가기로 '아직 확인하지 못함'을 보고 다시 보내기로 요청 2(직전 결과를 모름) → 요청 1의 PG_UNAVAILABLE이 늦게 도착해 기록을 결제사 장애로 바꿈 → 요청 2는 응답을 잃어 그대로 둠 → 다시 열면 READY라 '돈이 빠지지 않았다'를 보이고 다시 조회하지 않는데, 요청 2가 늦게 처리돼 완료됨",
+          "evidence": "data-layer.md '승인 요청 기록' 결제사 장애는 \"보내기 직전의 기록이 없거나 결제사 장애였을 때\" 쓴다 — 그 뒤에 같은 결제의 다른 요청이 나갔는지 보지 않는다; verification.md에 겹친 보내기 시나리오가 없다",
+          "same_kind": [
+            "두 탭에서 겹친 승인 요청(탭 A가 진행 중일 때 탭 B가 다시 보내기)",
+            "늦게 도착한 앞 요청의 그 밖의 거절이 진행 중인 뒤 요청의 기록을 지움"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "기록에 그 결제의 가장 나중 승인 요청을 남기고, 기록을 결과를 모름보다 약하게 바꾸는 것(결제사 장애·지우기)은 그 요청의 응답일 때만 하고 최종 상태는 어느 응답이든 반영하며, 끝나는 시점을 조절할 수 있는 응답 두 개로 겹친 보내기를 만든 hook 테스트와 플랫폼 시나리오로 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(가). 기록에 요청 순번을 두고 가장 최근 요청의 응답만 기록을 약하게(결제사 장애·삭제) 바꾼다. 최종 상태는 어느 응답이든 반영한다."
+        },
+        {
+          "id": "CF3",
+          "category": "오프라인/미룬 요청",
+          "severity": "HIGH",
+          "location": "data-layer.md#요청 규칙 지키기",
+          "summary": "승인 요청의 오프라인 동작이 정해지지 않아, TanStack Query 기본값대로 멈춰 두었다가 연결이 돌아오면 화면을 떠난 뒤에도 저절로 나갈 수 있다",
+          "scenario": "인증 직후 연결이 끊긴 채 결과 화면이 승인 요청을 보냄 → mutation이 멈춤 → 구매자가 '승인 확인 중'만 보다 떠남 → 연결이 돌아오면 승인 요청이 저절로 나가 결제를 그만둔 구매자가 결제됨",
+          "evidence": "data-layer.md '결제 시작을 다시 보내기'는 \"networkMode: 'always'\"를 정했지만 '승인 요청'·'다시 보내기' 줄에는 오프라인 동작이 없다; 기록을 쓰는 '보내기 직전'이 실제로 보낼 때인지 미뤄 두기 전인지 없다",
+          "same_kind": [
+            "다시 보내기를 누른 순간이 오프라인인 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청(처음·다시 보내기)은 오프라인이어도 미루지 않고 바로 결과를 모름으로 끝나며 기록은 실제로 보내는 바로 앞에 쓴다고 정하고, 오프라인→떠남→온라인 hook 테스트에서 추가 호출 0을 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 승인 요청은 networkMode 'always', 오프라인이면 곧바로 결과를 모름으로 끝낸다. 기록은 실제로 보내기 직전에 쓴다."
+        },
+        {
+          "id": "CF4",
+          "category": "탭 간 기록 반영",
+          "severity": "HIGH",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "열려 있는 결제사 장애 화면이 다른 탭의 다시 보내기로 바뀐 기록을 반영하는지 정해지지 않아 '돈이 빠지지 않았다'가 남는다",
+          "scenario": "탭 A가 결제사 장애 화면 → 탭 B에서 같은 주소를 열어 다시 보내기, 응답을 잃음(기록은 결과를 모름) → 요청이 늦게 처리돼 완료 → 탭 A는 메모리 상태대로 '결제되지 않았고 돈이 빠지지 않았다'와 다시 결제하기를 계속 보임",
+          "evidence": "spec.md P-FR-020 \"같은 브라우저에서 그 뒤에 그 결제의 승인 요청을 보냈으면 그 결과를 따른다\"; data-layer.md·screens.md는 '다시 열었을 때'만 기록을 읽는다; plan.md \"새 hook과 mock은 window·document를 쓰지 않는다\"",
+          "same_kind": [
+            "탭 A의 '아직 확인하지 못함' 화면이 30초 조회를 마친 뒤 탭 B의 결과를 반영하지 않음"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "열린 결제 결과 화면이 다른 탭의 기록 변경을 언제 다시 읽는지(변경 알림, 탭에 다시 돌아옴 등) 정하고, 결과를 모름이면 '아직 확인하지 못함'으로 바꾸며, 화면 인스턴스 둘을 띄운 화면 테스트로 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 탭으로 돌아오면 기록을 다시 읽어 결과를 모름이면 아직 확인하지 못함으로 바꾼다."
+        },
+        {
+          "id": "CF5",
+          "category": "개발 모드 이중 실행",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기",
+          "summary": "개발 모드의 ref를 기록보다 먼저 보는지, 결제 번호별인지 정해지지 않았다",
+          "scenario": "effect 두 번째 실행이 기록을 먼저 봐 자기 요청을 '다시 연 것'으로 보고 '아직 확인하지 못함'과 다시 보내기를 띄움 → 첫 요청이 진행 중인데 다시 보내 CF2의 겹침이 한 탭에서 생김. 같은 컴포넌트가 새 결제 번호에 다시 쓰이면 새 결제의 승인 요청이 나가지 않음",
+          "evidence": "data-layer.md '승인은 한 번' \"보냈다는 것을 ref에도 적는다\" — 확인 순서와 묶이는 결제 번호가 없다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "'이 화면 인스턴스가 이 결제 번호로 보냈다' 표시를 기록보다 먼저 보고, 결제 번호가 바뀌면 그 표시도 새로 시작한다고 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CF6",
+          "category": "늦게 도착한 응답과 cache",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기",
+          "summary": "늦게 도착한 승인 요청 응답이 cache의 더 새 상태를 덮어, 받아들이지 않음이 실패로 굳거나 완료가 확인 중으로 돌아간다",
+          "scenario": "다시 보낸 요청 2가 진행 중에 30초 조회가 REJECTED를 받음 → 요청 2의 FAILED 응답이 뒤늦게 cache에 들어가 확정값이라 조회가 멈춤 → 화면이 실패만 보이고 돌려줄 금액을 보이지 않음",
+          "evidence": "data-layer.md '결과를 받은 뒤' \"받은 상태를 결제 상태 조회의 cache에 넣는다\" — 오래된 응답을 가리는 규칙이 없다",
+          "same_kind": [
+            "다른 탭이나 화면을 떠난 뒤 도착한 응답이 cache에 들어가는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "domain/payment.md '전이' 순서로 상태가 앞으로만 가게 정해, 승인 요청 응답은 cache에 그보다 앞으로 간 상태가 있으면 넣지 않는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "CF7",
+          "category": "탭 간 확인·쓰기 틈",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "기록 확인과 쓰기를 한 번에 실행하라는 조건이 없어, 두 탭이 같은 주소를 동시에 열면 둘 다 보낼 수 있다",
+          "scenario": "브라우저 탭 복원으로 결제 키 있는 같은 주소의 탭 둘이 함께 뜸 → 확인은 그리는 중, 쓰기는 effect·mutation 안이라 두 탭 모두 '기록 없음'을 보고 각자 승인 요청을 보냄",
+          "evidence": "data-layer.md \"기록이 없을 때만 보낸다\"와 \"보내기 직전에 쓴다\"가 따로 적혀 있고 그 사이에 기다리는 일이 없어야 한다는 조건이 없다; localStorage에는 탭 사이 잠금이 없다",
+          "same_kind": [
+            "CF1을 고친 뒤 기록 기한이 지난 주소를 두 탭에서 여는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "기록 확인과 쓰기를 중간에 기다리는 일 없이 한 번에 실행한다고 적고, 남는 아주 짧은 틈은 서버의 F01-FR-004·F01-SC-003이 막는다고 근거로 남긴다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "D1",
+          "category": "금지 전이 미차단(승인 요청 기록)",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#승인 요청 기록, data-layer.md#요청 규칙 지키기, adr.md#ADR-L1",
+          "summary": "승인 요청 기록이 하루 뒤 삭제나 쓰기 실패로 없어지면 결제 키가 남은 같은 주소를 다시 열 때 승인 요청이 저절로 나간다",
+          "scenario": "결제사 장애 안내를 보고 결제를 그만둔 구매자가, 기록 쓰기가 실패한 상태에서 새로고침하거나 하루 뒤 방문 기록으로 같은 주소를 다시 연다 → 기록이 없어 승인 요청이 저절로 나간다 → 인증 뒤 10분 안이고 결제사가 회복돼 있으면 구매자가 고르지 않은 결제가 승인되고, 아니면 시도가 확인 중을 거쳐 실패로 바뀐다",
+          "evidence": "data-layer.md '주소에 결제 키가 있고 그 결제의 기록이 없을 때만 저절로 한 번 보낸다', '하루가 지난 기록은 기록을 쓸 때 함께 지운다', '결제사 장애와 결과를 모를 때는 ... 빼지 않는다'. 기록 쓰기가 실패할 때의 동작은 어디에도 없다. upstream/spec.md F01-FR-022 '다시 열거나 새로고침해도 저절로 보내지 않는다'",
+          "same_kind": [
+            "localStorage 쓰기 실패 뒤 새로고침",
+            "사용자가 사이트 데이터를 지운 뒤 같은 주소를 다시 엶"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제창을 열기 직전에 그 결제 번호의 '아직 보내지 않음' 기록을 쓰고, 그 기록이 있을 때만 저절로 한 번 보낸다. 기록이 없거나 쓰지 못했으면 저절로 보내지 않고 결제 상태를 조회한다. hook 테스트로 localStorage를 비우거나 쓰기를 실패시킨 뒤 다시 열어 승인 요청이 나가지 않는지 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(가). 결제창을 열기 직전에 '보낼 차례'를 기록하고, 그 기록이 있을 때만 저절로 한 번 보낸다. 기록이 없으면 보내지 않고 조회한다.",
+          "merged_with": [
+            "CF1"
+          ]
+        },
+        {
+          "id": "D2",
+          "category": "서버 상태값 해석",
+          "severity": "HIGH",
+          "location": "data-layer.md#API 클라이언트, screens.md#화면별 상태",
+          "summary": "성공 응답의 상태값이 계약 밖이거나, REJECTED에 돌려줄 금액이 없거나, 결제 번호가 다를 때의 해석이 없어 결과를 단정할 수 있다",
+          "scenario": "승인 요청이 정해지지 않은 status나 돌려줄 금액이 없는 REJECTED를 성공 응답으로 받는다 → 웹이 결제 대기가 아닌 상태로 보고 기록과 주소의 결제 키를 지운다 → 화면이 구현마다 다른 기본 분기(실패·완료)로 빠져 결과를 모르는데 단정한다",
+          "evidence": "data-layer.md '타입은 손으로 쓴다', '계약에 없는 응답이 결과를 모름'이라고만 있고 성공 응답 본문을 검사하는 규칙이 없다. spec-constitution.md 금전 안전 원칙 '결과가 불분명하면 단정해 보여 주지 않고 서버에 다시 조회한다'",
+          "same_kind": [
+            "결제 상태 조회의 같은 모양 응답",
+            "결제 시작 응답이 READY가 아닐 때 승인 요청 응답과 같이 다루는 경로",
+            "승인 요청이 계약상 나올 수 없는 READY를 돌려줄 때"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "성공 응답이 결제 시도 모양(상태값 여섯 개, REJECTED면 돌려줄 금액, 요청한 결제 번호)을 지키는지 먼저 확인한다. 승인 요청에서 어긋나면 결과를 모름으로 보고 기록과 주소의 결제 키를 그대로 둔 채 결제 상태를 조회하고, 조회에서 어긋나면 결과를 단정하지 않는 상태로 보인다. hook 테스트에 어긋난 응답 경우를 넣는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 성공 응답의 모양을 검사하고 어긋나면 승인 요청은 결과를 모름, 조회는 확인하지 못함으로 본다."
+        },
+        {
+          "id": "D3",
+          "category": "mock 상태 전이",
+          "severity": "HIGH",
+          "location": "data-layer.md#mock, spec.md#플랫폼 요구(P-FR-001)",
+          "summary": "결제 mock이 domain/payment.md의 전이·불변식대로 시도와 주문을 바꾸는지 정해져 있지 않다",
+          "scenario": "mock 결제창에서 '다른 곳에서 결제를 다시 시작함'을 고르고 끝난 결제 안내를 본 뒤 뒤로·앞으로 가기로 그 결제 결과 화면에 다시 들어온다 → mock이 그 시도를 결제 대기로 남겨 두면 화면이 '결제 대기'를 보인다. 실제 서버라면 '끝난 결제'와 다시 결제하는 부분이 보인다 → 서버와 다른 mock 위에서 화면 테스트가 통과한다",
+          "evidence": "data-layer.md mock 절 '계약의 요청을 받을 때 순서로 판정한다'뿐이고, domain/payment.md 전이(새 결제 시작이나 결제할 수 없는 주문이 되면 READY→EXPIRED)와 불변식 '결제할 수 없는 주문의 결제 대기였던 시도는 EXPIRED로 보인다'을 따르라는 말이 없다",
+          "same_kind": [
+            "'주문 만료' 뒤 결제 화면에서 결제 시작이 성공하는 경우",
+            "한 주문에 결제 대기·확인 중·완료인 시도를 합쳐 하나만 두는 불변식"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "mock 절에 '결제 mock은 domain/payment.md의 전이와 불변식대로 시도와 주문을 바꾼다'를 적고, mock 결제창의 각 경우마다 시도와 주문이 끝에 어떤 상태가 되는지 적는다. mock 단위 테스트로 각 경우 뒤 결제 상태 조회 값을 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. mock이 domain/payment.md의 전이·불변식을 따르고 경우마다 끝 상태를 적고 mock 테스트를 둔다."
+        },
+        {
+          "id": "R1",
+          "category": "플랫폼 요구가 가져온 요구를 약하게 함",
+          "severity": "CRITICAL",
+          "location": "spec.md#플랫폼 요구 P-FR-020",
+          "summary": "앞서 보낸 승인 요청의 결과를 모르는 채 다시 보낸 요청이 결제사 장애를 받아도 '돈이 빠지지 않았다'고 보이게 적혀 F01-FR-022의 예외가 빠졌다",
+          "scenario": "첫 승인 요청 응답을 못 받은 구매자가 다시 보내기를 눌러 PAYMENT_PG_UNAVAILABLE을 받으면 → P-FR-020대로 '결제되지 않았고 돈이 빠지지 않았다'가 보이지만, 첫 요청이 늦게 처리돼 돈이 빠질 수 있다",
+          "evidence": "P-FR-020 '결제사 장애라는 거부를 받은 결제 결과 화면은 결제되지 않았고 돈이 빠지지 않았다는 안내' — 예외는 '그 뒤에… 보냈으면'뿐. upstream/spec.md F01-FR-022 '앞서 보낸 승인 요청의 결과를 아직 모르면… 결과를 모를 때와 같이 보인다', F01-SCN-078. data-layer.md·screens.md에는 이 예외가 있다",
+          "same_kind": [
+            "verification.md P-SCN-027 '승인 요청이 PAYMENT_PG_UNAVAILABLE을 받으면 결제되지 않았고 돈이 빠지지 않았다는 안내'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "P-FR-020과 P-SCN-027에 '보내기 직전의 승인 요청 기록이 결과를 모름이면 아직 확인하지 못했다고 보인다(P-FR-007)'를 붙여 data-layer.md 승인 요청 기록 규칙과 맞춘다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-FR-020·P-SCN-027에 보내기 직전 기록이 결과를 모름이면 아직 확인하지 못함으로 보인다는 예외를 넣는다."
+        },
+        {
+          "id": "R2",
+          "category": "규칙 변경 기록 누락",
+          "severity": "MEDIUM",
+          "location": "adr.md#ADR-L4",
+          "summary": "localStorage 규칙을 바꾸는 ADR-L4가 고칠 문서로 code-structure.md만 적어 architecture.md의 같은 규칙이 남고, 규칙이 미치는 범위에서 src/mocks/가 빠졌다",
+          "scenario": "Root Sync가 ADR-L4 결과 절만 보고 code-structure.md만 고치면 → architecture.md의 'localStorage는 authStore.ts에서만 접근'이 남아 두 규칙 문서가 어긋나고, 절을 ADR-L4 문구대로 다시 쓰면 mock의 window·document 금지가 사라진다",
+          "evidence": "ADR-L4 결과 'code-structure.md의 플랫폼 독립 레이어 절을 함께 고친다'뿐. architecture.md '레이어 역할'·'인증 흐름'에 'authStore.ts에서만 접근'. code-structure.md '이 세 폴더와 hook이 가져오는 src/mocks/에서'",
+          "same_kind": [
+            "architecture.md 인증 흐름 'refreshToken: localStorage 저장 (authStore.ts에서만 접근)'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "규칙을 바꾸는 ADR의 결과 절에는 그 규칙이 적힌 루트 문서를 모두 적고, 바꾸지 않는 적용 범위(src/mocks/)는 그대로라고 결정 내용에 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "common-handling.md 적기",
+          "severity": "MEDIUM",
+          "location": "verification.md#플랫폼 시나리오",
+          "summary": "공통 처리 '화면을 다시 엶' 유형에 확인 시나리오가 P-SCN-016과 P-SCN-028 둘이다",
+          "scenario": "나중에 '화면을 다시 엶' 처리를 유형 표에서 바꾸면 → 두 시나리오 가운데 하나만 고쳐 남은 테스트가 옛 동작을 확인한다",
+          "evidence": "common-handling.md '적기' '이번에 쓰는 유형마다 하나씩 쓴다'. verification.md 머리말 '유형마다 하나씩'. P-SCN-016·P-SCN-028 모두 '공통 처리(화면을 다시 엶)'",
+          "same_kind": [],
+          "recommendation_kind": "remove",
+          "recommendation": "공통 처리 시나리오는 유형마다 하나만 남기고, 나머지는 합치거나 공통 처리 표시를 뗀 상황 시나리오로 옮긴다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "merged_with": [
+            "TR3"
+          ]
+        },
+        {
+          "id": "R4",
+          "category": "code-structure.md 상태 관리",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정 src/store/paymentApprovalStore.ts",
+          "summary": "승인 요청 기록 store를 Zustand로 만드는지 설계가 정하지 않았다",
+          "scenario": "developer가 src/store/에 Zustand 없이 localStorage를 읽고 쓰는 함수 모듈을 만들면 → '클라이언트 상태는 Zustand로' 규칙에서 벗어나고 화면마다 기록을 읽는 방식이 갈라진다",
+          "evidence": "code-structure.md '클라이언트 상태(인증 등)는 Zustand로 관리한다', architecture.md 'store/ # Zustand 클라이언트 상태'. plan·data-layer·ADR-L1/L4는 'localStorage에 둔다'만 적음",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "src/store/에 새로 만드는 store는 Zustand로 만든다고 data-layer.md에 적고, 아니면 그 이유를 결정으로 남겨 규칙 변경과 함께 Root Sync에 넘긴다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "R5",
+          "category": "규칙 문서끼리 어긋남",
+          "severity": "MEDIUM",
+          "location": "CLAUDE.md#루트 문서, CLAUDE.md#spec-harness",
+          "summary": "'이 저장소에는 계약 사본을 두지 않는다'와 '구현 spec에는 가져온 계약(upstream/)이 든다'가 어긋난다",
+          "scenario": "F01-v4에서 필드가 바뀐 뒤 작업자가 저장소에서 upstream/ 또는 _archive/의 v3 openapi.yaml을 찾아 그 모양으로 코드를 쓴다",
+          "evidence": "CLAUDE.md '이 저장소에는 사본을 두지 않는다' / '구현 spec에는 가져온 기능 spec·계약(upstream/)이 든다'. 이 spec 폴더에 upstream/openapi.yaml 존재",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "CLAUDE.md에서 upstream/ 사본을 읽기 전용 기록이자 정본이 아닌 예외로 명시할지, 사본을 남기지 않을지 사용자가 정해 한 문장으로 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "deferred"
+          },
+          "decision": "기록만 남긴다. 이 설계가 아니라 저장소 규칙 문서(CLAUDE.md)의 문제라 따로 정한다."
+        },
+        {
+          "id": "C1",
+          "category": "계약 오류의 화면 반응 누락",
+          "severity": "HIGH",
+          "location": "screens.md#화면별 상태, screens.md#계약 오류 → 화면 반응, data-layer.md#요청 규칙 지키기",
+          "summary": "승인 요청의 INVALID_REQUEST·ORDER_NOT_PAYABLE 같은 거절 뒤 결제 결과 화면의 상태와 새로고침 뒤 모습이 정해지지 않았다",
+          "scenario": "구매자가 인증을 마치고 결제 결과 화면에 왔고 승인 요청이 INVALID_REQUEST를 받았다 -> 그 밖의 거절이라 주소에서 결제 키와 금액이 빠지고 기록이 지워진다 -> 상태 조회가 READY라 화면이 결제 대기로 그려져 요청을 처리할 수 없다는 안내가 사라진다. ORDER_NOT_PAYABLE도 새로고침하면 결제 대기로 돌아가 구매자가 주문이 끝난 줄 모른다",
+          "evidence": "screens.md 오류 표 'INVALID_REQUEST: 요청을 처리할 수 없다고 보인다'. 화면별 상태 표에 해당 행이 없다. data-layer.md '그 밖의 거절을 받으면 주소에서 결제 키와 금액을 빼고'",
+          "same_kind": [
+            "승인 요청의 ORDER_NOT_PAYABLE 새로고침 뒤",
+            "승인 요청의 PAYMENT_NOT_FOUND"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청 거절 코드마다 결과 화면 상태 행, 거절 뒤 READY로 다시 그려질 때의 유지 여부, 새로고침 뒤 보이는 것을 한 표로 정한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 승인 요청의 INVALID_REQUEST에 '요청을 처리할 수 없음' 행을 두고, 새로고침 뒤에는 조회 결과대로 보인다."
+        },
+        {
+          "id": "C2",
+          "category": "문서끼리 충돌",
+          "severity": "HIGH",
+          "location": "spec.md#공통 처리로 정한 상황, screens.md#화면별 상태",
+          "summary": "READY인 결제 결과 화면의 상태 조건(결제 대기, 결제사 장애, 아직 확인하지 못함)이 겹쳐 우선순위가 없다",
+          "scenario": "주소에 결제 키가 없고 기록이 결제사 장애이며 상태가 READY인 화면을 연다 -> spec.md는 결제 대기와 주문 내역만, screens.md의 결제사 장애 행은 다시 보내기까지 보이라고 한다 -> 구현자마다 다른 화면을 만든다",
+          "evidence": "spec.md '결제 키나 결제창 금액 없이 연 결제 결과 화면이 READY다 -> 결제 대기와 주문 내역 링크'. screens.md 결제 대기 행 '주소에 결제 키가 없거나 기록이 없고 READY', 결제사 장애 행 '기록이 결제사 장애이고 READY'",
+          "same_kind": [
+            "data-layer.md 승인 요청 기록 표",
+            "P-FR-020",
+            "P-SCN-016",
+            "P-SCN-027"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "READY 화면 상태를 기록 종류(결과를 모름, 결제사 장애, 없음)만으로 가르고 결제 키 유무는 승인 요청을 보낼지에만 쓰도록 조건을 한 곳에서 정하고 spec.md 공통 처리 행을 맞춘다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. READY의 화면을 주소의 결제 키와 기록으로 가르는 우선순위를 적는다."
+        },
+        {
+          "id": "C3",
+          "category": "미해소 표시",
+          "severity": "MEDIUM",
+          "location": "spec.md#Clarifications (Session 2026-12-04), plan.md#원칙 점검",
+          "summary": "동작을 보고 바꿀지 정한다는 미확정 결정이 남았는데 plan은 미확정 마커가 없다고 쓴다",
+          "scenario": "확인 중인 결제가 있는 결제 화면에 뒤로 가기로 들어오는 동작을 구현자가 확정으로 읽을지 시험용으로 읽을지 갈리고 검증 기준도 흐려진다",
+          "evidence": "spec.md '동작을 보고 바꿀지 정한다'. plan.md 'spec.md에 미확정 마커가 없다'",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "그 항목을 확정 동작으로 적고 나중에 바꿀 수 있다는 문장은 빼거나, 미확정 표시를 달고 plan의 점검 문장을 고친다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C4",
+          "category": "같은 개념 다른 이름",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-007, screens.md#화면별 상태, plan.md#구조 결정",
+          "summary": "결제 대기(READY)와 기록, 결제 부품과 다시 결제하는 부분이 여러 뜻·이름으로 쓰인다",
+          "scenario": "결제 대기가 상태값, 화면 하나, P-FR-007의 다른 화면을 모두 가리켜 구현자가 결제 키 없는 READY 화면에 다시 보내기를 붙일 수 있다. 승인 요청 기록과 방문 기록이 모두 기록으로 불려 조건 문장이 모호하다",
+          "evidence": "screens.md 결제 대기 행과 아직 확인하지 못함 행, spec.md P-FR-007 '결제 대기면 … 다시 보내기', screens.md 방문 기록, plan.md 결제 부품과 다시 결제하는 부분",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "용어 몇 줄을 한 곳에 두어 READY 상태값과 화면 이름을 나누고, 승인 요청 기록과 방문 기록을 구분하고, 결제 부품과 다시 결제하는 부분의 관계를 한 문장으로 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C5",
+          "category": "측정 기준 없는 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-001, data-layer.md#승인 요청 기록, spec.md#P-FR-007, spec.md#P-SCN-012(verification.md)",
+          "summary": "몇 초, 하루, 30초의 기준 시점, 웹이 정한 실패 안내의 문구가 빠져 있다",
+          "scenario": "mock 늦게 처리됨을 35초로 만들면 30초 조회 안에 바뀌지 않아 F01-SCN-076 검증이 깨진다. 하루가 24시간인지 달력 하루인지 구현자마다 다르다",
+          "evidence": "P-FR-001 '몇 초 뒤', data-layer.md '하루가 지난 기록', P-FR-007과 data-layer.md 반영 지연의 3초·30초 기준 차이, P-SCN-012 '웹이 정한 실패 안내'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "수치 항목에 단위와 기준 시점을 적고(mock 지연은 30초 안, 기록 만료는 24시간 등) 실패 안내 문구를 screens.md에 한 번 정한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C6",
+          "category": "중복 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-007, P-FR-008, P-FR-020, verification.md#P-SCN-010, P-SCN-011, P-SCN-027, data-layer.md#요청 규칙 지키기",
+          "summary": "다시 조회 규칙과 결과 화면 안내가 여러 곳에 되풀이된다",
+          "scenario": "3초·30초 규칙이 여섯 곳에 있어 한쪽만 고치면 구현자가 어느 쪽을 따를지 모른다",
+          "evidence": "위 위치의 3초·30초 서술과 결제사 장애 안내 서술",
+          "same_kind": [
+            "P-FR-009와 P-SCN-014의 결제 시작 거부 안내"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "더 흐린 쪽을 합쳐 다시 조회 규칙은 data-layer.md 반영 지연을, 상태별 안내는 screens.md 표를 정본으로 두고 나머지는 참조로 줄인다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C7",
+          "category": "미해소 표시·누락된 반응",
+          "severity": "MEDIUM",
+          "location": "spec.md#다른 구현 spec이 맡는 것, contract.md#요청 규칙",
+          "summary": "#44가 무엇인지 풀려 있지 않고 결제 시작·조회가 계약에 없는 응답을 받을 때의 반응이 없다",
+          "scenario": "결제 시작이 계약에 없는 code를 받으면 화면이 무엇을 보일지 정해지지 않아 구현자가 임의로 처리한다",
+          "evidence": "spec.md '공통 오류 화면, TanStack Query의 공통 기본값: #44', contract.md는 계약에 없는 응답을 승인 요청에만 정의한다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "#44의 내용을 풀어 쓰고 결제 시작·조회의 계약 밖 응답은 현재 동작을 한 줄로 정해 common-handling-checks.md에 확인받을 항목으로 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "C8",
+          "category": "계약과 다른 반응",
+          "severity": "LOW",
+          "location": "screens.md#계약 오류 → 화면 반응",
+          "summary": "PAYMENT_PG_NOT_SUPPORTED를 계약이 정한 고쳐 보내기 대신 INVALID_REQUEST처럼 보이는 이유가 spec에 없다",
+          "scenario": "서버가 이 코드를 주면 화면은 고쳐 보내지 않고 오류만 보여, 구현 spec이 계약을 약하게 만든 것처럼 읽힌다",
+          "evidence": "contract.md '결제 방식을 TOSSPAYMENTS로 고쳐 보낸다', screens.md '늘 TOSSPAYMENTS를 보내므로 나오지 않는다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "계약과 다르게 처리하는 이유를 spec.md의 계약에서 웹이 할 일 표에 한 줄 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "AC1",
+          "category": "회원 간 노출 · 검증 불가",
+          "severity": "HIGH",
+          "location": "data-layer.md#mock, verification.md#P-SCN-022",
+          "summary": "mock 주문·결제가 회원을 가리지 않아 '회원이 바뀌면 앞 회원의 주문이 보이지 않는다'를 mock에서 확인할 수 없다",
+          "scenario": "A가 주문 3을 만들고 로그아웃 → 같은 탭에서 B가 로그인해 뒤로 가기로 /orders/3/payment에 들어감 → key는 B로 바뀌어 다시 조회하지만 mock이 회원과 상관없이 가장 늦은 결제 전 주문(A의 주문 3)을 돌려줌 → B에게 A의 품목·금액이 보이고 B가 A의 주문을 mock 결제할 수 있어 P-SCN-022가 실패하거나 테스트마다 다르게 바뀐다",
+          "evidence": "data-layer.md 'mock': \"진행 중인 주문은 가장 늦게 만든 결제 전 주문 하나다\"(회원 구분 없음). src/mocks/orders.ts의 orders가 전역 배열이다. verification.md P-SCN-022: \"앞 회원의 주문과 결제의 조회 결과가 보이지 않는다\"",
+          "same_kind": [
+            "mock 결제 상태 조회가 A의 결제 번호로 B에게도 상태를 돌려준다",
+            "mock 주문 내역 목록이 B에게 A의 주문을 보인다"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "P-SCN-022를 '회원이 바뀌면 앞 회원 key의 cache를 읽지 않고 새 회원 key로 다시 조회한다'로 좁혀 hook 테스트(key와 mock 호출 횟수)로 확인하고, 남의 주문·결제가 보이지 않는 것은 서버가 지키고 확인한다(F01-SCN-046·047)고 적는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "access-control",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(가). P-SCN-022를 '회원이 바뀌면 새 회원 key로 다시 조회'로 좁혀 hook 테스트로 확인한다. 남의 주문 차단은 서버 시나리오(F01-SCN-046·047)가 맡는다."
+        },
+        {
+          "id": "AC2",
+          "category": "회원 간 cache 오염",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기, data-layer.md#캐시 · 오프라인",
+          "summary": "화면을 떠난 뒤 온 승인 응답을 보낸 때의 회원과 받은 때의 회원 중 어느 쪽 cache에 넣는지 정해지지 않았다",
+          "scenario": "A가 승인 요청을 보낸 채 로그아웃 → B가 바로 로그인 → 늦게 온 응답이 지금 회원(B) key로 ['payments', B, A의 결제 번호]에 A의 상태를 넣고 B의 주문 조회를 무효로 함 → B가 뒤로 가기로 그 주소에 닿으면 서버가 PAYMENT_NOT_FOUND를 줄 때까지 A의 결제 결과와 돌려줄 금액이 보인다",
+          "evidence": "data-layer.md '결과를 받은 뒤': \"받은 상태를 결제 상태 조회의 cache에 넣는다\", '승인 요청 기록': \"응답은 화면을 떠난 뒤에 와도 기록에 반영한다\", '캐시 · 오프라인': \"그 회원의 주문 조회를 무효로 한다\". 어느 회원인지가 없다",
+          "same_kind": [
+            "늦게 온 결제 시작 응답의 cache 반영(지금은 '화면을 떠난 뒤 온 응답은 쓰지 않는다'로 막힘)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "응답으로 cache를 바꾸거나 무효로 할 때는 요청을 보낸 때의 회원 key만 쓴다고 정하고, usePaymentApproval이 보낼 때 회원을 붙잡아 두며, hook 테스트에서 응답 전에 회원을 바꿔 새 회원 key의 cache가 비어 있는지 확인한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "access-control",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "AC3",
+          "category": "기기 저장 · 결제 키",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#기기 저장",
+          "summary": "주소의 결제 키를 지운다고 적었지만 브라우저 방문 기록에는 결제 키·금액이 붙은 주소가 남는다",
+          "scenario": "공용 PC에서 A가 결제를 마쳐 주소에서 결제 키가 빠지고 방문 기록 항목이 바꿔치기됨 → 브라우저 전체 방문 기록·자동완성에는 ?paymentKey=…&amount=… 주소가 남음 → 다음 사용자 B가 A의 결제 키·금액·주문 번호를 볼 수 있다. 기록이 하루 뒤 지워진 다음 B가 그 주소를 열면 B의 로그인으로 승인 요청이 저절로 나가지만 서버가 PAYMENT_NOT_FOUND로 거절한다",
+          "evidence": "data-layer.md '기기 저장'의 결제 키·결제창 금액 행: \"어디에: 결제 결과 화면의 주소\", \"지우는 때: 결제 대기가 아닌 상태나 그 밖의 거절을 받았을 때\". 방문 기록에 남는다는 말이 없다",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "'지우는 때'를 '주소창과 지금 방문 기록 항목에서 뺀다. 브라우저 방문 기록에는 남는다'로 고치고, 남의 결제 번호·결제 키 요청은 서버가 없는 것과 같은 응답으로 거절하고(F01-FR-018) 결제 키는 결제사 비밀 키 없이 쓸 수 없어 남아도 된다는 이유를 적는다. 결제사가 주소에 붙여 주는 값이라 새 장치는 더하지 않는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "access-control",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "TR1",
+          "category": "검증 방법 실현 가능성",
+          "severity": "MEDIUM",
+          "location": "verification.md#가져온 시나리오(F01-SCN-073), verification.md#플랫폼 시나리오(P-SCN-028)",
+          "summary": "새로고침·다른 탭 확인을 브라우저로 적었으나 mock 상태는 새로고침하면 사라져 그 확인이 되지 않는다",
+          "scenario": "구현자가 브라우저에서 결제사 장애를 낸 뒤 결제 결과 화면을 새로고침하거나 다른 탭에서 연다 -> mock 결제와 주문이 사라져 '결제를 찾을 수 없음'이 보이고, 결제사 장애 안내는 확인할 수 없다 -> 실패로 오판하거나 확인하지 못한 채 통과로 적을 수 있다",
+          "evidence": "verification.md SCN-073 '새로고침하거나 같은 브라우저의 다른 탭에서 다시 열어도 … 화면 테스트와 브라우저', P-SCN-028 '화면 테스트와 브라우저로 확인한다'; spec.md 'mock의 주문과 결제는 브라우저 메모리에만 있어 새로고침하면 사라진다'; plan.md는 '화면을 다시 그려 확인'이라 적어 서로 다르다",
+          "same_kind": [
+            "P-SCN-004의 새로고침·다른 탭 부분"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "새로고침·다른 탭을 쓰는 확인은 같은 localStorage와 mock 상태로 화면을 다시 그리는 화면 테스트로만 적고, 브라우저 확인은 mock이 유지되는 흐름으로 한정하며 이 구분을 verification.md 머리말에 둔다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        },
+        {
+          "id": "TR2",
+          "category": "시나리오 누락",
+          "severity": "HIGH",
+          "location": "verification.md#플랫폼 시나리오(P-SCN-017, P-SCN-018)",
+          "summary": "결제 시작이 ORDER_NOT_PAYABLE·ORDER_NOT_FOUND를 받았을 때 웹이 보이는 것을 확인하는 시나리오가 없다",
+          "scenario": "만료된 주문의 결제 화면에서 구매자가 결제하기를 누르고 결제 시작이 ORDER_NOT_PAYABLE을 받는다 -> 안내·상품 목록 링크·결제하기 숨김을 확인하는 시나리오가 없어 구현자가 이 경로를 빠뜨려도 걸리지 않는다",
+          "evidence": "SCN-030~033, 052(결제 시작 경로)는 모두 '다른 플랫폼이 확인(서버)'; P-SCN-018은 '승인 요청이 ORDER_NOT_PAYABLE을 받으면'만; P-SCN-017은 '없는 결제 번호의 결제 결과 화면'만. screens.md 오류 표에는 반응이 있다",
+          "same_kind": [
+            "결제 시작의 ORDER_NOT_FOUND(F01-FR-018)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-017·018이 결제 시작과 승인 요청 두 경로를 모두 다루도록 문장을 넓혀, 같은 화면 테스트에서 mock이 거부를 내게 한다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-SCN-017·018을 결제 시작 경로까지 넓힌다."
+        },
+        {
+          "id": "TR3",
+          "category": "시나리오 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#플랫폼 시나리오(P-SCN-016~019), spec.md#공통 처리로 정한 상황",
+          "summary": "공통 처리를 유형마다 하나씩만 두면서 같은 유형의 일부 행이 확인에서 빠졌다",
+          "scenario": "구현자가 다시 결제하는 부분에서 주문 조회가 없거나 실패해도 다시 결제하기를 숨기지 않는다 -> 금액을 모르는 채 결제창이 열리지만 어떤 시나리오도 이를 잡지 않는다",
+          "evidence": "verification.md 머리말 '공통 처리는 이번에 쓰는 유형마다 하나씩'; spec.md 공통 처리 표의 '다시 결제할 수 있는 결제 결과 화면에서 주문 조회가 없음/실패', '결제 화면 주문 조회에 그 주문이 없다', '결제 결과 화면의 첫 조회 실패', '확인 중인 결제 번호가 있다'; P-SCN-019는 결제 화면만 다룬다",
+          "same_kind": [
+            "결제 화면 주문 없음 안내",
+            "결제 결과 화면 첫 조회 실패 안내",
+            "확인 중인 결제가 있는 결제 화면에서 결과 화면으로 가는 것"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "빠진 행을 같은 유형의 P-SCN에 문장으로 얹거나, 확인이 필요 없다고 보면 그 행을 spec.md 표에서 빼 common-handling-checks.md로 옮겨 확인받는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "merged_with": [
+            "R3"
+          ]
+        },
+        {
+          "id": "TR4",
+          "category": "플랫폼 요구 → 시나리오",
+          "severity": "MEDIUM",
+          "location": "verification.md#플랫폼 시나리오(P-SCN-024, P-SCN-025), spec.md#플랫폼 요구(P-FR-002, P-FR-018)",
+          "summary": "주소 규칙(P-FR-002)과 CI 실행(P-FR-018)을 확인하는 내용이 시나리오에 없다",
+          "scenario": "결제 결과 화면 주소에서 주문 번호가 빠지거나 CI에 npm test 단계가 빠져도 어떤 시나리오도 이를 확인하지 않는다 -> 다시 결제할 때 어느 주문인지 모르거나 테스트가 CI에서 돌지 않는다",
+          "evidence": "P-SCN-024 본문은 mock 결제창의 경우를 고르는 것뿐이고 P-FR-002는 관련 칸에만 있다; P-FR-018을 가리키는 시나리오가 없다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-013에 주소 규칙 확인 한 문장을, P-SCN-025에 npm test의 CI 통과 한 문장을 얹는다",
+          "origin": null,
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          }
+        }
+      ],
+      "not_applicable": {
+        "concurrency-failure": [
+          "데이터베이스 트랜잭션 안의 외부 호출: 웹 저장소라 이 경계가 없다",
+          "결제 시작 멱등: 같은 키 유지와 새 키 규칙(data-layer.md '결제 시작 멱등', P-SCN-005·014·015·020)이 계약과 맞고, 화면을 떠난 뒤의 재시도와 응답은 쓰지 않는다로 정해졌다",
+          "재시도·타임아웃: 결제 시작·조회·확인 중·결과를 모를 때 조회 간격이 정해졌고, 승인 요청은 저절로 다시 보내지 않으며, 응답을 못 받았다고 볼 때까지 기다리는 시간은 spec.md가 결제 서버 연결로 넘겼다",
+          "연타: '연달아 누름' 공통 처리와 P-SCN-001이 다시 보내는 동안까지 버튼을 막는다",
+          "경합 재현이 AC에 있는지: step과 AC가 아직 없어 이번 범위 밖이다. 겹침 시나리오가 verification.md에 없다는 점은 CF2·CF4 권고에 적었다"
+        ],
+        "domain": [
+          "step·AC의 상태 전이 사슬: 아직 step이 없다",
+          "refund·product·member 도메인의 전이: 이번 범위는 돌려줄 금액을 보여 주기만 하고 그 엔티티를 바꾸는 요청이 없다",
+          "주문 상태 전이(주문 생성·만료·기존 주문 포기): 주문 생성·만료(F07) 구현 spec의 몫이다. mock에 결제 전 주문이 둘 이상 생길 수 있다는 점은 spec.md에 이미 적혀 있다",
+          "서버 쪽 확인 중의 확정 규칙(다시 확인, 10분, 1시간): 서버의 몫이다. 웹은 PENDING을 확정될 때까지 다시 조회하는 것만 맡는다",
+          "시나리오 구분 오류: 가져온 시나리오는 모두 불변으로 물려받았고, 유동인 플랫폼 시나리오 셋은 위험영역(결제 금액·상태 해석)에 닿지 않는다"
+        ],
+        "repo-rules": [
+          "step·AC가 가리키는 파일·컴포넌트 검사: 이번 범위(Design Review)에 step이 아직 없다",
+          "CLAUDE.md 핵심 규칙 4(코드 주석·테스트명에 내부 ID 금지): 코드와 step이 없어 볼 대상이 없다",
+          "common-handling.md '기록하고 확인받기'의 step 문서 지시: step이 아직 없다. common-handling-checks.md는 빈 목록으로 만들어져 있다",
+          "ADR-L4의 localStorage 규칙 변경 자체: CLAUDE.md의 Root Sync 절차와 docs/adr/README.md의 대체 표시를 따른 규칙 변경이라 위반으로 보지 않았다(빠진 갱신 대상은 R2)",
+          "핵심 spec 산출물 누락: spec.md·plan.md·verification.md(시나리오)가 모두 있다",
+          "활성 방법론: 전달받지 않았다"
+        ],
+        "명료성 검사관": [
+          "step·AC는 아직 없어 AC와 spec의 어긋남, step 순서 모순은 볼 수 없다",
+          "UNAUTHORIZED의 화면 반응은 결제 서버 연결 spec으로 넘긴 의도된 범위 밖이라 누락으로 올리지 않았다",
+          "plan.md에는 있고 spec.md에는 없는 엔티티(또는 반대)는 찾지 못했다. 파일·hook·store 이름이 plan, data-layer.md, spec.md에서 일치한다",
+          "활성 방법론이 없어 방법론 규칙은 적용하지 않았다"
+        ],
+        "access-control": [
+          "신원 확인 수단: 로그인이 mock이고 UNAUTHORIZED 처리는 '결제 서버 연결' 구현 spec이 맡는다고 spec.md·screens.md·verification.md(F01-SCN-077)에 이유와 함께 적혀 있다",
+          "목록·검색 걸러내기: 이번 범위에 목록 API가 없고, 진행 중인 주문 조회는 서버가 그 회원의 것 하나만 돌려준다(openapi bearerAuth)",
+          "존재 여부 누출: 계약이 남의 것과 없는 것을 ORDER_NOT_FOUND·PAYMENT_NOT_FOUND 하나로 정했고 screens.md도 같은 안내로 보인다",
+          "관리자 기능: 이번 범위에 없다",
+          "공개 엔드포인트: 이번에 쓰는 엔드포인트가 모두 bearerAuth를 요구한다",
+          "승인 요청 기록의 회원 간 영향: 결제 번호는 서버가 만들어 회원마다 다르고, 기록은 저절로 보내는 것을 막는 쪽으로만 작동하며, 결제 키·금액·개인정보를 담지 않는다(data-layer.md '기기 저장', adr.md ADR-L1)",
+          "sessionStorage·console: 저장하지 않고 결제 키를 남기지 않는다고 명시돼 있다",
+          "여러 탭에서 회원이 바뀌는 경우: authStore가 다른 탭의 로그아웃을 따라가지 않는 것은 지금 로그인 구조의 동작이고 이번 설계가 바꾸지 않아 범위 밖이다"
+        ],
+        "추적성 검사관": [
+          "step·Acceptance Criteria와 '## 검증 대상' 절은 아직 없어 네 칸 중 뒤 두 칸(시나리오→step→AC)은 검사하지 않았다. 커버리지 표의 대응 step 칸은 미작성이다",
+          "범위 안 가져온 시나리오 54개는 verification.md 54행과 일치하고 구분(불변/유동)도 같아 매핑 누락은 없다. 범위 밖 시나리오(002, 012, 023~026, 040, 045, 050, 051, 056~060, 063~065, 068~070)는 spec.md가 다른 구현 spec에 맡긴 요구만 가리켜 제외했다",
+          "완료 기준(SC)은 이번 질문(시나리오→verification 매핑과 확인 가능성) 범위 밖이라 따로 세지 않았다",
+          "P-FR-017은 결과물이 common-handling-checks.md라 시나리오로 확인할 대상이 아니다"
+        ]
+      },
+      "resolved": {
+        "concurrency-failure": [],
+        "domain": [],
+        "repo-rules": [],
+        "명료성 검사관": [],
+        "access-control": [],
+        "추적성 검사관": []
+      },
+      "coverage": [
+        {
+          "key": "F01-FR-001",
+          "scenarios": [
+            "F01-SCN-001",
+            "P-SCN-007",
+            "P-SCN-023",
+            "P-SCN-024"
+          ],
+          "steps": [],
+          "note": "step 미작성"
+        },
+        {
+          "key": "F01-FR-003",
+          "scenarios": [
+            "F01-SCN-005",
+            "F01-SCN-006",
+            "F01-SCN-007",
+            "F01-SCN-022",
+            "P-SCN-009",
+            "P-SCN-012",
+            "P-SCN-026"
+          ],
+          "steps": [],
+          "note": "SCN은 서버 확인"
+        },
+        {
+          "key": "F01-FR-004",
+          "scenarios": [
+            "F01-SCN-008",
+            "F01-SCN-009",
+            "F01-SCN-010",
+            "F01-SCN-011",
+            "P-SCN-002",
+            "P-SCN-010"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-005",
+          "scenarios": [
+            "F01-SCN-013",
+            "F01-SCN-014",
+            "F01-SCN-015",
+            "F01-SCN-016",
+            "F01-SCN-052",
+            "P-SCN-014"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-006",
+          "scenarios": [
+            "F01-SCN-017",
+            "F01-SCN-018",
+            "F01-SCN-019",
+            "F01-SCN-020",
+            "F01-SCN-021",
+            "P-SCN-005",
+            "P-SCN-015",
+            "P-SCN-020"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-007",
+          "scenarios": [
+            "F01-SCN-022",
+            "F01-SCN-049",
+            "P-SCN-006"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-009",
+          "scenarios": [
+            "F01-SCN-028",
+            "F01-SCN-029",
+            "F01-SCN-055",
+            "P-SCN-011",
+            "P-SCN-012"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-010",
+          "scenarios": [
+            "F01-SCN-005",
+            "F01-SCN-030",
+            "P-SCN-014"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-011",
+          "scenarios": [
+            "F01-SCN-030",
+            "F01-SCN-031",
+            "F01-SCN-032",
+            "F01-SCN-033",
+            "F01-SCN-034",
+            "F01-SCN-052",
+            "F01-SCN-053",
+            "F01-SCN-062",
+            "F01-SCN-066",
+            "F01-SCN-071",
+            "P-SCN-018"
+          ],
+          "steps": [],
+          "note": "웹은 승인 요청 경로만 확인(TR2)"
+        },
+        {
+          "key": "F01-FR-012",
+          "scenarios": [
+            "F01-SCN-035",
+            "F01-SCN-066",
+            "F01-SCN-071",
+            "P-SCN-012"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-013",
+          "scenarios": [
+            "F01-SCN-007",
+            "F01-SCN-038",
+            "F01-SCN-039",
+            "F01-SCN-061",
+            "F01-SCN-067",
+            "F01-SCN-074",
+            "P-SCN-012",
+            "P-SCN-013",
+            "P-SCN-021"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-015",
+          "scenarios": [
+            "F01-SCN-041",
+            "P-SCN-015"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-016",
+          "scenarios": [
+            "F01-SCN-003",
+            "F01-SCN-027",
+            "F01-SCN-042",
+            "F01-SCN-043",
+            "F01-SCN-044",
+            "F01-SCN-054",
+            "F01-SCN-055"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "F01-FR-018",
+          "scenarios": [
+            "F01-SCN-046",
+            "F01-SCN-047",
+            "F01-SCN-048",
+            "P-SCN-017",
+            "P-SCN-022"
+          ],
+          "steps": [],
+          "note": "결제 시작의 ORDER_NOT_FOUND 웹 확인 없음(TR2)"
+        },
+        {
+          "key": "F01-FR-022",
+          "scenarios": [
+            "F01-SCN-072",
+            "F01-SCN-073",
+            "F01-SCN-075",
+            "F01-SCN-076",
+            "F01-SCN-078",
+            "F01-SCN-077",
+            "P-SCN-004",
+            "P-SCN-010",
+            "P-SCN-027"
+          ],
+          "steps": [],
+          "note": "SCN-077은 결제 서버 연결, SCN-073 확인 방법은 TR1"
+        },
+        {
+          "key": "P-FR-001",
+          "scenarios": [
+            "P-SCN-024"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-002",
+          "scenarios": [
+            "P-SCN-024"
+          ],
+          "steps": [],
+          "note": "관련 칸에만 있고 주소 확인 없음(TR4)"
+        },
+        {
+          "key": "P-FR-003",
+          "scenarios": [
+            "P-SCN-023"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-004",
+          "scenarios": [
+            "P-SCN-001",
+            "P-SCN-002",
+            "P-SCN-003",
+            "P-SCN-004",
+            "P-SCN-008"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-005",
+          "scenarios": [
+            "P-SCN-025"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-006",
+          "scenarios": [
+            "P-SCN-023"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-007",
+          "scenarios": [
+            "P-SCN-010"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-008",
+          "scenarios": [
+            "P-SCN-011"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-009",
+          "scenarios": [
+            "P-SCN-013",
+            "P-SCN-014",
+            "P-SCN-026"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-010",
+          "scenarios": [
+            "P-SCN-001",
+            "P-SCN-016",
+            "P-SCN-017",
+            "P-SCN-018",
+            "P-SCN-019",
+            "P-SCN-020",
+            "P-SCN-021",
+            "P-SCN-028"
+          ],
+          "steps": [],
+          "note": "유형마다 하나. 같은 유형의 일부 행은 확인 없음(TR2, TR3)"
+        },
+        {
+          "key": "P-FR-016",
+          "scenarios": [
+            "P-SCN-022"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-017",
+          "scenarios": [],
+          "steps": [],
+          "note": "해당 없음. 결과물이 common-handling-checks.md"
+        },
+        {
+          "key": "P-FR-018",
+          "scenarios": [],
+          "steps": [],
+          "note": "CI 실행을 확인하는 시나리오 없음(TR4)"
+        },
+        {
+          "key": "P-FR-019",
+          "scenarios": [
+            "P-SCN-011",
+            "P-SCN-012",
+            "P-SCN-026"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-020",
+          "scenarios": [
+            "P-SCN-027",
+            "F01-SCN-072"
+          ],
+          "steps": [],
+          "note": ""
+        },
+        {
+          "key": "P-FR-021",
+          "scenarios": [
+            "P-SCN-029"
+          ],
+          "steps": [],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "findings": [
+        {
+          "id": "AC4",
+          "category": "회원 간 영향 · 승인 요청 기록",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#승인 요청 기록, data-layer.md#요청 규칙 지키기, adr.md#ADR-L1",
+          "summary": "회원을 가리지 않는 '보낼 차례' 기록 때문에 앞 회원의 결제 키 주소를 연 다음 회원의 로그인으로 승인 요청이 저절로 나갈 수 있는데, 설계가 이 경로와 괜찮은 이유를 적지 않았다",
+          "scenario": "공용 PC에서 A가 결제창을 열어 결제 X에 '보낼 차례'를 남기고 인증함 → 결과 화면 주소에 도착했지만 로그인이 끊겨 PrivateRoute가 /login으로 바꿈(승인 요청 안 나감) → 24시간 안에 B가 로그인해 주소창 자동완성으로 그 주소를 엶 → '보낼 차례'라 B의 로그인으로 A의 결제 키를 실은 승인 요청이 저절로 나감 → 서버가 PAYMENT_NOT_FOUND로 거절하고 B는 '결제를 찾을 수 없음'을 봄. 그 거절로 A의 기록이 지워짐",
+          "same_kind": [
+            "다른 회원의 PAYMENT_NOT_FOUND가 '그 밖의 거절'로 앞 회원의 승인 요청 기록을 지움"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "승인 요청 기록은 회원을 가리지 않으며, 다른 회원이 그 주소를 열어 저절로 나간 요청은 서버가 없는 것과 같이 거절하고(F01-FR-018) 그 거절로 기록이 지워져도 앞 회원은 '아직 확인하지 못함'으로 떨어져 안전하다는 것을 한 문장으로 적고, 이메일 같은 개인정보를 기록에 더하지는 않는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "access-control",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 기록이 회원을 가리지 않아도 서버가 남의 결제를 거절해 안전하다는 것을 data-layer.md '승인 요청 기록'에 한 문장으로 적는다. 기록에 개인정보는 더하지 않는다"
+        },
+        {
+          "id": "CL1",
+          "category": "계약 오류의 화면 반응 누락",
+          "severity": "HIGH",
+          "location": "screens.md#화면별 상태, spec.md#P-FR-007",
+          "summary": "승인 요청의 결과를 모른 채 부른 결제 상태 조회가 끝내 실패하면 보일 화면 상태가 정해지지 않았다",
+          "scenario": "인증을 마친 구매자의 승인 요청이 응답 없이 끊김 -> 웹이 결제 상태를 조회하는데 3번 다시 불러도 실패 -> '불러오기 실패' 행은 승인 요청을 보내지 않은 첫 조회만 가리키고 '승인 확인 중'은 답을 기다리는 상태라 맞는 행이 없다 -> 구현자마다 다른 안내가 나간다",
+          "same_kind": [
+            "P-SCN-032에서 승인 요청 응답이 어긋나 조회했는데 그 조회도 어긋나는 경우",
+            "탭에 돌아와 다시 조회했는데 실패하는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청의 결과를 모른 채 조회가 끝내 실패하면 '아직 확인하지 못함'과 같은 안내·다시 보내기·주문 내역을 보이고 P-FR-007대로 이어 조회한다고 한 행으로 정해 P-SCN-010·032가 확인하게 한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결과를 모른 뒤 조회가 끝내 실패해도 아직 확인하지 못함을 보이고 이어 조회한다"
+        },
+        {
+          "id": "CL2",
+          "category": "문서끼리 충돌",
+          "severity": "MEDIUM",
+          "location": "screens.md#READY 순서, spec.md#공통 처리로 정한 상황, upstream/scenarios.md#F01-SCN-076",
+          "summary": "결제 키 없는 READY 화면을 기록과 상관없이 결제 대기로 보이게 한 규칙이, 다시 연 READY 화면은 아직 확인하지 못함과 다시 보내기를 보이라는 불변 시나리오와 어긋난다",
+          "scenario": "승인 요청의 결과를 모르는 구매자가 결제 키·금액이 빠진 주소로 결제 결과 화면을 연다 -> 결제 대기와 주문 내역만 보이고 다시 보내기가 없다 -> F01-SCN-076 위반",
+          "same_kind": [
+            "verification.md P-SCN-016",
+            "verification.md P-SCN-004"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "결제 키 없는 READY도 기록이 결과를 모름이나 결제사 장애면 그 안내를 보이게 하거나, 유지한다면 이유를 적고 한 곳에서만 정한다",
+          "origin": "changed",
+          "carried_disposition": "C2",
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "R6과 같이 고친다(나)"
+        },
+        {
+          "id": "CL3",
+          "category": "같은 개념 다른 이름",
+          "severity": "MEDIUM",
+          "location": "screens.md#화면별 상태, spec.md#용어",
+          "summary": "같은 안내를 보이는 '승인 확인 중'과 '확인 중'이 정의 없이 나뉘고 '확인 중인 결제'는 세 번째 뜻으로 쓰인다",
+          "scenario": "구현자 하나는 두 상태를 합치고 하나는 승인 확인 중에도 주문 내역 링크를 붙인다",
+          "same_kind": [
+            "P-SCN-009·P-SCN-011이 가리키는 화면"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "용어 절에 둘을 가르고 승인 확인 중에 주문 내역 링크를 둘지 정한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. spec.md '용어'에 승인 확인 중을 정의하고 확인 중(PENDING)과 가른다"
+        },
+        {
+          "id": "CL4",
+          "category": "측정 기준 없는 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-001, spec.md#P-FR-007, data-layer.md#mock",
+          "summary": "mock 지연(5초·10초)의 기준 시점과 30초 재조회가 언제 다시 시작되는지 정해지지 않았다",
+          "scenario": "구현자마다 10초와 30초의 기산점이 달라 늦게 처리된 승인이 보이는지가 갈린다",
+          "same_kind": [
+            "P-SCN-010",
+            "P-SCN-033"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "mock 지연은 승인 요청을 받은 때부터, 30초는 결과를 모르게 된 승인 요청마다 그 첫 조회부터 세며 탭 복귀 조회는 새로 열지 않는다고 P-FR-007 한 곳에서 정한다",
+          "origin": "changed",
+          "carried_disposition": "C5",
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. mock 지연은 승인 요청을 받은 때부터, 30초는 결과를 모르게 된 승인 요청마다 첫 조회부터 센다. 탭으로 돌아온 조회는 새로 세지 않는다"
+        },
+        {
+          "id": "CL5",
+          "category": "미해소 표시",
+          "severity": "LOW",
+          "location": "data-layer.md#API 클라이언트",
+          "summary": "'형태가 확정되면 다시 대조한다'가 미확정처럼 읽힌다",
+          "scenario": "구현자가 계약 형태가 바뀔 수 있다고 보고 타입 작성을 미룬다",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "F01-v3 기준이고 새 버전이 나오면 다시 대조한다고 고치거나 지운다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 'F01-v3 기준, 새 버전이 나오면 다시 대조한다'로 바꾼다"
+        },
+        {
+          "id": "CL6",
+          "category": "같은 개념 다른 이름",
+          "severity": "LOW",
+          "location": "spec.md#용어, data-layer.md#요청 규칙 지키기, plan.md#구조 결정",
+          "summary": "'결제 부품'의 정의가 쓰임(결제 멱등 키 보관)과 plan의 '안내' 나열과 어긋난다",
+          "scenario": "구현자가 멱등 키 보관과 결제 시작 호출을 부품에 둘지 화면에 둘지 갈린다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "정의에 결제 멱등 키를 들고 결제 시작을 호출한다를 더하고 plan의 '안내'를 맞춘다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제 부품 정의에 결제 멱등 키와 결제 시작을 더하고 plan.md의 낱말을 '결과 안내'로 맞춘다"
+        },
+        {
+          "id": "CF8",
+          "category": "경합 재현 불가(테스트 대역)",
+          "severity": "HIGH",
+          "location": "verification.md#P-SCN-004, P-SCN-030, 머리말; data-layer.md#승인 요청 기록",
+          "summary": "다른 탭·새로고침 확인이 한 jsdom 안에서 같은 Zustand store 메모리를 공유해, 메모리로 판단하는 구현의 탭 간 경합과 쓰기 누락을 잡지 못한다",
+          "scenario": "store가 메모리로 판단 → 탭 B가 결과를 모름(순번 2)을 쓰고 응답을 잃음 → 탭 A는 메모리의 결제사 장애(순번 1)로 '돈이 빠지지 않았다'를 유지하거나 기록을 덮음. 결과를 모름 쓰기를 빠뜨려도 새로고침 테스트는 통과하고 실제 새로고침은 저절로 다시 보낸다",
+          "same_kind": [
+            "P-SCN-004",
+            "P-SCN-030",
+            "P-SCN-028"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "store 메모리는 판단에 쓰지 않고 매번 localStorage로 한다고 적고, 테스트는 localStorage를 직접 바꾸거나 vi.resetModules로 다른 탭을 흉내 낸다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 판단은 매번 localStorage로 하고 테스트는 localStorage 직접 변경·모듈 재로드로 다른 탭을 흉내 낸다"
+        },
+        {
+          "id": "CF9",
+          "category": "기록 없음·쓰기 실패의 해석",
+          "severity": "HIGH",
+          "location": "data-layer.md#승인 요청 기록, screens.md#화면별 상태",
+          "summary": "기록이 없을 때 결제사 장애를 받으면 '돈이 빠지지 않았다'를 보이고, 보내기 직전의 결과를 모름 쓰기가 실패할 때 보내는지 정해지지 않았다",
+          "scenario": "요청 1 응답 잃음 → 사이트 데이터 삭제 → 기록 없이 다시 보내기 → 결제사 장애 → '돈이 빠지지 않았다' → 요청 1이 늦게 처리돼 결제될 수 있다. 쓰기 실패 채 보내면 보낼 차례가 남아 새로고침 때 다시 나간다",
+          "same_kind": [
+            "쓰기 실패한 채 저절로 보내기",
+            "기록 없이 다시 보내기 거듭"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "결제사 장애를 '결제되지 않음'으로 보이는 것은 직전 기록이 보낼 차례나 결제사 장애였고 결과를 모름 쓰기가 성공했을 때뿐이며, 저절로 보내기는 쓰기 성공 뒤에만 한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "D-1과 같이 고친다"
+        },
+        {
+          "id": "CF10",
+          "category": "탭 간 기록 반영",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#탭으로 돌아옴, spec.md#P-FR-020, verification.md#P-SCN-030",
+          "summary": "focusManager(visibilitychange만)라 두 창을 나란히 띄우면 다른 창의 다시 보내기 뒤에도 결제사 장애 안내가 남는다",
+          "scenario": "두 창 나란히 → 창 B 다시 보내기, 결과를 모름 → 창 A는 이벤트가 없어 '돈이 빠지지 않았다' 유지(돈은 서버가 막음)",
+          "same_kind": [
+            "30초 조회를 마친 뒤 다른 창의 결과를 반영하지 않음"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "반영 시점을 탭이 다시 보일 때와 버튼을 누를 때로 좁히고 한계로 적거나, storage 이벤트를 듣고 ADR-L4에 예외를 적는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 다른 탭의 변경은 탭이 다시 보일 때와 버튼을 누를 때 반영한다고 좁히고 나란히 띄운 창은 한계로 적는다. storage 이벤트는 쓰지 않는다"
+        },
+        {
+          "id": "CF11",
+          "category": "늦게 도착한 응답과 cache",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#상태는 앞으로만, verification.md#P-SCN-028",
+          "summary": "진행 중이던 결제 상태 조회의 늦은 READY가 승인 응답으로 넣은 SUCCEEDED를 덮을 수 있다",
+          "scenario": "조회 진행 중 다시 보내기 → SUCCEEDED가 cache에 들어가고 결제 키 제거 → 늦은 READY가 덮음 → 결제 대기로 굳음",
+          "same_kind": [
+            "탭 복귀 조회와 겹침",
+            "PENDING 뒤 READY"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "상태는 앞으로만을 조회 결과에도 적용하거나 승인 응답 전에 진행 중인 조회를 취소하고, P-SCN-028에 hook 테스트를 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "D-2와 같이 고친다"
+        },
+        {
+          "id": "D-1",
+          "category": "금지 전이 미차단(승인 요청 기록 쓰기 실패·기록 없음)",
+          "severity": "HIGH",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "기록이 없거나 '결과를 모름' 쓰기에 실패한 경우가 승인 요청 쪽에서 결과를 모름으로 기울지 않아, 저절로 다시 보내거나 결과를 모르는데 돈이 빠지지 않았다고 보인다",
+          "scenario": "(1) '보낼 차례'는 썼는데 '결과를 모름' 쓰기가 예외를 던지고 그래도 보내면 기록이 '보낼 차례'로 남아, 응답을 잃은 뒤 새로고침하면 승인 요청이 저절로 다시 나간다. (2) 사이트 데이터를 지워 기록이 없는 채 다시 보내기가 결제사 장애를 받으면 '돈이 빠지지 않았다'를 보이지만 앞 요청이 늦게 처리돼 돈이 빠질 수 있다",
+          "same_kind": [
+            "P-FR-020·P-SCN-027의 조건",
+            "screens.md 결제사 장애 행의 들어오는 조건"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제사 장애는 보내기 직전 기록이 '보낼 차례'나 '결제사 장애'일 때만 쓰고 그 밖(결과를 모름, 없음)은 결과를 모름으로 두며, '결과를 모름'을 쓰지 못하면 저절로는 보내지 않고 구매자의 다시 보내기만 보낸다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제사 장애는 직전 기록이 보낼 차례나 결제사 장애이고 쓰기에 성공했을 때만 기록한다. 저절로 보내기는 쓰기 성공 뒤에만"
+        },
+        {
+          "id": "D-2",
+          "category": "금지 전이 미차단(cache 상태 되돌림)",
+          "severity": "HIGH",
+          "location": "data-layer.md#요청 규칙 지키기",
+          "summary": "'상태는 앞으로만'이 승인 요청 응답에만 걸려, 진행 중이던 결제 상태 조회 응답이 SUCCEEDED를 READY나 PENDING으로 되돌릴 수 있다",
+          "scenario": "'아직 확인하지 못함' 화면의 3초 조회가 나간 직후 다시 보내기 → SUCCEEDED가 cache에 들어가고 기록 삭제·결제 키 제거 → READY를 읽은 앞 조회 응답이 늦게 와 cache를 READY로 덮음 → 결제 대기로 굳는다",
+          "same_kind": [
+            "탭 복귀 조회가 승인 응답과 겹침",
+            "PENDING 조회가 SUCCEEDED 뒤에 도착"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제 상태 cache에 들어가는 모든 값에 '전이'로 갈 수 없으면 넣지 않는 규칙을 걸고, 승인 요청을 보낼 때 진행 중인 조회를 취소하며, hook 테스트로 확인한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 상태는 앞으로만을 조회 응답에도 적용하고 승인 요청을 보낼 때 진행 중인 조회를 취소한다"
+        },
+        {
+          "id": "D-3",
+          "category": "mock 상태 전이",
+          "severity": "HIGH",
+          "location": "data-layer.md#mock",
+          "summary": "mock에서 시간이 지나 바뀌는 상태가 그 사이 바뀐 시도를 덮어 금지 전이와 불변식 위반을 만든다",
+          "scenario": "'늦게 처리됨' 뒤 5초 안에 다시 결제하기 → P1 EXPIRED, P2 READY → 타이머가 P1을 PENDING→SUCCEEDED로 바꿈 → 금지 전이, SUCCEEDED 둘 가능",
+          "same_kind": [
+            "늦게 처리됨 중 다시 보내기로 타이머 둘",
+            "결제사 장애·서버에 닿지 않음의 다시 보내면 SUCCEEDED를 만료·새 시도 뒤에 누름"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "시간 경과 mock 동작은 '그때 승인 요청이 서버에 닿는다/결제사가 답한다'로 정의하고 그 시점에 '요청을 받을 때'와 '전이'를 다시 따지며, mock 테스트에 넣는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 시간 경과 mock 동작을 그때 서버에 닿는다로 정의하고 규칙을 다시 따진다"
+        },
+        {
+          "id": "D-4",
+          "category": "서버 상태값 해석(READY 화면 순서)",
+          "severity": "MEDIUM",
+          "location": "screens.md#READY 순서, spec.md#공통 처리, verification.md#P-SCN-016",
+          "summary": "READY 순서 1이 승인 요청 기록을 보지 않아, 결과를 모르는 결제를 결제 키 없이 열면 '결제 대기'로 보이고 다시 조회하지 않는다",
+          "scenario": "기록이 결과를 모름인데 결제 키 없는 주소를 연다 → 결제 대기만 보여 F01-SCN-076과 다르다",
+          "same_kind": [
+            "기록이 결제사 장애인 결제를 결제 키 없이 엶"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "순서 1은 기록이 없거나 보낼 차례일 때만 적용하고, 결과를 모름·결제사 장애면 결제 키가 없어도 그 상태를 보이되 다시 보내기만 숨긴다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "R6과 같이 고친다(나)"
+        },
+        {
+          "id": "D-5",
+          "category": "서버 상태값 해석(결제 시작 응답)",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#API 클라이언트",
+          "summary": "결제 시작의 성공 응답은 모양 검사를 하지 않는다",
+          "scenario": "결제 시작이 금액이 빠진 READY나 계약에 없는 status를 준다 → 정해지지 않은 금액으로 결제창이 열리거나 /payments/undefined로 간다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "결제 시작 성공 응답도 결제 번호·결제 금액(양수)·계약 상태값을 검사하고 어긋나면 보낸 요청의 결과를 모름으로 다룬다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제 시작 성공 응답의 결제 번호·양수 결제 금액·상태를 검사하고 어긋나면 보낸 요청의 결과를 모름으로 다룬다"
+        },
+        {
+          "id": "R6",
+          "category": "플랫폼 요구가 가져온 요구를 약하게 함",
+          "severity": "CRITICAL",
+          "location": "spec.md#공통 처리로 정한 상황, screens.md#READY 순서",
+          "summary": "결제 키 없이 다시 연 결과 화면이 READY면 승인 요청 기록을 보지 않고 결제 대기만 보여, 결과를 모르는 결제에서 다시 조회와 '아직 확인하지 못함'이 빠진다",
+          "scenario": "기록이 결과를 모름 → 구매자가 주소의 결제 키를 지우고 다시 엶 → 결제 대기만 보이고 다시 조회하지 않음 → 앞 요청이 늦게 완료돼도 결제 대기에 머문다",
+          "same_kind": [
+            "P-SCN-016",
+            "기록이 결제사 장애인 결제를 결제 키 없이 다시 엶"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "기록이 결과를 모름이면 결제 키가 없어도 '아직 확인하지 못함'과 다시 조회·다시 결제하는 부분을 보이고, 다시 보내기를 못 하는 부분만 기능 spec 저장소에 변경을 요청한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(나). 승인 요청 기록에 결제 키와 결제창 금액을 두고, READY 순서를 기록 우선으로 바꿔 결제 키 없는 주소에서도 아직 확인하지 못함·결제사 장애와 다시 보내기를 보인다"
+        },
+        {
+          "id": "R7",
+          "category": "code-structure.md 데모 단계 경계",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#mock, plan.md#구조 결정",
+          "summary": "mock 결과를 결제창 component가 결제 키에 담게 해, 화면이 src/mocks/를 가져오거나 mock이 화면 코드에 의존하고 서버 연결 때 화면 코드를 고쳐야 한다",
+          "scenario": "mock 결제창 component가 src/mocks/payments.ts의 경우 목록·키 생성을 import → 규칙 위반, 서버 연결 때 화면 코드 수정",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "경우 목록과 키 생성은 src/mocks/에 두고 hook으로만 건네며, 서버 연결 때 바뀌는 화면 파일이 있으면 예외로 적고 사용자 결정으로 남긴다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 경우 목록과 결제 키 만들기는 src/mocks/에 두고 hook으로만 건넨다. 서버 연결 때 mock 결제창 component를 바꾸는 것은 plan 원칙 점검에 예외로 적는다"
+        },
+        {
+          "id": "R8",
+          "category": "common-handling.md 불러오기 실패",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#캐시 · 오프라인, data-layer.md#API 클라이언트",
+          "summary": "조회를 다시 부르는 조건이 응답 없음·INTERNAL_ERROR뿐이라 '불러오기 실패' 유형보다 좁고 screens.md·P-SCN-019와 어긋난다",
+          "scenario": "Nginx가 502 HTML을 줌 → data-layer대로면 바로 실패, screens대로면 3번 다시 부름",
+          "same_kind": [
+            "진행 중인 주문 조회",
+            "다시 결제하는 부분의 주문 조회"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "다시 부르는 조건을 응답 없음·서버 오류·계약에 없는 응답·모양이 어긋난 응답으로 넓힌다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 조회를 다시 부르는 조건을 응답 없음·서버 오류·계약에 없는 응답·모양 어긋남으로 넓힌다"
+        },
+        {
+          "id": "R9",
+          "category": "common-handling.md 적기",
+          "severity": "MEDIUM",
+          "location": "common-handling-checks.md, spec.md",
+          "summary": "계약에 없는 응답의 공통 처리가 표에는 확정, 확인 목록에는 확인 대기로 동시에 적혀 있다",
+          "scenario": "사용자가 따로 처리로 정하면 확인 목록만 체크되고 표와 P-SCN-020은 옛 동작을 강제한다",
+          "same_kind": [
+            "결제 상태 조회의 계약에 없는 응답"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "설계 단계에서 나온 공통 처리는 지금 사용자에게 물어 표에만 적고 확인 목록에서는 뺀다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 계약에 없는 응답의 처리를 spec.md에서 확정하고 common-handling-checks.md를 '없음'으로 되돌린다"
+        },
+        {
+          "id": "R10",
+          "category": "가져온 계약의 웹 동작 변경",
+          "severity": "MEDIUM",
+          "location": "spec.md#계약에서 웹이 할 일, screens.md#계약 오류",
+          "summary": "PAYMENT_PG_NOT_SUPPORTED에서 계약의 '고쳐 보낸다'를 변경 요청 없이 바꿨다",
+          "scenario": "다른 플랫폼은 한 번 다시 보내고 웹만 바로 오류를 보인다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "TOSSPAYMENTS로 한 번 다시 보낸 뒤 또 나오면 INVALID_REQUEST와 같이 보이거나 기능 spec 저장소에 변경을 요청한다",
+          "origin": "changed",
+          "carried_disposition": "C8",
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 계약대로 TOSSPAYMENTS와 새 결제 멱등 키로 한 번 다시 보내고 또 나오면 INVALID_REQUEST와 같이 보인다. 기능 spec 변경 요청은 필요 없다"
+        },
+        {
+          "id": "T1",
+          "category": "시나리오와 설계 불일치",
+          "severity": "MEDIUM",
+          "location": "verification.md#F01-SCN-073·075·076, verification.md#P-SCN-016, screens.md#READY 순서",
+          "summary": "결제 키 없는 주소로 다시 열면 가져온 시나리오는 아직 확인하지 못함과 다시 보내기를 요구하고 P-SCN-016은 결제 대기만 보이게 한다",
+          "scenario": "응답을 못 받아 결과를 모르게 된 구매자가 결제 키·금액 없이 결제 결과 화면을 다시 연다 -> 기록은 결과를 모름이고 READY인데 설계는 결제 대기와 주문 내역만 보인다 -> F01-SCN-075·076과 어긋난다",
+          "same_kind": [
+            "F01-SCN-073(결제사 장애 뒤 키 없는 주소)",
+            "F01-SCN-076(다시 열었든)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "키 있는 주소 조건을 적고 키 없는 경우를 사용자가 확정한다(기능 spec 변경 요청 또는 순서 변경)",
+          "origin": "changed",
+          "carried_disposition": "C2",
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "R6과 같이 고친다(나)"
+        },
+        {
+          "id": "T2",
+          "category": "요구 문장의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "spec.md#F01-FR-006, verification.md#P-SCN-005",
+          "summary": "새로고침한 뒤의 결제 시작은 새 결제 멱등 키로 보낸다는 문장을 확인하는 시나리오 문장이 없다",
+          "scenario": "결제 시작 응답을 못 받은 구매자가 새로고침 뒤 다시 누른다 -> 키를 저장하는 구현이 들어와도 걸리지 않는다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-005에 화면을 다시 그리고 누르면 새 키로 나간다를 더한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-SCN-005에 새로고침 뒤 새 키를 더한다"
+        },
+        {
+          "id": "T3",
+          "category": "계약 코드의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "spec.md#계약에서 웹이 할 일, verification.md#P-SCN-015",
+          "summary": "PAYMENT_PG_NOT_SUPPORTED를 INVALID_REQUEST처럼 보이는 처리를 확인하는 시나리오가 없다",
+          "scenario": "구현자가 계약대로 다시 보내는 코드를 넣어도 걸리지 않는다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-015에 PAYMENT_PG_NOT_SUPPORTED도 INVALID_REQUEST와 같이 보이고 다시 보내지 않는다를 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-SCN-015에 PAYMENT_PG_NOT_SUPPORTED를 더한다"
+        },
+        {
+          "id": "T4",
+          "category": "시나리오 행이 가져온 시나리오보다 좁음",
+          "severity": "LOW",
+          "location": "verification.md#F01-SCN-073",
+          "summary": "F01-SCN-073 행이 서버에 닿지 않아 결과를 모르는 경우의 확인을 가리키지 않는다",
+          "scenario": "응답 끊김 뒤 새로고침하는 경우를 073의 확인으로 읽지 않고 놓칠 수 있다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "F01-SCN-073 행에 결과를 모르는 경우는 P-SCN-004를 적고 P-SCN-004 관련 칸에 F01-SCN-073을 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. F01-SCN-073 행이 P-SCN-004를 가리키고 P-SCN-004의 관련에 F01-SCN-073을 더한다"
+        }
+      ],
+      "not_applicable": {
+        "access-control": [
+          "엔드포인트별 누가",
+          "신원 확인 수단",
+          "남이 만든 주소로 승인 요청이 나가는 경우",
+          "결제 화면 남의 주문 번호",
+          "회원이 바뀐 뒤 앞 회원의 cache",
+          "승인 요청 기록의 결제사 장애·결과를 모름 값",
+          "기기 저장의 결제 키·개인정보",
+          "목록·검색, 관리자 기능, 공개 엔드포인트",
+          "여러 탭에서 회원이 바뀌는 경우"
+        ],
+        "명료성 검사관": [
+          "step·AC 없음",
+          "plan과 spec·data-layer 엔티티 일치",
+          "미해소 표시 없음",
+          "UNAUTHORIZED는 결제 서버 연결",
+          "R5 deferred",
+          "방법론 없음"
+        ],
+        "concurrency-failure": [
+          "트랜잭션 없음",
+          "결제 시작 멱등",
+          "재시도·타임아웃",
+          "연타",
+          "effect 두 번",
+          "보낼 차례 동시 읽기 틈",
+          "step·AC 없음"
+        ],
+        "domain": [
+          "D1은 D-1로 남음",
+          "불변 시나리오 충족",
+          "유동 시나리오 구분",
+          "주문 전이 등 다른 spec 몫",
+          "step 없음",
+          "방법론 없음"
+        ],
+        "repo-rules": [
+          "step·코드 없음",
+          "R5 deferred",
+          "ADR-L4 절차",
+          "범위 나눔",
+          "산출물 있음",
+          "유형별 시나리오",
+          "focusManager·react-router",
+          "방법론 없음"
+        ],
+        "추적성 검사관": [
+          "step·AC 없음",
+          "SC 범위 밖",
+          "077·078 로그인 필요는 결제 서버 연결",
+          "서버 확인 시나리오",
+          "P-FR-017",
+          "R5 deferred, 방법론 없음"
+        ]
+      },
+      "resolved": {
+        "access-control": [
+          "AC1",
+          "AC2",
+          "AC3"
+        ],
+        "명료성 검사관": [
+          "C1",
+          "C2",
+          "C3",
+          "C4",
+          "C6",
+          "C7",
+          "C8"
+        ],
+        "concurrency-failure": [
+          "CF1",
+          "CF2",
+          "CF3",
+          "CF4",
+          "CF5",
+          "CF6",
+          "CF7"
+        ],
+        "domain": [
+          "D2",
+          "D3"
+        ],
+        "repo-rules": [
+          "R1",
+          "R2",
+          "R3",
+          "R4"
+        ],
+        "추적성 검사관": [
+          "TR1",
+          "TR2",
+          "TR3",
+          "TR4",
+          "R3"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "findings": [
+        {
+          "id": "AC5",
+          "category": "기기 저장 · 결제 키 보존 기간",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#기기 저장, data-layer.md#승인 요청 기록, adr.md#ADR-L1",
+          "summary": "결제 키가 든 승인 요청 기록이 '최대 24시간' 남는다고 적었지만, 정리는 기록을 쓸 때만 일어나 그보다 훨씬 오래 남을 수 있다",
+          "scenario": "공용 PC에서 A가 결제사 장애나 결과를 모르는 상태를 보고 떠남 → 그 뒤 그 브라우저에서 아무도 결제창을 열지 않음 → 일주일 뒤에도 localStorage에 A의 결제 번호·결제 키·금액이 남는데, 문서는 최대 24시간이라 적어 리뷰와 Root Sync가 노출 기간을 짧게 믿는다",
+          "evidence": "data-layer.md '승인 요청 기록' \"쓴 지 24시간이 지난 기록은 기록을 쓸 때 함께 지운다\"; '기기 저장' 지우는 때 \"쓴 지 24시간이 지났을 때\"; adr.md ADR-L1 결과 \"localStorage에 결제 키가 최대 24시간 남는다\", \"지우지 못하고 남은 기록은 24시간 뒤에 지운다\"",
+          "same_kind": [
+            "adr.md ADR-L1 결과 '지우지 못하고 남은 기록은 24시간 뒤에 지운다'"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "저장 기간을 말하는 문장을 '24시간이 지난 기록은 이 브라우저에서 다음에 기록을 쓸 때 지우고, 그때까지는 남는다'로 고친다. 결제 키를 남겨도 되는 근거(결제사 비밀 키 없이 쓸 수 없음, 서버가 남의 결제를 거절함, F01-FR-018)는 기간과 상관없이 성립하므로 새 장치는 더하지 않는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "access-control",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 기록을 읽거나 쓸 때 24시간 지난 기록을 모두 지운다. 남는 기간을 '다음에 기록을 읽거나 쓸 때까지'로 적는다"
+        },
+        {
+          "id": "CL7",
+          "category": "문서끼리 충돌(결제 멱등 키 유지 조건)",
+          "severity": "HIGH",
+          "location": "spec.md#공통 처리로 정한 상황, data-layer.md#요청 규칙 지키기, contract.md#요청 규칙",
+          "summary": "결제 시작이 계약에 없는 응답이나 모양이 어긋난 성공 응답을 받을 때 같은 멱등 키를 쓰는지가 spec.md와 data-layer.md, 계약에서 서로 다르다",
+          "scenario": "결제 시작이 Nginx 502 HTML이나 금액 없는 READY를 받으면, spec.md 표를 읽은 구현자는 같은 키로 3번 다시 보내고 data-layer.md를 읽은 구현자는 키를 버려 새 키로 보낸다. 계약도 같은 키는 응답 없음·UNAUTHORIZED·INTERNAL_ERROR뿐이라 한다",
+          "evidence": "spec.md 공통 처리 표; data-layer.md '결제 시작 멱등' 행; contract.md '그 밖의 결제 시작은 새 결제 멱등 키로 보낸다'",
+          "same_kind": [
+            "verification.md P-SCN-020",
+            "verification.md P-SCN-005",
+            "data-layer.md '결제 시작을 다시 보내기'의 '다시 보내도 되는 오류만'"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "같은 키를 쓰는 경우를 한 곳에서 닫힌 목록으로 정하고 나머지 문서는 참조하며, 계약 밖 응답에 같은 키를 쓰려면 기능 spec 저장소에 변경을 요청하고 아니면 계약대로 새 키로 보낸다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "R11과 함께 고친다. 같은 키는 응답 없음(code 없는 오류 응답 포함)·INTERNAL_ERROR뿐이다"
+        },
+        {
+          "id": "CL8",
+          "category": "문서끼리 충돌(READY 조건 문구)",
+          "severity": "MEDIUM",
+          "location": "screens.md#READY 순서, spec.md#공통 처리로 정한 상황, verification.md#P-SCN-016",
+          "summary": "READY 화면의 조건이 순서 2의 마지막 문장, 순서 3, spec.md 공통 처리 표, P-SCN-016에서 서로 다른 말로 적혀 있다",
+          "scenario": "결제 키 없는 주소에서 기록이 없거나 보낼 차례인 READY 화면을 열면, 순서 2의 '기록이 없어 보냈는지 모르는 경우도 여기다'를 읽은 구현자는 아직 확인하지 못함을, 순서 3과 spec.md를 읽은 구현자는 결제 대기를 보인다",
+          "evidence": "screens.md READY 순서 2·3; spec.md 공통 처리 첫 행; P-SCN-016 '승인 요청 기록이 없으면'",
+          "same_kind": [
+            "screens.md 화면별 상태 '결제 대기' 행"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "READY 화면 조건을 결제 키 있음·없음 × 기록 값 표 한 곳에서 정하고 순서 2의 마지막 문장은 결제 키가 있는데 기록이 없는 경우로 한정한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. screens.md의 READY 순서를 정본으로 두고, 기록 없음을 아직 확인하지 못함으로 보는 것은 주소에 결제 키가 있을 때로 좁힌다. P-SCN-016은 기록이 없거나 보낼 차례일 때로 맞춘다"
+        },
+        {
+          "id": "CL9",
+          "category": "상태 우선순위 없음",
+          "severity": "MEDIUM",
+          "location": "screens.md#화면별 상태, screens.md#READY 순서, spec.md#용어",
+          "summary": "승인 확인 중과 READY 순서(아직 확인하지 못함) 중 어느 쪽이 먼저인지 정해지지 않았다",
+          "scenario": "결과를 모르는 채 3초마다 조회하는 동안 화면이 승인 확인 중과 아직 확인하지 못함 사이를 오갈 수 있고, 보낼 차례이고 결제 키가 있는 주소를 처음 열 때도 순서 2에 걸려 승인 요청이 나가기 전에 다시 보내기가 보일 수 있다",
+          "evidence": "screens.md '승인 확인 중: 승인 요청이나 결제 상태 조회의 답을 기다린다', READY 순서 2",
+          "same_kind": [
+            "verification.md P-SCN-004",
+            "verification.md P-SCN-010"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제 결과 화면 상태를 고르는 우선순위를 정하고 승인 요청을 처음 보내는 중과 아직 확인하지 못함에서 이어 조회하는 중에 어느 상태를 유지하는지 적는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 승인 확인 중은 승인 응답과 화면을 연 뒤 첫 조회를 기다릴 때만 보이고, 이어 하는 조회 동안에는 앞 상태를 둔다"
+        },
+        {
+          "id": "CL10",
+          "category": "계약에 없는 응답과 그 밖의 거절의 경계",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#API 클라이언트, data-layer.md#승인 요청 기록",
+          "summary": "승인 요청의 '그 밖의 거절'이 어떤 코드인지 열거되지 않아 계약에 없는 응답과 가를 수 없다",
+          "scenario": "승인 요청이 ORDER_NOT_FOUND나 PAYMENT_PG_NOT_SUPPORTED를 받으면 계약상 계약에 없는 응답이지만 그 밖의 거절로 읽는 구현자는 기록을 지우고 결제 키를 뺀다. 결과를 모르는 결제를 되살릴 길이 사라진다",
+          "evidence": "data-layer.md '상태, 결제사 장애, 결과를 모름, 그 밖의 거절 넷'; contract.md '이 표에 없는 code가 여기에 든다'",
+          "same_kind": [
+            "data-layer.md '그 밖의 거절: 기록을 지운다'",
+            "data-layer.md '결과를 받은 뒤'의 그 밖의 거절"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청의 그 밖의 거절을 INVALID_REQUEST, PAYMENT_NOT_FOUND, ORDER_NOT_PAYABLE, PAYMENT_ATTEMPT_CLOSED로 한정하고 그 밖의 code는 결과를 모름이라고 적는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 그 밖의 거절을 INVALID_REQUEST, PAYMENT_NOT_FOUND, ORDER_NOT_PAYABLE, PAYMENT_ATTEMPT_CLOSED로 한정한다"
+        },
+        {
+          "id": "CL11",
+          "category": "조회로 받은 확정 상태의 정리",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#승인 요청 기록, data-layer.md#요청 규칙 지키기(결과를 받은 뒤), verification.md#P-SCN-003",
+          "summary": "결제 상태 조회가 READY가 아닌 상태를 받았을 때 기록 삭제와 주소 결제 키 제거를 하는지 정해지지 않았다",
+          "scenario": "응답이 끊긴 뒤 조회가 SUCCEEDED를 받아 완료가 보인다. 기록을 지우고 키를 빼는 구현과 그대로 두는 구현이 갈린다",
+          "evidence": "data-layer.md 'READY가 아닌 상태를 받으면 어느 요청의 응답이든 기록을 지운다', '결과를 받은 뒤' 행은 승인 요청 응답만 말한다",
+          "same_kind": [
+            "data-layer.md '기기 저장'의 결제 키 지우는 때"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "READY가 아닌 상태를 받을 때의 기록 삭제와 결제 키 제거 대상이 조회 응답까지인지 한 문장으로 정한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제 상태 조회가 READY가 아닌 상태를 받아도 기록을 지우고 주소에서 결제 키를 뺀다"
+        },
+        {
+          "id": "CL12",
+          "category": "측정 기준 없는 요구(30초 시작)",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-007, data-layer.md#승인 요청 기록",
+          "summary": "새로고침이나 다른 탭에서 다시 열 때 30초를 언제부터 세는지 정해지지 않았다",
+          "scenario": "결과를 모른 채 새로고침하면 첫 조회 시각은 저장돼 있지 않아, 새로 30초를 세는 구현과 이미 끝났다고 보는 구현이 갈린다",
+          "evidence": "spec.md P-FR-007; data-layer.md 기록에는 '쓴 때'만 있다",
+          "same_kind": [
+            "verification.md P-SCN-004",
+            "verification.md P-SCN-010"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "다시 연 화면은 그 화면이 처음 조회를 시작한 때부터 새로 센다고 정한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 새로고침하거나 다시 연 화면은 그 화면의 첫 조회부터 30초를 새로 센다"
+        },
+        {
+          "id": "CL13",
+          "category": "측정 기준 없는 요구(24시간 만료)",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#승인 요청 기록, adr.md#ADR-L1",
+          "summary": "24시간이 지난 기록을 읽을 때 있는 것으로 보는지 정해지지 않았다",
+          "scenario": "결제창을 열고 인증을 마치지 못한 채 이틀 뒤 결제 키가 있는 주소를 연다. 그 사이 쓰기가 없었다면 보낼 차례가 남아 있어, 따지지 않는 구현은 승인 요청을 저절로 보낸다",
+          "evidence": "data-layer.md '쓴 지 24시간이 지난 기록은 기록을 쓸 때 함께 지운다'",
+          "same_kind": [
+            "adr.md ADR-L1 결과 '24시간 뒤에 지운다'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "읽을 때 쓴 지 24시간이 지난 기록은 없는 것으로 본다고 정한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 쓴 지 24시간이 지난 기록은 읽을 때 없는 것으로 본다"
+        },
+        {
+          "id": "CL14",
+          "category": "누락된 반응(보낼 차례 쓰기 실패)",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(결제창 열기), adr.md#ADR-L1",
+          "summary": "보낼 차례를 쓰지 못했을 때 결제창을 여는지 정해지지 않았다",
+          "scenario": "저장이 막힌 브라우저에서 결제하기를 누른다. 막는 구현은 결제가 되지 않고, 여는 구현은 인증 뒤 다시 보내기를 눌러야 한다",
+          "evidence": "data-layer.md '응답이 READY일 때만 보낼 차례를 기록하고 열며', ADR-L1 결과",
+          "same_kind": [
+            "verification.md P-SCN-004의 '저장 실패'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "보낼 차례 쓰기에 실패해도 결제창은 열고 다시 보내기로 이어 간다고 적거나, 막고 안내한다고 적고 확인을 더한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(결제창은 연다). 보낼 차례를 쓰지 못해도 결제창을 열고, 인증 뒤에는 아직 확인하지 못함과 다시 보내기를 보인다"
+        },
+        {
+          "id": "CL15",
+          "category": "측정 기준 없는 요구(탭이 가려진 동안)",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(반영 지연)",
+          "summary": "탭이 가려진 동안 직접 만든 조회를 멈추는지와 30초에 포함되는지가 정해지지 않았다",
+          "scenario": "결과를 모른 채 다른 탭으로 갔다가 20초 뒤 돌아온다. 가려진 동안 조회를 이어 가는 구현과 멈추는 구현이 갈리고 30초 포함 여부도 갈린다",
+          "evidence": "data-layer.md '`refetchInterval`은 … 탭이 가려지면 멈춰 쓰지 않는다'",
+          "same_kind": [
+            "spec.md P-FR-007·P-FR-008",
+            "data-layer.md '탭으로 돌아옴' 행"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "가려진 동안에도 조회를 이어 가는지와 30초에 포함되는지를 한 문장 정한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(이어 조회). 탭이 가려진 동안에도 이어 조회하고 그 시간도 30초에 든다"
+        },
+        {
+          "id": "CL16",
+          "category": "mock 응답 누락",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#mock",
+          "summary": "mock 결제창의 늦게 처리됨과 확인 중에서 시간이 지나기 전에 다시 보내기를 누르면 응답이 정해지지 않았다",
+          "scenario": "늦게 처리됨을 골라 응답을 잃은 3초 뒤 다시 보내기를 누르면, READY인 시도에 닿은 두 번째 요청을 어떻게 처리할지 구현마다 갈린다",
+          "evidence": "data-layer.md mock 경우 표의 '늦게 처리됨' 행",
+          "same_kind": [
+            "같은 표의 '확인 중' 행",
+            "verification.md P-SCN-033"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "확인 중과 늦게 처리됨에서도 시간이 지나기 전 다시 보내기의 응답을 한 줄로 정하고 P-SCN-033에 확인을 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 확인 중과 늦게 처리됨에서 시간이 지나기 전 다시 보내기의 응답을 도메인 규칙대로 표에 적고 P-SCN-033에서 확인한다"
+        },
+        {
+          "id": "CL17",
+          "category": "측정 기준 없는 요구(같은 결제 의사)",
+          "severity": "LOW",
+          "location": "spec.md#P-FR-004, spec.md#가져온 요구 중 이번에 맡는 것(F01-FR-006)",
+          "summary": "'같은 결제 의사'에 기준이 없어 새로고침 뒤 새 키 규칙과 충돌해 보인다",
+          "scenario": "결제 시작 응답을 못 받은 채 새로고침하고 다시 누르면 이것이 같은 의사인지 알 수 없다",
+          "evidence": "spec.md P-FR-004; F01-FR-006 행",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "같은 결제 의사를 같은 화면에서 같은 키로 보낸 요청으로 정의하고 새로고침 뒤 새 키는 예외라고 적는다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-FR-004를 같은 결제 멱등 키의 결제 시작과 같은 결제 시도의 승인 요청으로 적고, 새로고침 뒤 결제 시작은 새 결제 시작이라 적는다"
+        },
+        {
+          "id": "CL18",
+          "category": "같은 개념 다른 이름 · 한 낱말 여러 뜻",
+          "severity": "LOW",
+          "location": "screens.md#화면 흐름, spec.md#용어, plan.md#구조 결정, data-layer.md#기기 저장",
+          "summary": "'기록'과 '다시 보내기'가 여러 대상을 가리키고, plan과 data-layer의 위치 표기와 절 참조가 어긋난다",
+          "scenario": "screens.md의 '기록을 더한다'가 방문 기록인데 승인 요청 기록으로 읽을 수 있고, 다시 보내기는 승인 요청 버튼과 결제 시작 다시 보내기를 모두 가리킨다",
+          "evidence": "screens.md 방문 기록 문장; spec.md 용어; plan.md hooks 행; data-layer.md 기기 저장",
+          "same_kind": [
+            "data-layer.md '결제 시작을 다시 보내기' 행 이름"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "방문 기록 항목, 다시 보내기(승인 요청 버튼)와 결제 시작 다시 보내기를 가르고, plan hooks 행에서 경우 목록 표기를 맞추고 기기 저장의 지우는 때 참조를 고친다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 방문 기록 항목, 다시 보내기(승인 요청 버튼), 결제 시작 재시도로 낱말을 가르고 plan hooks 행을 맞춘다"
+        },
+        {
+          "id": "CL19",
+          "category": "문서끼리 충돌(PAYMENT_ATTEMPT_CLOSED 반응)",
+          "severity": "LOW",
+          "location": "screens.md#계약 오류 → 화면 반응, screens.md#화면별 상태",
+          "summary": "PAYMENT_ATTEMPT_CLOSED의 화면 반응이 두 표에서 다르다",
+          "scenario": "오류 표만 읽은 구현자는 주문 내역 링크를 빼, 다시 결제하는 부분을 보일 수 없을 때 갈 곳이 없는 화면을 만든다",
+          "evidence": "screens.md 오류 표 vs 화면별 상태 '끝난 결제'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "오류 표의 행을 '끝난 결제 상태를 보인다'로 줄여 화면별 상태 표를 가리키게 한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 오류 표의 PAYMENT_ATTEMPT_CLOSED 행은 '끝난 결제'를 가리킨다"
+        },
+        {
+          "id": "CF12",
+          "category": "쓰기 실패 뒤 남은 기록",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "구매자의 다시 보내기가 '결과를 모름' 쓰기에 실패해도 보내는데 남은 '보낼 차례'·'결제사 장애' 기록을 어떻게 할지 없어, 저장소가 되살아나면 승인 요청이 저절로 다시 나가거나 결과를 모르는데 돈이 빠지지 않았다고 보인다",
+          "scenario": "결제창을 열 때 '보낼 차례'는 저장됐는데 키·금액이 더 붙은 '결과를 모름'은 용량 한도로 쓰지 못함 → '아직 확인하지 못함' → 구매자가 다시 보내기(쓰기 실패, 요청은 나감, 응답 잃음) → 기록은 '보낼 차례' 그대로 → 저장 공간이 빔 → 10분 안에 결제 키 주소를 다시 엶 → 승인 요청이 저절로 나감",
+          "evidence": "data-layer.md '승인 요청 기록' \"구매자가 누른 다시 보내기는 쓰기에 실패해도 보낸다\"; adr.md ADR-L1 근거",
+          "same_kind": [
+            "직전 기록이 '결제사 장애'일 때 쓰기에 실패한 채 다시 보내고 응답을 잃으면 다시 열 때 '돈이 빠지지 않았다'가 보임"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "구매자의 다시 보내기가 '결과를 모름'을 쓰지 못하면 그 결제의 기록을 지운 뒤 보내고 지우지도 못하면 보내지 않는다고 적고, hook 테스트로 '쓰기 실패→다시 보내기→저장 회복→다시 엶'에서 추가 승인 요청 0과 결제사 장애 안내가 보이지 않음을 확인한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 다시 보내기가 결과를 모름 쓰기에 실패하면 기록을 지운 뒤 보내고, 지우지도 못하면 보내지 않는다. 승인 요청 기록 방식(F01-FR-022를 지키는 방법)은 유지한다"
+        },
+        {
+          "id": "CF13",
+          "category": "탭 간 순번 충돌",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#승인 요청 기록",
+          "summary": "두 탭이 같은 기록을 읽으면 같은 순번이 생겨 결제사 장애 안내가 처리 중인 다른 요청을 덮을 수 있다",
+          "scenario": "탭 복원으로 결제 키 주소 탭 A·B가 함께 저절로 보냄 → 둘 다 순번 1 → B의 결제사 장애가 기록을 바꾸고 '돈이 빠지지 않았다'를 보임 → A는 결제됨",
+          "evidence": "data-layer.md \"두 탭이 거의 같은 때에 보내 남는 틈은 서버가 막는다\"",
+          "same_kind": [
+            "두 탭에서 결제사 장애 화면의 다시 보내기를 함께 누름"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "'서버가 막는다'는 두 번 처리만 가리키고, 그 틈에서는 결제사 장애 안내가 잘못 보일 수 있으며 탭으로 돌아와 다시 조회하면 바로잡힌다고 한계로 적는다",
+          "origin": "unchanged",
+          "carried_disposition": "CF7(1회차, fixed)의 근거는 두 번 처리에만 맞고 화면 문구에는 맞지 않는다",
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(한계로 적음). 두 탭이 같은 때 보내는 틈에서 결제사 장애 안내가 잘못 보일 수 있고 그 탭으로 돌아와 다시 조회하면 바로잡힌다"
+        },
+        {
+          "id": "CF14",
+          "category": "떠난 뒤 재시도",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(결제 시작을 다시 보내기)",
+          "summary": "화면을 떠난 뒤에도 결제 시작 재시도가 계속 나가는지 정해지지 않아, 남은 재시도가 새 결제 시작이 되어 구매자가 연 결제를 중단시킬 수 있다",
+          "scenario": "K1 결제 시작 응답을 못 받은 채 떠남 → 다시 와서 K2로 P2 결제창을 엶 → 남은 K1 재시도가 새 결제 시작이 됨 → P2가 EXPIRED → '끝난 결제'",
+          "evidence": "data-layer.md 재시도 행; P-SCN-008",
+          "same_kind": [
+            "같은 주문의 결제 화면을 두 탭에서 연 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제 부품이 사라지면 그 결제 멱등 키의 재시도를 멈춘다고 적고 P-SCN-008에 '떠난 뒤 결제 시작 호출이 더 나가지 않는다'를 더한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제 부품이 사라지면 남은 결제 시작 재시도를 멈추고 P-SCN-008에서 확인한다"
+        },
+        {
+          "id": "CF15",
+          "category": "승인 요청 재시도 기본값",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(승인 요청)",
+          "summary": "처음 보내는 승인 요청에 TanStack Query 재시도를 쓰지 않는다는 문장이 없어, issue #44가 공통 기본값을 켜면 승인 요청이 저절로 다시 나간다",
+          "scenario": "#44가 mutation 재시도 기본값을 켬 → 처음 승인 요청이 응답을 못 받음 → 저절로 다시 나가 F01-FR-022 위반",
+          "evidence": "data-layer.md '다시 보내기' 줄에만 재시도 금지",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "처음 보내기와 다시 보내기 모두 승인 요청 mutation은 재시도 0회로 둔다고 적고, 앱의 QueryClient 설정으로 호출 수 1을 확인한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 승인 요청 mutation은 공통 기본값과 상관없이 재시도 0회로 두고, 앱의 QueryClient 설정으로 확인한다"
+        },
+        {
+          "id": "CF16",
+          "category": "결제 시작 재시도 키",
+          "severity": "MEDIUM",
+          "location": "spec.md#계약에서 웹이 할 일, spec.md#Clarifications(2026-12-04), data-layer.md#API 클라이언트",
+          "summary": "결제 시작이 계약에 없는 응답·모양이 어긋난 성공 응답을 받으면 같은 결제 멱등 키로 다시 보내는데, 계약은 그 경우 새 키를 쓰라고 읽힌다",
+          "scenario": "결제 시작이 모르는 code나 금액이 빠진 200을 받음 → 같은 키로 3번 다시 보냄 → 계약과 다르게 재시도해 다른 플랫폼과 동작이 갈림",
+          "evidence": "upstream/contract.md '결제 시작 멱등'; spec.md '계약이 정하지 않아'",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "응답 껍데기가 아닌 응답은 서버 응답을 못 받은 것으로 본다는 해석을 적고, 껍데기가 있는 모르는 code와 모양이 어긋난 성공 응답은 계약대로 새 키를 쓰거나 기능 spec 저장소에 변경을 요청한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "R11과 함께 고친다. 응답 껍데기가 아닌 응답은 응답을 못 받은 것으로 보고, 나머지는 새 키다"
+        },
+        {
+          "id": "CF17",
+          "category": "결제사 장애 조건 사본",
+          "severity": "MEDIUM",
+          "location": "screens.md#계약 오류 → 화면 반응(PAYMENT_PG_UNAVAILABLE)",
+          "summary": "오류 표의 결제사 장애 행이 '직전 기록이 결과를 모름'만 적고 '기록 없음'·'쓰기 실패'를 빠뜨렸다",
+          "scenario": "오류 표만 보고 분기를 만들면 기록 없이 다시 보낸 요청이 결제사 장애를 받을 때 '돈이 빠지지 않았다'를 보인다",
+          "evidence": "screens.md PAYMENT_PG_UNAVAILABLE 행; data-layer.md '승인 요청 기록'; P-SCN-027",
+          "same_kind": [],
+          "recommendation_kind": "remove",
+          "recommendation": "오류 표의 행은 조건을 다시 쓰지 말고 data-layer.md '승인 요청 기록'을 가리키게 한다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 오류 표의 PAYMENT_PG_UNAVAILABLE 행은 data-layer.md '승인 요청 기록'을 가리킨다"
+        },
+        {
+          "id": "D-6",
+          "category": "상태 전이 해석(cache 상태는 앞으로만)",
+          "severity": "HIGH",
+          "location": "data-layer.md#요청 규칙 지키기(상태는 앞으로만), verification.md#P-SCN-028",
+          "summary": "'전이로 갈 수 없는 쪽이면 넣지 않는다'가 거쳐서 닿는 것도 포함하는지 정하지 않아, 직접 전이가 없는 READY→SUCCEEDED를 버리는 구현이 나올 수 있다",
+          "scenario": "승인 요청이 서버에 닿지 않아 결과를 모름 → 조회가 READY를 cache에 넣고 '아직 확인하지 못함' → 다시 보내기로 승인 응답 SUCCEEDED가 옴 → domain/payment.md 전이 표에 READY→SUCCEEDED 줄이 없어 직접 전이 목록으로 구현한 cache가 이를 버림 → 기록은 지워지고 결제 키도 빠지는데 화면은 '아직 확인하지 못함'에 머물고 30초 조회의 SUCCEEDED도 계속 버려져, 결제가 완료됐는데 결과를 모른다고 보인다",
+          "evidence": "data-layer.md '상태는 앞으로만' \"upstream/domain/payment.md '전이'로 갈 수 없는 쪽이면 넣지 않는다\" — 예시는 막는 경우뿐. domain/payment.md '전이'에는 READY→IN_PROGRESS, IN_PROGRESS·UNKNOWN→SUCCEEDED만 있고 READY→SUCCEEDED는 없다",
+          "same_kind": [
+            "P-FR-007의 30초 조회 중 늦게 처리돼 READY 다음에 SUCCEEDED를 받는 경우",
+            "결제사 장애 뒤 다시 보내기로 SUCCEEDED를 받는 경우(cache에 READY가 있을 때)",
+            "같은 값(PENDING 뒤 PENDING)을 '전이 아님'으로 버릴지"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "'상태는 앞으로만'에 API 상태값 기준 받아들일 순서(READY→PENDING·SUCCEEDED·FAILED·REJECTED·EXPIRED, PENDING→SUCCEEDED·FAILED·REJECTED, FAILED·EXPIRED→REJECTED, SUCCEEDED·REJECTED는 고정, 같은 값은 받아들임)를 직접 적고, P-SCN-028의 hook 테스트에 'cache가 READY일 때 온 SUCCEEDED는 들어간다'를 더해 확인한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(단순하게). 상태 순서표를 빼고, 한 탭에서 한 결제에 나가 있는 요청을 하나로 둔다. 승인 요청을 보내면 진행 중인 조회의 응답을 쓰지 않고, 승인 요청이 진행 중이면 조회와 다시 보내기를 막는다. 서버 상태는 되돌아가지 않으므로 순서대로 받은 응답을 그대로 넣는다"
+        },
+        {
+          "id": "R11",
+          "category": "가져온 계약의 웹 동작 변경 / common-handling.md 보낸 요청의 결과를 모름",
+          "severity": "CRITICAL",
+          "location": "spec.md#공통 처리로 정한 상황(보낸 요청의 결과를 모름), spec.md#계약에서 웹이 할 일",
+          "summary": "결제 시작이 계약에 없는 응답이나 모양이 어긋난 성공 응답을 받으면 같은 결제 멱등 키로 다시 보내고 버튼도 같은 키로 다시 열어, 계약의 키 규칙과 common-handling.md의 '보낸 요청의 결과를 모름'을 어긴다",
+          "scenario": "결제 시작이 금액이 빠진 READY를 받음 → 같은 키로 3번 다시 보내도 같은 시도의 같은 응답만 돌아와 '확인하지 못함'을 보임 → 구매자가 다시 눌러도 같은 키라 새로고침 전까지 같은 응답만 받아 결제를 이어 가지 못함. 계약대로 새 키를 쓰는 다른 플랫폼과 동작이 갈림(Nginx 502 HTML도 같음)",
+          "evidence": "upstream/contract.md 요청 규칙 '결제 시작 멱등' \"응답을 못 받았거나 UNAUTHORIZED·INTERNAL_ERROR를 받아 … 다시 보낼 때만 같은 결제 멱등 키를 쓰고, 그 밖의 결제 시작은 새 결제 멱등 키로 보낸다\"; docs/conventions/common-handling.md 유형 표 '보낸 요청의 결과를 모름'; spec.md 공통 처리 표; spec.md 계약 표 \"계약이 정하지 않아\"",
+          "same_kind": [
+            "data-layer.md API 클라이언트 '결제 시작의 계약에 없는 응답과 모양이 어긋난 성공 응답은 INTERNAL_ERROR와 같이 본다'",
+            "screens.md 계약 오류 표 '계약에 없는 응답' 행",
+            "verification.md P-SCN-020",
+            "spec.md Clarifications 2026-12-04 '결제 시작과 결제 상태 조회가 계약에 없는 응답을 받으면'"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "같은 키로 다시 보내기와 같은 키로 버튼을 다시 여는 것을 계약의 세 경우(응답 없음·UNAUTHORIZED·INTERNAL_ERROR)로만 좁히고, 계약에 없는 응답·모양이 어긋난 성공 응답은 다시 보내지 않고 확인하지 못했다는 안내와 주문 내역 링크를 보이며 다음 결제 시작을 새 키로 보내거나, domain/payment.md '식별'을 근거로 기능 spec 저장소에 계약 변경을 요청한다",
+          "origin": "changed",
+          "carried_disposition": "두 번째 회차의 R9·D-5 결정은 이 경우를 '보낸 요청의 결과를 모름' 유형으로 다루기로만 정했고 같은 키를 쓸지는 정하지 않았다",
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다(가). code를 싣지 않은 오류 응답은 응답을 못 받은 것으로 보고 같은 키로 다시 보낸다. 계약에 없는 code와 모양이 어긋난 성공 응답은 다시 보내지 않고 확인하지 못했다는 안내를 보이며 다음 결제 시작은 새 키로 보낸다"
+        },
+        {
+          "id": "R12",
+          "category": "code-structure.md 데모 단계 예외 기록",
+          "severity": "MEDIUM",
+          "location": "plan.md#원칙 점검, plan.md#복잡도·예외 기록",
+          "summary": "서버 연결 때 mock 결제창 component를 고친다는 예외를 '위반 없음' 아래에만 적고 예외 기록·ADR·Root Sync에 남기지 않아, 다음 구현 spec이 code-structure.md만 보고 막힌다",
+          "scenario": "이 작업이 끝나 plan.md가 _archive/로 옮겨짐 → '결제 서버 연결' 구현 spec이 code-structure.md '화면 코드는 고치지 않는다'만 보고 설계 → mock 결제창 component 교체가 규칙 위반으로 막히거나, 토스페이먼츠 결제창을 hook에 넣다가 window 금지에 걸림",
+          "evidence": "plan.md 원칙 점검 '위반 없음' 뒤 예외 문장; plan.md '복잡도·예외 기록: 해당 없음'; code-structure.md 데모 단계 '화면 코드는 고치지 않는다'; adr.md에 이 예외가 없음",
+          "same_kind": [
+            "usePayments.ts가 돌려주는 'mock 결제창의 경우 목록'이 API 연결 뒤에는 없는 반환값이라 code-structure.md '데모 단계의 hook도 API를 연결했을 때와 같은 인자와 반환 모양으로 만든다'에서 벗어남"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "'위반 없음'을 고쳐 예외를 plan.md '복잡도·예외 기록'에 옮기고, adr.md에 결정 하나를 더하거나 Root Sync에서 code-structure.md 데모 단계 절에 문장을 넣어 다음 구현 spec이 볼 수 있게 한다",
+          "origin": "changed",
+          "carried_disposition": "두 번째 회차 R7 결정을 다투지 않는다. 예외가 다음 작업에서 보이는지만 지적한다",
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 예외를 plan.md '복잡도·예외 기록'으로 옮기고 Root Sync에서 code-structure.md '데모 단계'에 문장을 더한다"
+        },
+        {
+          "id": "TR5",
+          "category": "요구 문장의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-007, verification.md#P-SCN-010, F01-SCN-078",
+          "summary": "P-FR-007의 30초 세는 법(요청마다 새로, 끝나면 멈춤, 탭 복귀 조회는 세지 않음)과 F01-SCN-078의 시간 안에 바뀌는 부분을 확인하는 문장이 없다",
+          "scenario": "다시 보낸 승인 요청의 응답도 잃어 결과를 모르게 됐는데 앞 요청의 30초는 이미 지났다 -> 구현이 요청마다 새로 세지 않으면 조회가 멈춘 채라 늦게 완료된 결제가 안 보인다. 탭 복귀 조회가 30초를 새로 열면 조회가 끝나지 않는다. 둘 다 걸리는 테스트가 없다",
+          "evidence": "spec.md P-FR-007; verification.md P-SCN-010은 '바뀌면 그 상태로 바뀐 뒤 멈춘다'까지만, F01-SCN-078 행은 시간 안에 바뀌는 부분이 없고, P-SCN-027도 이 경로의 조회 시작을 말하지 않는다",
+          "same_kind": [
+            "F01-SCN-078 행의 시간 안에 바뀌는 부분",
+            "P-SCN-027의 아직 확인하지 못함에서 이어 조회하는 것",
+            "P-SCN-030의 탭 복귀 조회"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-010에 가짜 시계로 '요청마다 첫 조회부터 30초 3초 간격 뒤 멈춤, 다시 보내기로 결과를 모르게 되면(응답 잃음·결제사 장애가 결과를 모름으로 남음) 새로 30초, 탭 복귀 조회는 늘리지 않음'을 확인하는 문장을 더하고 F01-SCN-078 행이 이를 가리키게 한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-SCN-010에 30초를 세는 법을 가짜 시계로 확인하는 문장을 더하고 F01-SCN-078이 가리킨다"
+        },
+        {
+          "id": "TR6",
+          "category": "설계 문장의 확인 누락",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-009·P-SCN-011·P-SCN-030, spec.md#용어, data-layer.md#요청 규칙 지키기(탭으로 돌아옴)",
+          "summary": "승인 확인 중에는 주문 내역 링크를 두지 않는다는 것과 버튼을 누를 때 기록을 다시 읽는다는 것을 확인하는 문장이 없다",
+          "scenario": "구현자가 승인 확인 중에 주문 내역 링크를 붙여도, 나란히 띄운 창에서 버튼 누를 때 다시 읽기를 빼도 어떤 시나리오도 잡지 않는다. P-SCN-011의 '확인 중인 동안 주문 내역 링크'는 승인 확인 중까지 포함해 읽힌다",
+          "evidence": "spec.md '용어' 승인 확인 중 / P-SCN-009; data-layer.md '탭으로 돌아옴' / P-SCN-030",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-009에 승인 확인 중에는 주문 내역 링크가 없다를, P-SCN-011에 링크 문장이 확인 중(PENDING)의 것임을, P-SCN-030에 탭이 가려지지 않은 채 버튼을 눌러도 기록을 다시 읽는다를 한 문장씩 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-SCN-009·011·030에 한 문장씩 더한다"
+        },
+        {
+          "id": "TR7",
+          "category": "점검 문장과 실제 확인 방법 불일치",
+          "severity": "LOW",
+          "location": "plan.md#원칙 점검(시나리오 충족 점검)",
+          "summary": "'verification.md의 시나리오를 모두 화면 테스트나 브라우저로 확인할 수 있다'가 hook·mock 테스트와 build·lint·CI로 확인하는 시나리오와 어긋난다",
+          "scenario": "점검 문장만 읽은 구현자가 P-SCN-022·028·033·025를 화면 테스트로 만들려 하고, P-SCN-028은 화면에서 만들기 어렵다",
+          "evidence": "plan.md 시나리오 충족 점검 vs verification.md P-SCN-022·028(hook), 033(mock), 025(build·lint·CI)",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "점검 문장을 '화면 테스트, hook·mock 테스트, 브라우저, 빌드·CI 중 시나리오가 적은 방법으로 확인할 수 있다'로 고친다",
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. plan.md 시나리오 충족 점검 문장을 실제 확인 방법에 맞춘다"
+        }
+      ],
+      "not_applicable": {
+        "access-control": [
+          "엔드포인트별 누가: 쓰는 엔드포인트가 모두 bearerAuth이고 계약이 '로그인한 회원, 자기 것만'으로 정했다. 웹이 이를 넓히는 경로가 없다",
+          "신원 확인 수단: 로그인이 mock이고 UNAUTHORIZED 처리는 결제 서버 연결 구현 spec이 맡는다고 spec.md·screens.md에 이유와 함께 적혀 있다",
+          "회원이 바뀐 뒤 앞 회원의 조회 결과: 조회 key에 이메일을 넣고(ADR-L2), 승인 응답은 보낸 때의 회원 key에만 넣으며, P-SCN-022의 hook 테스트로 확인한다",
+          "승인 요청 기록이 다음 회원에게 보이거나 동작에 영향을 주는 경로: 실제 서버라면 B의 결제 상태 조회가 PAYMENT_NOT_FOUND라 READY 순서와 다시 보내기에 닿지 않는다. 저절로 보내기는 보낼 차례일 때뿐이고, 그 경우는 AC4에서 받아들인 것으로 data-layer.md에 근거가 적혀 있다",
+          "mock에서 회원을 가리지 않음: mock에서는 B가 A의 결제 결과 화면에서 A의 기록 속 결제 키로 다시 보내기를 할 수 있으나, 1회차 AC1 결정(남의 주문 차단은 서버 시나리오가 확인)으로 받아들인 범위다",
+          "기기 저장의 개인정보: 기록에 이메일 같은 개인정보가 없고, sessionStorage·console에 결제 키를 두지 않는다",
+          "존재 여부 누출: 계약이 남의 것과 없는 것을 같은 코드로 정했고 화면도 같은 안내를 보인다",
+          "목록·검색, 관리자 기능, 공개 엔드포인트: 이번 범위에 없다",
+          "여러 탭에서 회원이 바뀌는 경우: authStore가 다른 탭의 로그아웃을 따라가지 않는 것은 지금 로그인 구조의 동작이고 이번 설계가 바꾸지 않는다",
+          "활성 방법론: 전달받지 않았다"
+        ],
+        "명료성 검사관": [
+          "계약 오류·상태값의 화면 반응 누락: 오류 코드 전부와 상태값 여섯 개에 반응이 있다. UNAUTHORIZED는 결제 서버 연결 spec이 맡는다",
+          "미해소 표시: spec 폴더 문서에 없다",
+          "plan.md와 spec.md 사이 엔티티 불일치: 없다(CL18의 위치 표기만)",
+          "step·AC가 아직 없다",
+          "1회차 R5(deferred)",
+          "활성 방법론 없음"
+        ],
+        "concurrency-failure": [
+          "데이터베이스 트랜잭션 안의 외부 호출: 웹 저장소라 이 경계가 없다",
+          "step·AC의 경합 재현: step과 AC가 아직 없다",
+          "개발 모드에서 effect가 두 번 실행될 때: 결제 번호별 ref(P-SCN-002)",
+          "연타: 공통 처리 '연달아 누름'과 P-SCN-001",
+          "오프라인: networkMode 'always'(P-SCN-031)",
+          "뒤로·앞으로 가기와 떠난 뒤 도착한 응답: P-SCN-003",
+          "늦게 온 앞 요청의 응답: P-SCN-028. 두 탭 틈은 CF13",
+          "결제 시작 멱등의 응답 없음·INTERNAL_ERROR·새로고침·다른 주문: P-SCN-005. 계약에 없는 응답은 CF16",
+          "재시도·타임아웃: 간격과 횟수가 정해졌다",
+          "활성 방법론: 전달받지 않았다"
+        ],
+        "domain": [
+          "step·AC의 상태 전이 사슬: 아직 step이 없다",
+          "불변 시나리오 충족: 웹이 확인하는 F01-SCN-072·073·075·076·078 모두 screens.md에 대응 상태가 있다(D-6 수정 전제)",
+          "결제 대기를 결제되지 않음으로 단정하는 곳: 결제사 장애 안내는 계약상 PG 승인 요청을 보내지 않은 응답에서만 쓰이고 앞 요청의 결과를 모르면 아직 확인하지 못함으로 간다. 키 없는 주소에 기록도 없는 READY는 결제 대기만 보인다",
+          "그 밖의 거절로 기록을 지우는 것: 같은 결제 키와 금액을 다시 보낸 것이라 INVALID_REQUEST·PAYMENT_NOT_FOUND는 앞 요청에도 같은 답이 나오고, 시도가 끝났으면 서버가 늦게 온 앞 요청을 거절한다. 그 요청의 응답일 때만 지운다",
+          "보낼 차례 쓰기 실패 뒤 결제창을 여는지: 정해지지 않았으나 어느 쪽이든 저절로 보내지 않고, 키 있는 주소의 READY는 아직 확인하지 못함이라 단정하지 않는다",
+          "시나리오 구분: 유동인 P-SCN-023·024·025는 위험영역에 닿지 않는다. P-SCN-033은 결제 서버 연결 때 사라지는 mock의 전이라 실제 결제·돈에 닿지 않는다",
+          "주문 상태 전이와 서버의 확인 중 확정 규칙: 다른 구현 spec과 서버의 몫",
+          "refund·product·member 도메인: 이번 범위는 돌려줄 금액을 보여 주기만 한다",
+          "활성 방법론: 전달받지 않았다"
+        ],
+        "repo-rules": [
+          "step이 spec·plan에 없는 파일을 참조하는지: step·AC가 없다",
+          "CLAUDE.md 핵심 규칙 4: 코드가 없다",
+          "ADR-L4의 localStorage 규칙 변경: Root Sync 절차와 ADR 대체 규칙을 따랐다",
+          "common-handling.md '적기': 공통 처리가 P-FR-010과 표로 모였고 유형 일곱에 시나리오가 하나씩 있으며 common-handling-checks.md는 '없음'이다",
+          "R11 말고 플랫폼 요구가 가져온 요구를 약하게 만드는 곳: 찾지 못했다",
+          "핵심 spec 산출물 누락: 모두 있다",
+          "첫 회차 R5: deferred",
+          "활성 방법론: 전달받지 않았다"
+        ],
+        "추적성 검사관": [
+          "step·Acceptance Criteria와 '## 검증 대상' 절은 아직 없어 사슬의 뒤 두 칸은 보지 않았다",
+          "완료 기준(SC)은 이번 질문 범위 밖이라 세지 않았다",
+          "범위 밖 가져온 시나리오(002, 012, 023~026, 040, 045, 050, 051, 056~060, 063~065, 068~070)는 다른 구현 spec이 맡은 요구만 가리켜 제외했다. F01-SCN-077의 로그인 필요 응답은 결제 서버 연결이 확인한다",
+          "P-FR-017은 결과물이 common-handling-checks.md라 시나리오로 확인할 대상이 아니다",
+          "1회차 R5는 deferred라 다시 내지 않았다. 활성 방법론은 전달되지 않았다"
+        ]
+      },
+      "resolved": {
+        "access-control": [
+          "AC4"
+        ],
+        "명료성 검사관": [
+          "CL1",
+          "CL2",
+          "CL3",
+          "CL4",
+          "CL5",
+          "CL6"
+        ],
+        "concurrency-failure": [
+          "CF8",
+          "CF9",
+          "CF10",
+          "CF11"
+        ],
+        "domain": [
+          "D-1",
+          "D-2",
+          "D-3",
+          "D-4",
+          "D-5"
+        ],
+        "repo-rules": [
+          "R6",
+          "R7",
+          "R8",
+          "R9",
+          "R10"
+        ],
+        "추적성 검사관": [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "findings": [
+        {
+          "id": "AC6",
+          "category": "회원 간 노출 · 탭 단위 진행 상태",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(조회와 승인 요청이 겹칠 때), data-layer.md#캐시 · 오프라인, verification.md#P-SCN-022",
+          "summary": "새로 둔 '한 탭에서 한 결제에 나가 있는 요청은 하나' 규칙의 진행 상태가 결제 번호로만 묶여, 회원이 바뀐 뒤 같은 결제 화면에서 앞 회원의 승인 결과를 보이거나 화면이 멈출 수 있다",
+          "scenario": "A가 승인 요청을 보낸 채 응답 전에 로그아웃 → 같은 탭에서 B가 로그인해 뒤로 가기로 A의 결제 결과 주소로 돌아옴 → A의 요청이 진행 중이라 B의 화면은 조회하지 않고 승인 확인 중으로 기다림 → 탭 단위 진행 상태의 결과를 쓰는 구현에서는 B가 A의 결과를 보고(P-FR-016 위반), cache 규칙만 따르는 구현에서는 승인 확인 중에 멈춘다",
+          "evidence": "data-layer.md '조회와 승인 요청이 겹칠 때' — 회원 조건이 없다; '캐시 · 오프라인' '요청을 보낸 때의 회원 key를 쓴다'는 cache에만 적용; P-SCN-022는 cache key만 확인",
+          "same_kind": [
+            "같은 행의 '승인 요청을 보내면 그 결제의 진행 중인 조회를 취소한다'가 다른 회원의 조회에도 적용됨"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청이 진행 중인지와 그 결과를 보낸 때의 회원에 묶고 지금 회원이 다르면 진행 중이 아닌 것으로 보고 자기 key로 조회하게 하며, P-SCN-022 hook 테스트에 '응답 전 회원 전환 뒤 같은 결제 화면을 다시 그리면 새 회원 key로 조회가 나가고 앞 회원 응답이 화면에 쓰이지 않는다'를 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "access-control",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 승인 요청의 진행 여부와 답을 mutation cache에 ['paymentApproval', 이메일, 결제 번호] key로 두고, 지금 회원이 다르면 진행 중이 아닌 것으로 보고 자기 key로 조회한다. P-SCN-022에 확인을 더한다"
+        },
+        {
+          "id": "CL20",
+          "category": "문서끼리 충돌(조회 실패 때의 화면 상태)",
+          "severity": "HIGH",
+          "location": "screens.md#화면별 상태(아직 확인하지 못함·불러오기 실패), spec.md#P-FR-007",
+          "summary": "기록이 결과를 모름(또는 결제사 장애)인 결제를 다시 열었는데 첫 조회가 끝내 실패하면 '아직 확인하지 못함'인지 '불러오기 실패'인지 문서마다 다르게 읽힌다",
+          "scenario": "기록이 결과를 모름인 결제를 새로고침 → 첫 조회가 3번 다시 불러도 실패 → P-FR-007대로면 아직 확인하지 못함과 다시 보내기, screens.md '불러오기 실패'대로면 주문 내역만",
+          "evidence": "spec.md P-FR-007; screens.md 불러오기 실패 행 '승인 요청을 보내지 않고 부른 첫 조회'; 아직 확인하지 못함 행 '승인 요청의 결과를 모른 뒤'",
+          "same_kind": [
+            "기록이 결제사 장애이고 첫 조회가 실패하는 경우",
+            "P-SCN-010·019에 이 경우가 없다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "조회 실패 때의 상태도 기록 값으로 screens.md 한 곳에 정하고 P-SCN-010·019에 확인을 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 첫 조회가 끝내 실패하면 결과를 모르는 결제는 아직 확인하지 못함, 아니면 불러오기 실패로 screens.md·spec.md 공통 처리 표를 맞추고 P-FR-007의 READY는 screens.md의 READY 순서를 따른다. P-SCN-019에 확인을 더한다"
+        },
+        {
+          "id": "CL21",
+          "category": "문서끼리 충돌(READY 조건: 결제 키만 있음)",
+          "severity": "MEDIUM",
+          "location": "screens.md#READY 순서, spec.md#공통 처리로 정한 상황",
+          "summary": "주소에 결제 키만 있거나 금액만 있을 때 spec.md는 결제 대기, screens.md 순서 2의 마지막 문장은 아직 확인하지 못함으로 읽힌다",
+          "scenario": "기록이 없는 READY 화면을 키만 있는 주소로 연다 → 구현자마다 결제 대기와 아직 확인하지 못함으로 갈린다",
+          "evidence": "spec.md 공통 처리 첫 행 '결제 키나 결제창 금액 없이'; screens.md READY 순서 2",
+          "same_kind": [
+            "P-SCN-016"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "순서 2를 '결제 키와 결제창 금액이 둘 다 있다'로 적고 하나만 있는 주소가 어느 쪽인지 적는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결과를 모르는 결제를 '결제 키와 금액 둘 다'로 정의했고 P-SCN-016을 그 정의로 맞춘다"
+        },
+        {
+          "id": "CL22",
+          "category": "문서끼리 충돌(승인 확인 중 정의)",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어, screens.md#화면별 상태(승인 확인 중)",
+          "summary": "승인 확인 중이 spec.md 용어와 screens.md에서 달리 정의돼 있다",
+          "scenario": "이어 조회마다 승인 확인 중으로 바꿔 아직 확인하지 못함과 번갈아 보이는 구현이 나온다. 승인 요청이 진행 중일 때 다시 연 화면의 상태도 없다",
+          "evidence": "spec.md 용어 '승인 요청이나 결제 상태 조회의 답을 기다리는'; screens.md '첫 결제 상태 조회'",
+          "same_kind": [
+            "승인 요청이 이 탭에서 진행 중일 때 다시 열린 화면의 상태"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "spec.md 용어를 screens.md에 맞추거나 가리키게 하고, 진행 중일 때 다시 열린 화면은 승인 확인 중이라고 적는다",
+          "origin": "unchanged",
+          "carried_disposition": "CL9(3회차, fixed)는 screens.md만 고쳤다",
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. spec.md 용어는 screens.md를 가리키고, screens.md 승인 확인 중 행에 진행 중일 때 다시 연 화면을 더한다"
+        },
+        {
+          "id": "CL23",
+          "category": "계약에 없는 응답의 경계(결제 시작·조회)",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#API 클라이언트, screens.md#계약 오류 → 화면 반응",
+          "summary": "결제 시작·결제 상태 조회에서 '계약에 없는 code'가 그 요청의 오류 표에 없는 code까지인지 정해지지 않았다",
+          "scenario": "결제 시작이 PAYMENT_PG_UNAVAILABLE을, 조회가 ORDER_ALREADY_PAID를 받으면 구현자마다 그 코드의 반응과 계약에 없는 응답으로 갈린다",
+          "evidence": "data-layer.md는 승인 요청만 그 밖의 거절을 닫았다",
+          "same_kind": [
+            "조회가 INVALID_REQUEST를 받는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "세 요청 모두 '계약에 없는 code'를 '그 요청의 계약 오류 표에 없는 code'로 정한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 계약에 없는 code를 그 요청의 계약 오류 목록에 없는 code로 정한다"
+        },
+        {
+          "id": "CL24",
+          "category": "지킬 수 없는 요구(두 번 처리되지 않는다)",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-004, data-layer.md#승인 요청 기록, verification.md#P-SCN-004",
+          "summary": "P-FR-004가 웹이 지킬 수 없는 '두 번 처리되지 않는다'를 요구하고 새로고침을 포함하면서 예외로도 적는다",
+          "scenario": "탭 둘이 거의 같은 때 뜨면 data-layer는 서버가 막는다고 하고 P-FR-004·P-SCN-004는 웹이 막는다고 읽힌다",
+          "evidence": "spec.md P-FR-004; data-layer.md 두 탭 틈 문장; P-SCN-004 '잇달아'",
+          "same_kind": [
+            "P-SCN-002"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "웹의 요구를 '두 번 보내지 않는다'로 좁히고, 두 탭이 같은 순간 보내는 틈은 서버가 막는다고 적고, '잇달아'를 한정한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-FR-004를 '연타·새로고침·뒤로 가기로 결제 시작이나 승인 요청이 더 나가지 않는다'로 바꾸고 P-SCN-004의 '잇달아'를 '앞 화면이 기록을 바꾼 뒤'로 좁힌다"
+        },
+        {
+          "id": "CL25",
+          "category": "plan에는 있고 데이터 설계에는 없는 항목",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정, data-layer.md#hook",
+          "summary": "mock 결제창의 경우 목록과 결제 키 만들기를 어느 hook이 돌려주는지 data-layer.md hook 표에 없다",
+          "scenario": "구현자마다 반환 위치가 갈리고 서버 연결 때 바꾸는 범위가 불분명하다",
+          "evidence": "plan.md usePayments.ts 행과 복잡도·예외 기록; data-layer.md hook 표",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "hook 표에 경우 목록과 결제 키 만들기를 돌려주는 hook을 한 줄 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. hook 표에 useMockCheckout을 더하고 plan.md도 같은 이름을 쓴다"
+        },
+        {
+          "id": "CL26",
+          "category": "같은 개념 다른 범위(결제 시작 재시도)",
+          "severity": "MEDIUM",
+          "location": "spec.md#용어, data-layer.md#요청 규칙 지키기",
+          "summary": "'결제 시작 재시도'가 spec.md에서는 같은 키로 다시 보내는 모든 것, data-layer.md에서는 저절로 다시 보내기만 가리킨다",
+          "scenario": "구매자가 다시 눌러 같은 키로 보낼 때 3번 제한을 적용할지 갈린다",
+          "evidence": "spec.md 용어; data-layer.md 결제 시작 재시도 행",
+          "same_kind": [
+            "P-SCN-001·020의 '다시 보내는'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "결제 시작 재시도를 저절로 보내는 것으로 좁히고 구매자가 누르는 것은 다른 말로 부른다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제 시작 재시도는 저절로 다시 보내는 것만 가리키게 한다"
+        },
+        {
+          "id": "CL27",
+          "category": "측정 기준 없는 요구(30초 안의 조회)",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-007, data-layer.md#반영 지연, verification.md#P-SCN-010",
+          "summary": "'30초 동안 3초 간격'의 기준점, 실패한 조회의 다시 부르기, 30초 끝에 나가 있는 조회의 처리가 정해지지 않았다",
+          "scenario": "가짜 시계 테스트에서 호출 수 기대값이 구현마다 달라진다",
+          "evidence": "spec.md P-FR-007; data-layer.md 반영 지연 '앞 조회가 끝난 때부터'; 캐시 절 3초 간격 최대 3번",
+          "same_kind": [
+            "P-SCN-011"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "앞 조회가 끝난 때부터 3초, 30초 뒤에는 새로 부르지 않고 나가 있는 것은 받으며, 실패한 조회의 다시 부르기도 30초에 든다고 정한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-FR-007에 앞 조회가 끝나고 3초 뒤, 30초 뒤 새로 부르지 않고 나가 있는 조회는 받음, 실패한 조회의 다시 부르기도 30초에 든다를 적는다"
+        },
+        {
+          "id": "CL28",
+          "category": "문구 충돌",
+          "severity": "LOW",
+          "location": "screens.md#화면별 상태(실패)",
+          "summary": "실패 안내 '다시 결제해 주세요'가 다시 결제하기를 숨기는 경우와 함께 보일 수 있다",
+          "scenario": "FAILED 화면에서 주문 조회가 없거나 실패하면 결제하라는 문구와 결제할 주문이 없다는 안내가 함께 보인다",
+          "evidence": "screens.md 실패 행; spec.md 공통 처리",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "실패 문구에서 '다시 결제해 주세요'를 뺀다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "rejected",
+            "reason": "사용자가 3회차에 정한 문구다. 다시 결제하기가 숨겨지는 드문 경우에는 다시 결제할 수 있는 주문이 없다는 안내가 함께 보여 구매자가 헷갈리지 않는다"
+          },
+          "decision": "문구를 그대로 둔다"
+        },
+        {
+          "id": "CL29",
+          "category": "풀어쓰지 않은 축약",
+          "severity": "LOW",
+          "location": "data-layer.md#기기 저장",
+          "summary": "\"'승인 요청 기록' 절대로 지운다\"가 '절대로'로 읽힌다",
+          "scenario": "읽는 사람이 기록을 절대 지우지 않는다고 읽는다",
+          "evidence": "data-layer.md 기기 저장 표",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "\"'승인 요청 기록' 절에 적은 대로 지운다\"로 푼다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "명료성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. '절에 적은 대로'로 푼다"
+        },
+        {
+          "id": "CF18",
+          "category": "결과를 모름 상태 유실(결제 키 없는 주소)",
+          "severity": "HIGH",
+          "location": "screens.md#READY 순서, data-layer.md#승인 요청 기록",
+          "summary": "결제 키 없는 주소에서 이 탭이 보낸 승인 요청의 결과를 모르게 됐는데 기록이 없으면 READY 순서가 '결제 대기'를 보여 다시 보내기와 다시 결제가 사라진다",
+          "scenario": "결제 키 없는 주소의 '아직 확인하지 못함' 화면에서 다시 보내기 → 결과를 모름 쓰기 실패로 기록을 지우고 보냄 → 응답 잃음 → 조회 READY → 기록도 주소의 결제 키도 없어 '결제 대기'와 주문 내역만 보임 → F01-FR-022의 아직 확인하지 못함·다시 보내기·새 결제 시작이 사라진다",
+          "evidence": "screens.md READY 순서(조건은 기록과 주소뿐); spec.md P-FR-007; data-layer.md '결과를 모름 쓰기에 실패하면 그 결제의 기록을 지운 뒤 보내고'",
+          "same_kind": [
+            "결제 키 없는 화면을 열어 둔 채 24시간이 지나 기록이 없는 것으로 보일 때 다시 보내기를 누르면 보낼 결제 키가 없다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "READY 순서 둘째 줄에 '이 화면에서 보낸 승인 요청의 결과를 아직 모름'을 조건으로 더하고, 결제 키가 없어 다시 보낼 수 없으면 아직 확인하지 못함을 보이고 다시 결제하는 부분만 남기며, P-SCN-004에 확인을 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. screens.md에 '결과를 모르는 결제'(기록이 결과를 모름·결제사 장애, 주소에 결제 키와 금액, 이 화면이 보낸 승인 요청의 결과를 모름)를 정하고 READY 순서 둘째를 이 정의로 바꾼다. 다시 보내기의 결제 키는 주소·기록·이 화면이 보낸 것 순서로 찾고 셋 다 없으면 다시 보내기만 숨긴다. P-SCN-004에 확인을 더한다"
+        },
+        {
+          "id": "CF19",
+          "category": "개발 모드 이중 실행·다시 연 화면의 진행 상태",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(승인 요청은 한 번, 조회와 승인 요청이 겹칠 때), verification.md#P-SCN-002",
+          "summary": "개발 모드의 두 번째 실행이나 떠났다 돌아온 화면이 앞서 보낸 승인 요청의 진행 상태와 답을 이어 받는지 정해지지 않았다",
+          "scenario": "StrictMode에서 첫 실행이 승인 요청을 보내고 다시 실행은 ref로 보내지 않음 → 진행 상태를 화면의 useMutation에 묶었다면 답이 닿지 않아 '승인 확인 중'에 머물고 조회도 나가지 않음",
+          "evidence": "data-layer.md '승인 요청은 한 번', '조회와 승인 요청이 겹칠 때' — 진행 중 여부와 응답을 무엇으로 아는지 없다; P-SCN-002는 호출 수만 센다",
+          "same_kind": [
+            "떠났다 돌아온 화면이 앞 화면의 승인 요청 진행 여부를 아는 것(P-SCN-028)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청의 진행 여부와 받은 답은 화면을 다시 그리거나 다시 열어도 탭 안에서 이어 받는다고 적고, P-SCN-002에 '두 번 그려진 화면도 첫 요청의 답으로 결과를 보인다'를 더한다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "AC6과 같이 고친다. 다시 그려지거나 떠났다 돌아온 화면이 mutation cache로 이어 받고, P-SCN-002에 확인을 더한다"
+        },
+        {
+          "id": "CF20",
+          "category": "결제 시작 재시도 키(UNAUTHORIZED)",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(결제 시작 멱등)",
+          "summary": "결제 시작이 UNAUTHORIZED를 받으면 '다른 거절'로 결제 멱등 키를 버린다고 읽혀 계약과 어긋난다",
+          "scenario": "결제 서버 연결 뒤 토큰 만료로 UNAUTHORIZED → 키를 버림 → 다시 로그인한 뒤 새 키로 보내 계약과 다르게 동작",
+          "evidence": "data-layer.md 결제 시작 멱등 행; upstream/contract.md '결제 시작 멱등'",
+          "same_kind": [
+            "spec.md 공통 처리 '보낸 요청의 결과를 모름' 첫 행",
+            "verification.md P-SCN-005"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "키를 버리는 경우에서 UNAUTHORIZED를 빼고, 그때 키를 유지해 다시 보내는 것은 결제 서버 연결이 정한다고 적는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "concurrency-failure",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "D-7과 같이 고친다"
+        },
+        {
+          "id": "D-7",
+          "category": "식별(결제 멱등 키) 규칙과 계약 어긋남",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기(결제 시작 멱등), verification.md#P-SCN-005",
+          "summary": "결제 시작이 UNAUTHORIZED를 받으면 '다른 거절'로 결제 멱등 키를 버린다고 읽혀, 계약과 사용자가 정한 세 경우(응답 없음·UNAUTHORIZED·INTERNAL_ERROR)에 어긋난다",
+          "scenario": "서버 연결 뒤 K1 결제 시작 응답을 못 받음 → 같은 키 재시도 중 토큰 만료로 UNAUTHORIZED → 표대로 K1을 버림 → 로그인 뒤 K2로 새 결제 시작이 나가 P1이 EXPIRED. 돈은 움직이지 않지만 계약을 어기고, 불변인 P-SCN-005를 결제 서버 연결이 고쳐야 한다",
+          "evidence": "data-layer.md '결제 시작 멱등'; P-SCN-005; upstream/contract.md '결제 시작 멱등'",
+          "same_kind": [
+            "spec.md 공통 처리 '보낸 요청의 결과를 모름' 첫 행이 같은 키를 쓰는 경우를 응답 없음·INTERNAL_ERROR로만 적은 것"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "data-layer.md 결제 시작 멱등 행과 P-SCN-005에서 UNAUTHORIZED를 '다른 거절'과 '그 밖의 결제 시작'에서 빼고, 그때 키를 유지하는 것은 결제 서버 연결이 정한다고 한 줄씩 적는다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "domain",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 결제 시작 멱등 행에서 UNAUTHORIZED를 '그 밖의 거절'에서 빼고 결제 서버 연결이 정한다고 적는다. P-SCN-005도 같다"
+        },
+        {
+          "id": "R13",
+          "category": "CLAUDE.md 문서 작성(위치 참조 금지)",
+          "severity": "MEDIUM",
+          "location": "screens.md#계약 오류 → 화면 반응",
+          "summary": "screens.md가 spec.md 공통 처리 표의 행을 '둘째 행'이라는 위치로 가리킨다",
+          "scenario": "spec.md 공통 처리 표의 행 순서가 바뀌면 '둘째 행'이 다른 행을 가리켜 계약에 없는 code에도 같은 키로 다시 보내게 된다",
+          "evidence": "screens.md 계약 오류 표 '계약에 없는 응답' 행; CLAUDE.md '문서 작성'",
+          "same_kind": [],
+          "recommendation_kind": "remove",
+          "recommendation": "행의 상황 문장으로 가리킨다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. 행을 상황 문장으로 가리킨다"
+        },
+        {
+          "id": "R14",
+          "category": "spec-constitution.md 금전 안전 원칙",
+          "severity": "MEDIUM",
+          "location": "spec.md#플랫폼 요구 P-FR-004, plan.md#원칙 점검",
+          "summary": "P-FR-004가 '두 번 나가지 않게'를 '두 번 처리되지 않는다'로 약하게 옮겼고, 두 탭이 함께 보내는 틈이 원칙에서 벗어난다는 점을 기록하지 않았다",
+          "scenario": "브라우저 복원으로 결제 키 주소 탭 둘이 함께 떠 승인 요청이 두 번 나가도 P-FR-004는 통과로 읽히고 원칙 이탈이 기록되지 않는다",
+          "evidence": "spec.md P-FR-004; spec-constitution.md 금전 안전 원칙; data-layer.md 두 탭 틈 문장; plan.md 원칙 점검",
+          "same_kind": [
+            "plan.md 원칙 점검 spec-constitution.md 줄"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "P-FR-004를 '연타·새로고침·뒤로 가기로는 결제 시작과 승인 요청이 더 나가지 않는다'로 되돌리고, 두 탭 틈을 plan.md '복잡도·예외 기록'에 적으며, spec-constitution.md 예외 문장은 사용자가 정한다",
+          "origin": "changed",
+          "carried_disposition": "1회차 CF7·3회차 CF13의 두 탭 틈 결정은 다투지 않는다",
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-FR-004를 되돌리고 두 탭이 같은 순간 보내는 틈을 plan.md '복잡도·예외 기록'에 원칙에서 벗어나는 점으로 적는다. spec-constitution.md는 고치지 않는다"
+        },
+        {
+          "id": "R15",
+          "category": "가져온 계약의 웹 동작(결제 멱등 키)",
+          "severity": "LOW",
+          "location": "data-layer.md#요청 규칙 지키기(결제 시작 멱등)",
+          "summary": "'다른 거절을 받으면 키를 버린다'에 UNAUTHORIZED가 들어가 계약과 사용자 결정에 어긋난다",
+          "scenario": "결제 서버 연결 뒤 로그인 후 다시 보낼 때 새 키로 나가 계약과 다르게 된다",
+          "evidence": "data-layer.md 결제 시작 멱등 행; upstream/contract.md",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "UNAUTHORIZED에서 키를 어떻게 할지는 결제 서버 연결이 정한다고 적고 '다른 거절'에서 뺀다",
+          "origin": "changed",
+          "carried_disposition": null,
+          "inspector": "repo-rules",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "D-7과 같이 고친다"
+        },
+        {
+          "id": "TR8",
+          "category": "설계 문장의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-010, P-SCN-027, P-SCN-004, F01-SCN-078 행",
+          "summary": "결제사 장애가 결과를 모름으로 남은 뒤의 30초 조회, 새로고침한 화면의 30초 새로 세기, 가려진 동안의 이어 조회, 이어 조회 중 앞 상태 유지, 다시 보내기를 보내지 못함 안내를 확인하는 문장이 없다",
+          "scenario": "결과를 모르는 채 다시 보낸 승인 요청이 결제사 장애를 받아 아직 확인하지 못함이 보인다. 구현자가 이 경우에 30초 조회를 시작하지 않아도 어떤 시나리오도 걸리지 않아, 늦게 처리된 결제가 완료돼도 화면이 머물러 F01-SCN-078을 어긴다",
+          "evidence": "F01-SCN-078 행은 P-SCN-010에 맡기는데 P-SCN-010의 시작 조건은 응답 없음·INTERNAL_ERROR·계약에 없는 응답뿐. spec.md P-FR-007 끝 문장, data-layer.md 반영 지연, screens.md 승인 확인 중 행, screens.md 다시 보내기를 보내지 못함 문구의 확인 문장이 없다",
+          "same_kind": [
+            "P-FR-007의 새로고침 30초",
+            "반영 지연의 가려진 동안 이어 조회",
+            "승인 확인 중 행의 앞 상태 유지",
+            "다시 보내기를 보내지 못함 안내와 P-SCN-004"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-010에 결제사 장애가 결과를 모름으로 남은 경우의 30초 조회, 새로고침한 화면의 새로 세기, 가려진 동안 이어 조회, 이어 조회 중 앞 상태 유지를 가짜 시계 확인으로 더하고, P-SCN-004에 다시 보내기를 보내지 못함 안내를 더한다",
+          "origin": "changed",
+          "carried_disposition": "3회차 TR5는 fixed였고 그 고침에서 빠진 부분이다(검사관 원래 ID T1)",
+          "inspector": "추적성 검사관",
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "고친다. P-SCN-010에 결제사 장애가 결과를 모름으로 남은 경우·새로고침·가려진 탭·앞 상태 유지·간격 확인을, P-SCN-004에 다시 보내기를 보내지 못함 안내를 더한다"
+        }
+      ],
+      "not_applicable": {
+        "access-control": [
+          "엔드포인트별 누가: 모두 bearerAuth이고 웹이 범위를 넓히는 경로가 없다",
+          "신원 확인 수단: 로그인이 mock이고 UNAUTHORIZED 처리는 결제 서버 연결이 맡는다",
+          "같은 결제 멱등 키로 다시 보낼 때의 회원 전환: domain '식별'이 같은 회원 안에서만 같은 키로 본다",
+          "회원이 바뀐 뒤 앞 회원의 cache: ADR-L2, 보낸 때의 회원 key, P-SCN-022. 진행 상태는 AC6",
+          "승인 요청 기록의 회원 간 영향: AC4에서 받아들였고 이번 변경이 새 경로를 만들지 않는다",
+          "mock에서 회원을 가리지 않음: 1회차 AC1 결정",
+          "기기 저장의 결제 키·개인정보: 개인정보 없음, 근거와 기간 문장이 맞다",
+          "존재 여부 누출: 같은 코드·같은 안내",
+          "목록·검색, 관리자 기능, 공개 엔드포인트: 범위 밖",
+          "활성 방법론: 전달받지 않았다"
+        ],
+        "명료성 검사관": [
+          "step·AC가 아직 없다",
+          "UNAUTHORIZED는 결제 서버 연결이 맡는다",
+          "미해소 표시 없음",
+          "CL9는 CL22로 다시 올렸다",
+          "R5 deferred",
+          "계약 오류 11개·상태값 6개 모두 반응이 있다",
+          "활성 방법론 없음"
+        ],
+        "concurrency-failure": [
+          "데이터베이스 트랜잭션 안의 외부 호출: 웹 저장소",
+          "step·AC의 경합 재현: step과 AC가 아직 없다",
+          "연타: P-SCN-001",
+          "새로고침·뒤로·앞으로 가기·떠난 뒤 도착한 응답: P-SCN-003·004",
+          "오프라인: P-SCN-031",
+          "조회와 승인 요청이 겹칠 때의 cache: P-SCN-028",
+          "같은 브라우저 두 탭: 요청 순번과 한계 문장",
+          "결제 시작 멱등: 계약과 맞다(UNAUTHORIZED만 CF20)",
+          "재시도·타임아웃: 정해졌다",
+          "첫 회차 R5 deferred",
+          "활성 방법론 없음"
+        ],
+        "domain": [
+          "step·AC의 상태 전이 사슬: 아직 step이 없다",
+          "상태값 해석: 어긋난 승인 응답은 결과를 모름이고 그 밖의 거절은 네 code로 닫혀 있다",
+          "결과를 모르는데 단정하는 곳: 없다",
+          "결제 대기를 결제되지 않음으로 단정하는 곳: 없다",
+          "cache에 넣는 순서: 한 탭 한 결제 요청 하나로 받은 순서가 서버 순서다",
+          "mock 전이: 전이·요청을 받을 때 순서와 맞다",
+          "불변 시나리오 충족: F01-SCN-072·073·075·076·078에 대응이 있다",
+          "시나리오 구분: 유동인 P-SCN-023·024·025·033은 위험영역에 닿지 않는다",
+          "기록을 잃은 결제를 결제 키 없는 주소로 열면 결제 대기: 1회차 D1·ADR-L1로 받아들인 한계",
+          "주문 전이와 서버 확정 규칙: 다른 spec과 서버의 몫",
+          "refund·product·member: 보여 주기만 한다",
+          "1회차 R5 deferred",
+          "활성 방법론 없음"
+        ],
+        "repo-rules": [
+          "common-handling.md '적기' 지켰다",
+          "계약에 없는 code 뒤 새 키 결제 시작은 계약이 허락한다",
+          "code 없는 오류 응답 해석은 R11·CF16 결정",
+          "기록 쓰기·지우기 모두 실패는 구체적 실패 시나리오가 없다",
+          "플랫폼 독립 레이어 지켰다",
+          "그 밖의 P-FR이 가져온 요구를 약하게 만들지 않는다",
+          "step·코드 아직 없음",
+          "핵심 산출물 있음",
+          "R5 deferred",
+          "활성 방법론 없음"
+        ],
+        "추적성 검사관": [
+          "step·AC·검증 대상 절이 아직 없다",
+          "완료 기준(SC)은 이번 질문 밖",
+          "범위 밖 가져온 시나리오는 다른 구현 spec이나 서버가 맡은 요구만 가리킨다. F01-SCN-077은 결제 서버 연결",
+          "P-FR-017은 시나리오 대상이 아니다",
+          "1회차 R5 deferred",
+          "두 탭 틈의 결제사 장애 안내는 설계가 한계로 적었다",
+          "활성 방법론 없음"
+        ]
+      },
+      "resolved": {
+        "access-control": [
+          "AC5"
+        ],
+        "명료성 검사관": [
+          "CL7",
+          "CL8",
+          "CL10",
+          "CL11",
+          "CL12",
+          "CL13",
+          "CL14",
+          "CL15",
+          "CL16",
+          "CL17",
+          "CL18",
+          "CL19"
+        ],
+        "concurrency-failure": [
+          "CF12",
+          "CF13",
+          "CF14",
+          "CF15",
+          "CF16",
+          "CF17"
+        ],
+        "domain": [
+          "D-6"
+        ],
+        "repo-rules": [
+          "R11",
+          "R12"
+        ],
+        "추적성 검사관": [
+          "TR5",
+          "TR6",
+          "TR7"
+        ]
+      }
+    }
+  ],
+  "not_applicable": {
+    "access-control": [
+      "엔드포인트별 호출 주체: 모두 bearerAuth",
+      "신원 확인 수단: 결제 서버 연결이 맡는다",
+      "회원이 바뀐 뒤 앞 회원의 cache: ADR-L2, 회원별 mutation key, P-SCN-022",
+      "mutation cache key의 이메일: 메모리에만",
+      "저절로 보내기 경로: AC4",
+      "mock이 회원을 가리지 않음: AC1",
+      "기기 저장: 개인정보 없음",
+      "존재 여부 누출: 같은 코드·같은 안내",
+      "목록·관리자·공개: 범위 밖",
+      "R5 deferred, CL28 rejected",
+      "활성 방법론 없음"
+    ],
+    "명료성 검사관": [
+      "step·AC 없음",
+      "UNAUTHORIZED 범위 밖",
+      "미해소 표시 없음",
+      "CL28 rejected, R5 deferred",
+      "엔티티 불일치 없음",
+      "계약 오류·상태값 반응 모두 있음",
+      "활성 방법론 없음"
+    ],
+    "concurrency-failure": [
+      "DB 트랜잭션: 웹",
+      "step·AC 없음",
+      "결제 시작 멱등: 계약과 맞다",
+      "승인 요청 재시도·타임아웃: 0회, 기다리는 시간은 결제 서버 연결",
+      "연타·이중 실행·새로고침·늦은 응답: 덮임",
+      "기록 순서: 안전",
+      "두 탭 틈: plan.md에 적힘",
+      "P-FR-004에 앞으로 가기·다른 탭 빠짐: 다른 곳이 덮는다",
+      "R5 deferred, CL28 rejected",
+      "활성 방법론 없음"
+    ],
+    "domain": [
+      "step 없음",
+      "EXPIRED·FAILED 뒤 REJECTED는 웹 의무 밖",
+      "결과를 단정하는 다른 곳 없음",
+      "결제 대기를 결제되지 않음으로 단정하는 곳 없음",
+      "cache 순서 맞음",
+      "mock 전이 맞음",
+      "시나리오 구분 맞음",
+      "UNAUTHORIZED는 결제 서버 연결",
+      "두 탭 틈 plan.md",
+      "다른 도메인 전이 범위 밖",
+      "R5 deferred",
+      "활성 방법론 없음"
+    ],
+    "repo-rules": [
+      "ADR-L4 절차 맞음",
+      "mutation cache는 code-structure 상태 관리와 맞음",
+      "useMockCheckout 예외 기록 있음",
+      "common-handling 적기 맞음",
+      "불러오기 실패 행 유형 우선순위 맞음",
+      "바뀐 P-FR이 가져온 요구를 약하게 만들지 않음",
+      "두 탭 틈 결정대로",
+      "UNAUTHORIZED 결제 서버 연결",
+      "위치 참조 없음",
+      "step·코드 없음",
+      "핵심 산출물 있음",
+      "R5 deferred, CL28 rejected",
+      "활성 방법론 없음"
+    ],
+    "추적성 검사관": [
+      "step·AC 아직 없음",
+      "SC는 질문 밖",
+      "범위 밖 가져온 시나리오 제외, SCN-077은 결제 서버 연결",
+      "P-FR-017은 시나리오 대상 아님",
+      "R5 deferred, CL28 rejected",
+      "두 탭 틈은 plan.md에 한계로 적힘",
+      "활성 방법론 없음"
+    ]
+  },
+  "resolved": {
+    "access-control": [
+      "AC6"
+    ],
+    "명료성 검사관": [
+      "CL20",
+      "CL21",
+      "CL22",
+      "CL23",
+      "CL24",
+      "CL25",
+      "CL26",
+      "CL27",
+      "CL29"
+    ],
+    "concurrency-failure": [
+      "CF18",
+      "CF19",
+      "CF20"
+    ],
+    "domain": [
+      "D-7"
+    ],
+    "repo-rules": [
+      "R13",
+      "R14",
+      "R15"
+    ],
+    "추적성 검사관": [
+      "TR8"
+    ]
+  },
+  "closed_at": "2026-12-04T21:08:02.093477+09:00",
+  "fingerprint": {
+    "spec.md": "24c6aa6906f7",
+    "verification.md": "f78245766430",
+    "plan.md": "ab06b0e60884",
+    "adr.md": "e62190ab07bb",
+    "screens.md": "8691f20ee615",
+    "data-layer.md": "ebe9af5bb9b5",
+    "upstream/contract.md": "449131084888",
+    "upstream/domain/README.md": "5c98a7767b39",
+    "upstream/domain/member.md": "e24973a9976b",
+    "upstream/domain/order.md": "9b108b35b9c9",
+    "upstream/domain/payment.md": "b120a553b02e",
+    "upstream/domain/product.md": "748f7a1d4120",
+    "upstream/domain/refund.md": "4f013f7cf1a7",
+    "upstream/glossary.md": "e674460c953d",
+    "upstream/openapi.yaml": "c9e75278aa32",
+    "upstream/scenarios.md": "c2e5911c32f1",
+    "upstream/spec.md": "39fc0a7e17d4"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "사용자 지시로 테스트 시간 도구를 가리키는 말 '가짜 시계'를 'fake timer'로 바꿨다. 낱말만 바뀌고 내용 변경이 없어 다시 검사 없이 닫는다",
+    "at": "2026-12-04T21:08:02.092699+09:00"
+  }
+}

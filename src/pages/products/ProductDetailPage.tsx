@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import PageLayout from '../../components/layout/PageLayout'
+import { paymentPagePath } from '../../components/payment/paths'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import Spinner from '../../components/ui/Spinner'
@@ -45,14 +46,11 @@ export default function ProductDetailPage() {
       navigate('/login', { state: { from: pathname } })
       return
     }
-    // 이동은 이 화면에 있을 때만 하고, 알림은 화면을 떠나도 띄운다
+    // 이동은 이 화면에 있을 때만 하고, 실패 알림은 화면을 떠나도 띄운다
     createOrder(
       { items: [{ productId: product.productId, quantity }] },
-      { onSuccess: () => navigate('/orders') },
-    ).then(
-      () => toast.success('주문이 생성되었습니다'),
-      () => toast.error('주문을 만들지 못했습니다'),
-    )
+      { onSuccess: ({ orderId }) => navigate(paymentPagePath(orderId)) },
+    ).catch(() => toast.error('주문을 만들지 못했습니다'))
   }
 
   return (

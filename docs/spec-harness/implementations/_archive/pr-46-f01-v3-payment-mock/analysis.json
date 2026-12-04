@@ -1,0 +1,642 @@
+{
+  "generated_at": "2026-12-04T00:00:00+09:00",
+  "closed_at": "2026-12-04T21:08:02.158588+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "domain": [
+      "주문 내역의 결제 상태를 가장 늦은 시도로 둔 mock 문장이 order.md '주문 내역'과 다르다는 참고(MEDIUM 이하)는 검사 뒤 order.md를 따르게 고쳤다"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "24c6aa6906f7",
+    "verification.md": "f78245766430",
+    "plan.md": "ab06b0e60884",
+    "adr.md": "e62190ab07bb",
+    "screens.md": "8691f20ee615",
+    "data-layer.md": "ebe9af5bb9b5",
+    "phases/1-data/step1.md": "8c88f33fe7ef",
+    "phases/1-data/step2.md": "2953b04555d1",
+    "phases/1-data/step3.md": "a841c6954f5d",
+    "phases/1-data/step4.md": "f364674dac61",
+    "phases/1-data/step5.md": "cd0ea38b13ea",
+    "phases/1-data/step6.md": "40a43793f6a5",
+    "phases/2-screens/step1.md": "06860276ebc8",
+    "phases/2-screens/step2.md": "521154e42583",
+    "upstream/contract.md": "449131084888",
+    "upstream/domain/README.md": "5c98a7767b39",
+    "upstream/domain/member.md": "e24973a9976b",
+    "upstream/domain/order.md": "9b108b35b9c9",
+    "upstream/domain/payment.md": "b120a553b02e",
+    "upstream/domain/product.md": "748f7a1d4120",
+    "upstream/domain/refund.md": "4f013f7cf1a7",
+    "upstream/glossary.md": "e674460c953d",
+    "upstream/openapi.yaml": "c9e75278aa32",
+    "upstream/scenarios.md": "c2e5911c32f1",
+    "upstream/spec.md": "39fc0a7e17d4"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "findings": [
+        {
+          "id": "R1",
+          "category": "예외 처리 규약",
+          "severity": "CRITICAL",
+          "location": "phases/1-data/step1~5, phases/2-screens/step1·2 구현 지시",
+          "summary": "데이터 step 다섯에 common-handling-checks.md를 읽고 적으라는 지시가 없고, 화면 step 둘은 '코드를 쓰다 만난 예외' 표의 멈춤 조건(계약과 부딪힘, 그 밖, 돈·데이터·권한 피해)을 빼고 공통 처리를 무조건 따르게 한다",
+          "scenario": "store step에서 깨진 기록을 만나 공통 처리를 골라도 적히지 않아 사용자 확인 없이 지나간다. 결제 결과 화면에서 '그 밖' 오류를 만나도 멈추지 않는다",
+          "recommendation": "일곱 step에 같은 문단: checks 파일을 먼저 읽고, 표 순서대로 처리해 멈출 경우 blocked, 공통 처리를 따른 것만 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "일곱 step(이제 여덟)에 '코드를 쓰다 만난 예외' 표 순서대로 처리하고 멈출 경우 blocked, 공통 처리를 따른 것만 checks에 적는 지시를 넣는다"
+        },
+        {
+          "id": "R2",
+          "category": "커밋 규약",
+          "severity": "CRITICAL",
+          "location": "phases/1-data/step1.md",
+          "summary": "테스트 도구·CI와 계약 타입이 한 step이라 테스트 도구를 별도 커밋으로(P-FR-018)를 committer 판단에 맡긴다",
+          "scenario": "committer가 '애매하면 묶는다'로 한 커밋을 만들어 push",
+          "recommendation": "테스트 도구·CI를 계약 타입과 다른 step으로 나눈다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "테스트 도구·CI·queryClient를 1-data step1(test-tooling)로 떼어 낸다"
+        },
+        {
+          "id": "CL1",
+          "category": "설계와 다른 지시",
+          "severity": "HIGH",
+          "location": "data-layer.md hook 표, phases/1-data/step4.md 구현 지시 4, step5",
+          "summary": "usePayment의 셋째 인자가 설계 표는 참·거짓, step 4는 30초를 세기 시작한 때로 달라 step 5와 맞물리지 않는다",
+          "scenario": "표대로 참·거짓만 받으면 결과를 모르게 된 승인 요청마다 30초를 새로 셀 수 없다",
+          "recommendation": "인자 하나의 형태로 정하고 step 4·5가 같은 이름으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "usePayment 셋째 인자를 '다시 조회할 회차'로 정한다. 바뀌면 그 뒤 첫 조회부터 30초를 새로 센다"
+        },
+        {
+          "id": "T1",
+          "category": "AC·테스트 위치",
+          "severity": "HIGH",
+          "location": "phases/1-data/step4·5, phases/2-screens/step1·2 AC; 테스트 파일 위치",
+          "summary": "step 5와 화면 step 2의 AC가 앞 step과 같아 이 step의 시나리오 테스트를 안 써도 통과한다. 테스트 파일 위치와 npm test 본문이 정해지지 않았고, 화면 step AC의 grep \"mocks/\"가 mock 함수를 세는 화면 테스트와 부딪친다. 테스트가 localStorage를 직접 바꾸는 것이 code-structure.md와 어긋나는지도 정하지 않았다",
+          "scenario": "step 5에서 다른 탭 늦은 응답 테스트를 빼도 AC 초록. 화면 테스트를 src/pages에 두고 vi.mock('../../mocks/payments')를 쓰면 AC 실패",
+          "recommendation": "테스트 파일 위치·이름과 npm test 본문을 정하고 AC가 그 step의 파일을 돌리게 한다. 규칙을 테스트 파일에 적용할지 정한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "테스트는 대상 파일 옆 *.test.ts(x), npm test는 vitest run, AC는 step의 테스트 파일을 직접 돌린다. 저장소 규칙은 테스트 파일에 적용하지 않고 grep도 테스트 파일을 뺀다. Root Sync에서 code-structure.md에 적는다"
+        },
+        {
+          "id": "A1",
+          "category": "회원 간 노출",
+          "severity": "HIGH",
+          "location": "phases/1-data/step5.md 검증 대상 P-SCN-022, 구현 지시 2·3",
+          "summary": "P-SCN-022의 셋째 문장(회원이 바뀐 뒤 다시 그린 화면은 새 회원 key로 조회하고 앞 회원의 응답을 쓰지 않는다)과 읽는 쪽 규칙(지금 회원 key의 mutation만 읽는다)이 step에 없다",
+          "scenario": "결제 번호로만 거른 useMutationState로 읽으면 B 화면이 A의 요청을 진행 중으로 보고 A의 결과를 보인다",
+          "recommendation": "step 5에 셋째 문장과 '진행 중인지·받은 답·다시 보내기 결제 키는 지금 회원 key의 mutation에서만 읽는다'를 적는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "step6에 P-SCN-022 셋째 문장과 지금 회원 key의 mutation만 읽는 지시를 넣는다"
+        },
+        {
+          "id": "D1",
+          "category": "mock 상태",
+          "severity": "HIGH",
+          "location": "phases/1-data/step2.md 구현 지시 5, data-layer.md mock",
+          "summary": "mock 주문의 진행 중인 주문 여부, pendingPaymentNumber, 주문 요약 paymentStatus를 결제 시도에서 계산하는 규칙이 없다",
+          "scenario": "주문 만료 뒤에도 그 주문을 진행 중인 주문으로 돌려줘 다시 결제하기가 보인다. 확인 중인데 주문 내역 배지가 '결제 전'",
+          "recommendation": "domain/order.md 정의대로 결제 시도에서 매번 계산하고 mock 테스트로 확인한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "mock이 진행 중인 주문·pendingPaymentNumber를 order.md 정의대로, 주문 내역 결제 상태를 가장 늦은 시도 상태로 매번 계산한다"
+        },
+        {
+          "id": "D2",
+          "category": "식별·유일성",
+          "severity": "HIGH",
+          "location": "phases/1-data/step3.md 구현 지시 3, data-layer.md 승인 요청 기록",
+          "summary": "기록이 지워진 뒤 요청 순번이 다시 1부터 시작하면 늦게 온 앞 요청의 응답이 새 요청과 순번이 맞는다",
+          "scenario": "앞 요청의 결제사 장애가 늦게 와 새 요청의 기록을 결제사 장애로 바꿔, 승인될 수 있는데 '돈이 빠지지 않았다'가 보인다",
+          "recommendation": "요청마다 다시 쓰이지 않는 값으로 가른다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "요청 순번 대신 요청마다 새로 만드는 요청 id(uuid)를 쓴다. 승인 요청에는 계약상 멱등 키가 없고, 멱등 키는 다시 보낼 때 같은 값이라 요청을 가를 수 없다"
+        },
+        {
+          "id": "CF22",
+          "category": "경합 재현",
+          "severity": "HIGH",
+          "location": "phases/1-data/step4·5, phases/2-screens/step1·2 구현 지시 1",
+          "summary": "개발 모드 두 번 실행을 StrictMode로 재현하라는 지시가 없다",
+          "scenario": "ref를 정리 함수에서 비우는 구현이 테스트를 통과한다",
+          "recommendation": "테스트가 화면과 hook을 StrictMode로 그린다고 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "테스트는 StrictMode로 그린다(verification.md 머리말, src/test/ 도우미)"
+        },
+        {
+          "id": "CF23",
+          "category": "경합 재현",
+          "severity": "HIGH",
+          "location": "phases/2-screens/step2.md 구현 지시 1, verification.md 머리말",
+          "summary": "다른 탭·새로고침을 같은 QueryClient로 흉내 내면 mutation이 공유돼 탭 사이 기록 읽기 없이도 통과한다",
+          "scenario": "focusManager로 기록을 다시 읽는 코드가 없어도 P-SCN-030이 통과",
+          "recommendation": "다른 탭·새로고침은 새 QueryClient, 같은 탭에서 떠났다 돌아오는 것만 같은 QueryClient",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "다른 탭·새로고침은 새 QueryClient, 같은 탭에서 떠났다 돌아오는 것만 같은 QueryClient"
+        },
+        {
+          "id": "CF24",
+          "category": "조회와 승인 겹침",
+          "severity": "HIGH",
+          "location": "phases/1-data/step4.md, step5 P-SCN-028",
+          "summary": "usePayment의 다음 조회 타이머가 승인 요청 중에도 나갈 수 있고, step 4가 '조회와 승인 요청이 겹칠 때'를 받지 않는다. 한 결제의 다시 조회를 누가 도는지도 정하지 않았다",
+          "scenario": "다시 보내기 뒤 3초 타이머의 조회가 READY를 받아 SUCCEEDED 뒤 cache를 덮어 결제된 주문이 결제 대기로 남는다",
+          "recommendation": "조회하지 않을 때 예약한 조회도 지우고, 한 결제의 다시 조회는 한 곳만 돈다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "결제 결과 화면의 조회는 usePaymentApproval 안의 usePayment 하나만 돌고 조회하지 않을 때 예약한 조회도 지운다. P-SCN-028에 테스트 추가"
+        },
+        {
+          "id": "CF25",
+          "category": "다시 결제 중 경합",
+          "severity": "HIGH",
+          "location": "phases/2-screens/step2.md 구현 지시 2·3",
+          "summary": "아직 확인하지 못함에서 다시 결제하는 중 앞 시도가 EXPIRED로 조회되면 화면 상태와 주소가 바뀌는데 그때 결제 부품·결제창이 남는지 정하지 않았다",
+          "scenario": "결제창이 사라지고 새 시도의 보낼 차례가 지워지거나 결제 멱등 키가 버려진다",
+          "recommendation": "다시 결제하는 동안 결제 부품·결제창이 앞 결제의 상태 변화로 사라지지 않는다고 정하고 테스트한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "다시 결제하는 동안 앞 결제의 상태 변화나 주소 바꿔치기로 결제 부품·결제창이 사라지지 않는다(screens.md). P-SCN-013에 테스트 추가"
+        },
+        {
+          "id": "M-REC",
+          "category": "원자성",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step3.md 구현 지시 3, step5",
+          "summary": "결과를 모름 쓰기가 직전 기록 값을 함께 돌려주지 않아 결제사 장애로 바꿀 조건을 따로 읽은 값에 기댄다",
+          "scenario": "쓰기 뒤 읽으면 늘 결과를 모름으로 보여 결제사 장애가 안 보이거나, 화면이 그릴 때 읽은 값으로 판단해 다른 탭 변경을 놓친다",
+          "recommendation": "같은 호출에서 직전 값·순번·쓰기 성공 여부를 돌려주고 step 5가 그 값으로 판단한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "CL2",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "data-layer.md hook 표, step4·5",
+          "summary": "hook이 돌려줄 값이 표에 부족하다(로딩·조회 실패·거절 코드)",
+          "scenario": "",
+          "recommendation": "표를 정본으로 화면이 쓰는 값을 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "CL3",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "step5 구현 지시 5, 2-screens step2 구현 지시 3",
+          "summary": "주소에서 키를 뺄 때를 hook이 어떤 형태로 건네는지 모호",
+          "scenario": "",
+          "recommendation": "hook이 건네는 형태와 화면이 하는 일을 나눠 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "T2",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "2-screens step2 검증 대상",
+          "summary": "P-SCN-026의 결제 결과 화면 쪽이 어느 step에도 없다",
+          "scenario": "",
+          "recommendation": "step 2에 P-SCN-026을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "T3",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "verification.md 가져온 시나리오 표, spec.md Clarifications",
+          "summary": "가져온 시나리오 21개가 표에 없고 '64개'와 맞지 않는다",
+          "scenario": "",
+          "recommendation": "표와 숫자를 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "T4",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "spec.md 가져온 요구 중 이번에 맡는 것",
+          "summary": "맡는 완료 기준(SC)을 선언하지 않았다",
+          "scenario": "",
+          "recommendation": "맡는 SC와 맡지 않는 SC를 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "T5",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "2-screens step2 검증 대상",
+          "summary": "괄호의 요구 번호가 upstream/scenarios.md와 다르다(SCN-029, 055, 061)",
+          "scenario": "",
+          "recommendation": "scenarios.md 요구 열을 그대로 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "A2",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "2-screens step1",
+          "summary": "로그인하지 않으면 두 주소가 열리지 않는지 확인하는 항목이 없다",
+          "scenario": "",
+          "recommendation": "검증 대상과 화면 테스트를 더한다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "R4",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step3.md 주의사항 등",
+          "summary": "spec·ADR 내부 ID 금지가 step3에 없고 ADR-L 번호가 예시에 없다",
+          "scenario": "",
+          "recommendation": "모든 step의 금지 문장을 통일한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "D3",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step2.md 구현 지시 4",
+          "summary": "'응답을 잃는 경우 서버 쪽 상태는 바꾸고'가 mock 표(닿지 않음·늦게 처리됨은 처음 READY)와 어긋난다",
+          "scenario": "",
+          "recommendation": "서버 쪽 상태는 표를 따른다로 고친다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "D4",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step4.md P-SCN-011, verification.md P-SCN-011",
+          "summary": "'확정된 값을 받으면 멈춘다'가 FAILED·EXPIRED도 바뀔 수 있는 도메인과 어긋난다",
+          "scenario": "",
+          "recommendation": "'PENDING이 아닌 값을 받으면'으로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "CF27",
+          "category": "",
+          "severity": "MEDIUM",
+          "location": "2-screens step1 관련 문서·검증 대상",
+          "summary": "보낼 차례를 쓰고 지우는 화면 step 1에 '승인 요청 기록'과 store가 없고 지우기 확인이 없다",
+          "scenario": "",
+          "recommendation": "관련 문서와 검증 대상을 더한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "CL6",
+          "category": "",
+          "severity": "LOW",
+          "location": "1-data step1 AC, 2-screens 구현 지시",
+          "summary": "CI grep이 느슨하고 QueryClient 기본값 확인이 없으며 PC·모바일 크기 기준이 없다",
+          "scenario": "",
+          "recommendation": "grep을 좁히고 너비를 숫자로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "CL7",
+          "category": "",
+          "severity": "LOW",
+          "location": "step 문서들",
+          "summary": "'step 1·2' 참조가 phase를 가리지 않는다",
+          "scenario": "",
+          "recommendation": "phase와 step 이름으로 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        },
+        {
+          "id": "A3",
+          "category": "",
+          "severity": "LOW",
+          "location": "1-data step5, 2-screens step1·2 주의사항",
+          "summary": "결제 키를 console이나 기록 밖 저장소에 두지 말라는 규칙이 결제 키를 다루는 step에 없다",
+          "scenario": "",
+          "recommendation": "주의사항에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed"
+          },
+          "decision": "사용자가 MEDIUM·LOW를 모두 고치기로 했다. 권고대로 고쳤다"
+        }
+      ]
+    }
+  ],
+  "round": 2,
+  "resolved": {
+    "traceability": [
+      "T1"
+    ],
+    "access": [
+      "A1",
+      "A2",
+      "A3"
+    ],
+    "clarity": [
+      "CL1",
+      "T1"
+    ],
+    "domain": [
+      "D1",
+      "D2"
+    ],
+    "concurrency": [
+      "CF22",
+      "CF23",
+      "CF24",
+      "CF25",
+      "M-REC",
+      "CF27"
+    ],
+    "rules": [
+      "R1",
+      "R2",
+      "T1",
+      "R4"
+    ]
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "data-layer.md",
+      "phases/1-data/step1.md",
+      "phases/1-data/step2.md",
+      "phases/1-data/step3.md",
+      "phases/1-data/step4.md",
+      "phases/1-data/step5.md",
+      "phases/1-data/step6.md",
+      "phases/2-screens/step1.md",
+      "phases/2-screens/step2.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "사용자 지시로 테스트 시간 도구를 가리키는 말 '가짜 시계'를 'fake timer'로 바꿨다. 낱말만 바뀌고 내용 변경이 없어 다시 검사 없이 닫는다",
+    "at": "2026-12-04T21:08:02.150332+09:00"
+  }
+}

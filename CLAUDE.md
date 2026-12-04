@@ -7,6 +7,7 @@ React 19 · TypeScript · Vite SPA. `kyw511.ddns.net`에서 Nginx가 정적 파�
 - 개발 서버: `npm run dev`
 - 빌드(타입 체크 포함): `npm run build`
 - lint: `npm run lint`
+- 테스트: `npm test`
 
 API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://localhost:8080`, 운영은 `https://api.kyw511.ddns.net`이다.
 
