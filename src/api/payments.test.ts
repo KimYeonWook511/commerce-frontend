@@ -9,7 +9,6 @@ import {
   isContractErrorCode,
   parsePayment,
   parsePaymentStart,
-  toPaymentError,
 } from './payments'
 
 const PAYMENT_NUMBER = 'pay_123456'
@@ -68,27 +67,6 @@ describe('요청별 오류 코드', () => {
     expect(isContractErrorCode('start', 'PRODUCT_NOT_FOUND')).toBe(false)
     expect(isContractErrorCode('approve', 'SOMETHING_NEW')).toBe(false)
     expect(isContractErrorCode('get', 'FORBIDDEN')).toBe(false)
-  })
-})
-
-describe('toPaymentError', () => {
-  it('오류 응답 본문의 code와 message로 PaymentError를 만든다', () => {
-    const error = toPaymentError({ code: 'ORDER_NOT_FOUND', message: '주문이 없습니다', data: null })
-
-    expect(error).toBeInstanceOf(PaymentError)
-    expect(error?.code).toBe('ORDER_NOT_FOUND')
-    expect(error?.message).toBe('주문이 없습니다')
-  })
-
-  it.each([
-    ['HTML 본문', '<html>502 Bad Gateway</html>'],
-    ['빈 본문', undefined],
-    ['null', null],
-    ['code가 없는 객체', { message: 'oops' }],
-    ['code가 문자열이 아님', { code: 502 }],
-    ['code가 빈 문자열', { code: '' }],
-  ])('%s처럼 code를 싣지 않은 오류 응답은 응답을 못 받은 것으로 보고 null을 돌려준다', (_, body) => {
-    expect(toPaymentError(body)).toBeNull()
   })
 })
 

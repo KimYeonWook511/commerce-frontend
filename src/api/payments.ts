@@ -69,12 +69,6 @@ export const isContractErrorCode = <R extends PaymentRequestKind>(
   code: string,
 ): code is PaymentErrorCode<R> => (PAYMENT_ERROR_CODES[request] as readonly string[]).includes(code)
 
-/** `code`를 싣지 않은 오류 응답(예: 프록시가 주는 502 HTML)은 응답을 못 받은 것으로 보고 `null`을 돌려준다. */
-export const toPaymentError = (body: unknown): PaymentError | null => {
-  if (!isRecord(body) || typeof body.code !== 'string' || body.code === '') return null
-  return new PaymentError(body.code, typeof body.message === 'string' ? body.message : undefined)
-}
-
 /** 모양이 어긋나면 `null`이다. 결제창을 열지 않고 같은 결제 멱등 키로 다시 보내지도 않는다. */
 export const parsePaymentStart = (data: unknown): PaymentStart | null => {
   if (!isRecord(data) || typeof data.paymentNumber !== 'string' || data.paymentNumber === '') return null
