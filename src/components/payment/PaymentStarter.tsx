@@ -46,13 +46,15 @@ interface PaymentStarterProps {
   order: InProgressOrder
   /** 결제하기 버튼의 이름 */
   label: string
+  /** 결제 시작 응답을 기다리거나 결제창이 떠 있는지가 바뀔 때 부른다 */
+  onActiveChange?: (active: boolean) => void
 }
 
 /**
  * 결제 부품. 결제 멱등 키를 들고 결제 시작을 보내 결제창을 열고, 결제 시작의 거부를 버튼 가까이에 안내한다.
  * 다른 주문에 쓰려면 새로 만든다(`key`에 주문 번호를 준다). 앞 주문의 결제 멱등 키를 쓰지 않으려는 것이다.
  */
-export default function PaymentStarter({ order, label }: PaymentStarterProps) {
+export default function PaymentStarter({ order, label, onActiveChange }: PaymentStarterProps) {
   const navigate = useNavigate()
   const { mutateAsync, rejectedCode, isResultUnknown, keepIdempotencyKey } = useStartPayment()
   const idempotencyKeyRef = useRef<string | null>(null)
@@ -70,6 +72,11 @@ export default function PaymentStarter({ order, label }: PaymentStarterProps) {
       mountedRef.current = false
     }
   }, [])
+
+  const active = busy || checkout !== null
+  useEffect(() => {
+    onActiveChange?.(active)
+  }, [active, onActiveChange])
 
   // 결제창이 인증 성공 없이 닫히면(닫기, 인증 실패, 뒤로 가기로 화면을 떠남) 보낼 차례를 지운다.
   useEffect(() => {
