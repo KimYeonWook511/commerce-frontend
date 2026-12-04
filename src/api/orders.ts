@@ -39,6 +39,26 @@ export interface OrderList {
   nextCursor: number | null
 }
 
+export type OrderSource = 'CART' | 'DIRECT'
+
+export interface InProgressOrderItem {
+  productId: number
+  productName: string
+  /** 단가(원) */
+  unitPrice: number
+  quantity: number
+}
+
+export interface InProgressOrder {
+  orderId: number
+  /** 주문 금액(원) */
+  totalPrice: number
+  orderSource: OrderSource
+  /** 결제를 확인 중일 때만 있다 */
+  pendingPaymentNumber?: string
+  items: InProgressOrderItem[]
+}
+
 export interface CancelOrderResult {
   orderId: number
   status: OrderStatus
