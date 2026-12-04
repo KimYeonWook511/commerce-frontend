@@ -1,6 +1,6 @@
 # api·hooks·store 레이어는 웹 전용 API 없이 유지한다
 
-- Status: accepted
+- Status: superseded by [20261204-pr46-local-storage-in-two-stores](20261204-pr46-local-storage-in-two-stores.md)
 - Date: 2026-06-11
 
 ## Context

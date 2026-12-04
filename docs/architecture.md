@@ -14,6 +14,7 @@ src/
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
 ├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
+├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기)
 ├── components/       # 재사용 가능한 UI 컴포넌트
 ├── pages/            # 라우트 단위 페이지 컴포넌트
 └── router/
@@ -23,7 +24,7 @@ src/
 
 ## 레이어 역할
 
-**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage`는 `authStore.ts`에서만 접근.
+**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`와 `paymentApprovalStore.ts`에서만 접근.
 
 **웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음.
 
@@ -33,12 +34,15 @@ src/
 |---|---|
 | 서버 데이터 | TanStack Query |
 | 인증 상태 | Zustand (`authStore.ts`) |
+| 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
 | 폼 상태 | React Hook Form |
+
+회원의 것을 조회하는 query key는 앞부분에 회원 이메일을 넣는다. 로그아웃한 뒤 같은 탭에서 다른 회원이 로그인해도 앞 회원의 결과를 읽지 않는다.
 
 ## 인증 흐름
 
 - `accessToken`: Zustand 메모리 저장
-- `refreshToken`: `localStorage` 저장 (`authStore.ts`에서만 접근)
+- `refreshToken`: `localStorage` 저장 (`authStore.ts`가 접근)
 - 401 응답 시 `api/client.ts` 인터셉터가 자동으로 `/auth/reissue` 호출 후 재시도
 
 ## 라우팅
@@ -46,6 +50,6 @@ src/
 | 경로 | 접근 제어 |
 |---|---|
 | `/`, `/products/:id`, `/login`, `/signup` | 공개 |
-| `/orders` | 로그인 필요 |
+| `/orders`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |

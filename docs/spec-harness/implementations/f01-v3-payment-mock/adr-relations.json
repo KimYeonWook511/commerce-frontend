@@ -1,0 +1,44 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-access-token-in-memory.md",
+    "20260611-pr14-platform-independent-layers.md",
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md"
+  ],
+  "findings": [
+    {
+      "adr": "20260611-pr14-platform-independent-layers.md",
+      "quote": "`localStorage` 등 플랫폼별 스토리지는 추상화 계층 없이 `authStore.ts` 한 곳에서만 접근하므로,",
+      "code": "src/store/paymentApprovalStore.ts readMap·writeMap",
+      "by": "20261204-pr46-local-storage-in-two-stores.md"
+    }
+  ],
+  "decisions": {
+    "20260611-pr14-platform-independent-layers.md": [
+      {
+        "quote": "api·hooks·store 레이어는 웹 전용 API 없이 유지한다",
+        "state": "alive",
+        "rewritten": "`src/api/`, `src/hooks/`, `src/store/`를 웹 전용 API 없이 유지한다."
+      },
+      {
+        "quote": "나중에 React Native 앱 추가 시 이 레이어들을 그대로 재사용하고, UI 레이어(`components/`, `pages/`)만 교체한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`src/api/`, `src/hooks/`, `src/store/`를 웹 전용 API 없이 유지한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`localStorage` 등 플랫폼별 스토리지는 추상화 계층 없이 `authStore.ts` 한 곳에서만 접근하므로,",
+        "state": "gone"
+      },
+      {
+        "quote": "나중에 교체 시 해당 파일만 수정하면 된다.",
+        "state": "note"
+      }
+    ]
+  }
+}

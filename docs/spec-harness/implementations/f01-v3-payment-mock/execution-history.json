@@ -1,0 +1,257 @@
+{
+  "spec": "f01-v3-payment-mock",
+  "exported_at": "2026-12-04T22:18:59.925013+09:00",
+  "phases": [
+    {
+      "phase": "1-data",
+      "completed_at": "2026-12-04T18:53:28.962915+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "test-tooling",
+          "status": "completed",
+          "summary": "Vitest 4.1·Testing Library·jsdom 29를 개발용으로 들이고 `npm test`(vitest run, jsdom, src/**/*.test.ts(x))와 CI의 테스트 단계를 더하며, QueryClient 생성을 src/queryClient.ts의 createQueryClient로 옮기고 src/test/render.tsx에 StrictMode·새 QueryClient·메모리 라우터로 그리는 renderWithProviders(route·path·routes·queryClient)와 renderHookWithProviders를 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T18:16:47.895431+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "npm 10.9.8로 vitest를 설치하면 vite 8의 optional peer(@vitejs/devtools→vitest) 처리 중 arborist가 'edgesOut' TypeError로 죽어 `npx npm@11 install`로 설치했다. 이렇게 만든 lockfile은 npm 10의 `npm ci`로 다시 설치해 통과를 확인했다. worktree의 node_modules가 본 저장소로 가는 symlink여서 지우고 worktree 안에 실제로 설치했다. vitest 범위는 4.1.x로 두려고 ~4.1.12로 적었다. vi…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "payment-contract-types",
+          "status": "completed",
+          "summary": "src/api/payments.ts에서 readyPayment·approveNaverpay를 지우고 계약 타입(상태로 가르는 Payment union, PaymentStart, 요청 타입), PaymentError, 요청별 오류 코드 목록(PAYMENT_ERROR_CODES·isContractErrorCode), 순수 검사·분류 함수(toPaymentError, parsePaymentStart, parsePayment, classifyStartError, classifyPaymentQueryError, classifyApprovalData, classifyApprovalError)를 두고, src/api/orders.ts에 InProgressOrder·OrderSource 타입을 더하며 src/api/payments.test.ts로 검증한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T18:20:54.210787+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 승인 요청의 UNAUTHORIZED는 data-layer.md의 네 갈래 어디에도 적혀 있지 않다. 계약은 ’다시 보내지 않고 로그인 뒤 결제 상태를 조회한다’고 정하므로 결과를 모름(unknown)으로 분류했다. 결제 시작·결제 상태 조회의 UNAUTHORIZED는 rejected로 넘겨, 결제 서버 연결 spec이 처리하게 둔다. 2) 결제 시작의 모양 검사는 data-layer가 적은 세 조건에 더해 openapi의 Payment 스키마대로 REJECTED면 refundAmount도 요구한다. Payment 타입이 그 값…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "payment-mock",
+          "status": "completed",
+          "summary": "src/mocks/payments.ts에 결제 시작·승인 요청·결제 상태 조회 mock(startMockPayment(body, idempotencyKey)·approveMockPayment(paymentNumber, body)·getMockPayment)과 mock 결제창 경우 목록(MOCK_CHECKOUT_CASES·MOCK_PENDING_OUTCOMES)·결제 키 만들기(createMockPaymentKey(caseId, pendingOutcome))를 두어 '요청을 받을 때' 순서로 판정하고 시간 경우는 setTimeout(10초, 5초·5초)으로 그때 다시 따지며 응답을 잃으면 PaymentError가 아닌 Error를 던지고, src/mocks/orders.ts는 주문마다 결제 시도를 쌓아 주문 상태·주문 내역 결제 구분·getMockInProgressOrder(가장 늦게 만든 진행 중인 주문과 pendingPaymentNumber)를 시도에서 매번 계산하며, src/mocks/payments.test.ts가 가짜 시계로 경우마다 끝 상태를 검증한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T18:27:52.249865+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 두 mock이 서로를 가져오지 않게 하려고 결제 시도를 orders.ts의 주문 record(attempts)에 쌓고 payments.ts가 orders.ts만 가져오게 했다. 그래서 시간 경우는 조회 때 몰아 처리하지 않고 setTimeout으로 그 시점에 다시 판정한다. 2) mock 상태가 모듈에 있어 테스트는 vi.resetModules와 동적 import로 매번 새로 읽는다(PaymentError도 같은 이유로 동적 import). reset 함수는 export하지 않았다. 3) 설계에 없는 결정: 확인 중에서 실패로…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "approval-record-store",
+          "status": "completed",
+          "summary": "src/store/paymentApprovalStore.ts에 Zustand store usePaymentApprovalStore를 두어 localStorage 'paymentApprovalRecords' 한 키에 결제 번호별 기록(TO_SEND는 requestId null, UNKNOWN·PG_UNAVAILABLE는 uuid 요청 id·paymentKey·amount, 모두 writtenAt)을 두고, getRecord·markToSend(boolean)·markUnknown(→{previous, requestId, written})·markPgUnavailable/clearForRequest(요청 id가 같을 때만, 'done'|'skipped'|'failed')·clear(id 무관, boolean)를 매번 localStorage를 다시 읽고 곧바로 쓰며 실패는 던지지 않고 돌려주고, 24시간 지난 기록은 읽거나 쓸 때 지우고 없는 것으로 보며, src/store/paymentApprovalStore.test.ts로 검증한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T18:31:01.425183+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "설계에 없는 두 경우를 정했다. 저장된 값이 깨졌거나 읽기가 예외를 던지면 기록이 없는 것으로 본다. 기록이 없으면 저절로 보내지 않는다는 설계 방향과 같아 공통 처리 기록은 남기지 않았다. 렌더 중 set 문제를 피하려고 store 메모리에 기록 사본을 두지 않고 action만 둔다. 결제창 닫힘 때의 지우기는 id와 상관없는 clear를 쓰게 남겼다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": false,
+              "failed": [
+                {
+                  "command": "npm run build",
+                  "expectExit": 0,
+                  "actualExit": 2
+                }
+              ]
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "payment-query-hooks",
+          "status": "completed",
+          "summary": "src/hooks/useOrders.ts가 주문 조회 key를 ['orders', 이메일, …](ordersQueryKey)로 바꾸고 useInProgressOrder(조회할지)를 더하며(staleTime 0, 탭 복귀 재조회 없음, 3초 간격 최대 3번 재시도), src/hooks/usePayments.ts에 useStartPayment(mutate({orderId, provider, idempotencyKey}); 응답 없음·INTERNAL_ERROR만 3초 간격 최대 3번 재시도, networkMode always, 화면이 사라지면 남은 재시도 중단; rejectedCode·isResultUnknown·keepIdempotencyKey를 함께 건넴)·usePayment(결제 번호, 조회할지, 다시 조회할 회차; key ['payments', 이메일, 결제 번호](paymentQueryKey), 실패 재조회는 queryFn 안에서 해 탭이 가려져도 이어 감, query cache 구독으로 앞 조회가 끝난 때부터 3초 뒤 다시 조회, PENDING은 바뀔 때까지·READY/실패는 회차가 있을 때 30초 동안, 회차가 바뀌면 곧바로 조회하고 30초를 새로 셈, notifyOnChangeProps 'all')·useMockCheckout(cases·pendingOutcomes·createPaymentKey)을 두며, useOrders.test.ts·usePayments.test.ts가 가짜 시계로 검증한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T18:41:16.632359+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) TanStack 재시도는 탭이 가려지면 멈춰서, usePayment는 retry:false로 두고 queryFn 안에서 3초 간격 최대 3번 재조회한다. signal은 첫 실패 뒤에 읽는다. 처음부터 읽으면 StrictMode에서 조회가 두 번 나간다. 2) 다음 조회 예약을 effect로 하면 다시 그려질 때까지 늦어져서, query cache를 구독해 조회가 끝나는 즉시 예약한다. 3) 테스트는 notifyManager.setScheduler(queueMicrotask)를 쓴다. 가짜 시계가 시간을 흘리는 동안 만든 0초 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 6,
+          "name": "payment-approval-hook",
+          "status": "completed",
+          "summary": "src/hooks/usePayments.ts에 usePaymentApproval(결제 번호, 주소의 결제 키·금액)을 두어 mutation key ['paymentApproval', 이메일, 결제 번호](paymentApprovalMutationKey)·재시도 0·networkMode always·gcTime Infinity로 기록이 보낼 차례일 때만 ref로 한 번 저절로 보내고, 보내기 직전 markUnknown 결과(직전 기록·요청 id·쓰기 성공)로 결제사 장애·거절 반영을 정하며, payment·isSending·record·rejectedCode·isResultUnknown·resend·canResend·resendFailed·shouldRemoveRequestFromUrl을 건네고, 결제 상태 조회가 READY가 아닌 상태를 받으면 기록을 지우며, src/hooks/usePaymentApproval.test.ts가 가짜 시계·StrictMode·두 QueryClient로 검증한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T18:53:23.456355+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 첫 조회와 자동 승인 요청이 겹치지 않게, 자동 전송 판단을 마칠 때까지 조회를 꺼 둔다. 판단을 마쳤다는 표시는 effect 안의 setState(checkedPaymentNumber)로 남기는데 lint(set-state-in-effect)는 경고하지 않았다. 2) 승인 요청이 끝나 조회가 다시 켜지면 staleTime 0이라 곧바로 한 번 조회한다. 결과를 모를 때는 이것이 바로 필요한 조회이고, 상태를 받은 뒤에는 서버 상태를 한 번 더 확인하는 셈이라 그대로 두었다. 3) 기록은 그릴 때마다 store로 다시 읽어 화…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-screens",
+      "completed_at": "2026-12-04T21:36:14.009029+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "payment-page",
+          "status": "completed",
+          "summary": "Adds a mock checkout modal (src/components/payment/MockCheckout.tsx), the payment part (src/components/payment/PaymentStarter.tsx: idempotency key, payment-start rejection notices, one automatic resend with a new key, writing the to-send record and clearing it when the checkout closes without authentication), path helpers (src/components/payment/paths.ts), the payment page (src/pages/payments/PaymentPage.tsx) and a result-page placeholder that only shows the payment number (src/pages/payments/PaymentResultPage.tsx). Both addresses sit under PrivateRoute in src/router/index.tsx. ProductDetailPage now goes to the payment page after ordering, with no success toast. src/pages/payments/PaymentPage.test.tsx has 39 tests. Browser check in Playwright headless Chromium against npm run dev at 1280px and 375px: the payment page renders; all 13 mock checkout cases appear (PC: centered modal; mobile: bottom sheet with the list scrolling); auth failure shows its notice; closing shows no notice; Back with the checkout open goes to the product detail page; Forward reloads the payment page; authenticating goes to /orders/:id/payments/:pn?paymentKey=…&amount=29000. Result screens for each case are left to the payment-result-page step.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T21:18:16.161741+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) The contract hands a payment-start UNAUTHORIZED to the separate server-connection work, and the mock never returns it. The rejectedCode type still includes it, so it falls back to the message ’요청을 처리할 수 없습니다.’ That is a placeholder, not a decided behavior. 2) No common-handling-checks.md entry wa…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "payment-result-page",
+          "status": "completed",
+          "summary": "Fills in the payment result page (src/pages/payments/PaymentResultPage.tsx). It picks the screen state only from what usePaymentApproval returns, in this order: sending, approval rejection, the payment status read after this screen opened (READY falls through: payment provider outage record, then unknown result, then waiting for payment), and finally a failed query. The page is keyed by order number and payment number. It removes paymentKey and amount from the address by replacing the history entry, and only while the page is on screen. New components: src/components/payment/PaymentResultNotice.tsx (message, resend button, links), src/components/payment/RepaySection.tsx (in-progress order lookup, order summary, payment part labeled 다시 결제하기), and src/components/payment/OrderSummary.tsx, moved out of PaymentPage. PaymentStarter gains an onActiveChange prop so the repay part and checkout stay mounted while a repay is in progress. src/pages/payments/PaymentResultPage.test.tsx has 46 tests. Browser check: Playwright headless Chromium against npm run dev at 1280px and 375px. All 11 checkout cases that complete authentication show the expected screen. Completed, pending to completed after 10s, slow processing (unconfirmed to completed), and response lost (completed) show no repay. Failure with reason, failure without reason, rejected (refund 29,000원) and restarted elsewhere (payment over) show repay. Order expired shows the cannot-pay notice with a product list link. Provider outage shows the outage notice with resend and repay, and resend then completes. Request lost stays unconfirmed with resend and repay. Repaying from the rejected screen opens the checkout without changing the address and completes on the new payment's result page. Back returns to the earlier rejected result and Forward returns to the completed one.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-04T21:36:07.759605+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "Tests that resend with a faked payment lookup must switch the lookup to SUCCEEDED first. When sending finishes, the hook turns the query back on and refetches, so a lookup that keeps answering READY overwrites the completed result in the test. The real server state never goes backwards. If the payme…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
