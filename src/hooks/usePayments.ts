@@ -397,12 +397,14 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
 
   // 화면에 보일 값이다. 보낼지와 결제사 장애로 바꿀지는 그때 다시 읽어 정한다.
   const record = approvalStore().getRecord(paymentNumber)
+  const rejectedCode = outcome?.kind === 'rejected' ? outcome.code : null
+  // 이 요청의 거절을 받았으면 기록을 지우지 못했어도 결과를 아는 것이다.
   const isResultUnknown =
+    rejectedCode === null &&
     record?.state !== 'PG_UNAVAILABLE' &&
     (record?.state === 'UNKNOWN' || request !== null || isSending || outcome?.kind === 'unknown')
   const pollRound = isResultUnknown ? (outcome?.kind === 'unknown' && latest ? latest.id : 0) : null
   const payment = usePayment(paymentNumber, checkedPaymentNumber === paymentNumber && !isSending, pollRound)
-  const rejectedCode = outcome?.kind === 'rejected' ? outcome.code : null
 
   const resend = useCallback(() => {
     if (findLatestApproval(queryClient, paymentApprovalMutationKey(email, paymentNumber))?.status === 'pending') return

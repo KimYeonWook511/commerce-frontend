@@ -532,6 +532,23 @@ describe('usePaymentApproval: 그 밖의 거절', () => {
       expect(result.current.shouldRemoveRequestFromUrl).toBe(true)
     },
   )
+
+  it('거절을 받고 기록을 지우지 못해도 거절을 건네고 결제 상태를 다시 조회하지 않는다', async () => {
+    markToSend()
+    failWrites((value) => !value.includes('"UNKNOWN"'))
+    approve.mockRejectedValue(new PaymentError('ORDER_NOT_PAYABLE'))
+    getPayment.mockResolvedValue(READY)
+    const { result } = renderApproval({ request: REQUEST })
+    await advance(0)
+    expect(result.current.rejectedCode).toBe('ORDER_NOT_PAYABLE')
+    expect(recordOf()).toMatchObject({ state: 'UNKNOWN' })
+    const calls = getPayment.mock.calls.length
+
+    await advance(60_000)
+
+    expect(getPayment).toHaveBeenCalledTimes(calls)
+    expect(result.current.isResultUnknown).toBe(false)
+  })
 })
 
 describe('usePaymentApproval: 조회와 승인 요청이 겹칠 때', () => {
