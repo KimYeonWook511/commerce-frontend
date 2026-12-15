@@ -150,7 +150,7 @@ describe('useInProgressOrder', () => {
     expect(getInProgressOrder).toHaveBeenCalledTimes(1)
   })
 
-  it('회원이 바뀌면 앞 회원 key의 cache를 읽지 않고 새 회원 key로 다시 조회한다', async () => {
+  it('회원이 바뀌면 앞 회원 key의 cache를 읽지 않고 새 회원의 이메일로 다시 조회한다', async () => {
     getInProgressOrder.mockResolvedValueOnce(ORDER).mockResolvedValue(OTHER_ORDER)
     const { result, queryClient } = renderHookWithProviders(() => useInProgressOrder(true))
     await advance(0)
@@ -160,14 +160,14 @@ describe('useInProgressOrder', () => {
     expect(result.current.data).toBeUndefined()
 
     await advance(0)
-    expect(getInProgressOrder).toHaveBeenCalledTimes(2)
+    expect(getInProgressOrder.mock.calls).toEqual([[BUYER], [OTHER_BUYER]])
     expect(result.current.data).toEqual(OTHER_ORDER)
     expect(queryClient.getQueryData(['orders', BUYER, 'inProgress'])).toEqual(ORDER)
   })
 })
 
 describe('useOrders', () => {
-  it('회원이 바뀌면 앞 회원 key의 주문 내역을 읽지 않고 새 회원 key로 다시 조회한다', async () => {
+  it('회원이 바뀌면 앞 회원 key의 주문 내역을 읽지 않고 새 회원의 이메일로 다시 조회한다', async () => {
     getOrders.mockResolvedValue(EMPTY_LIST)
     const { result } = renderHookWithProviders(() => useOrders())
     await advance(0)
@@ -177,7 +177,10 @@ describe('useOrders', () => {
     expect(result.current.data).toBeUndefined()
 
     await advance(0)
-    expect(getOrders).toHaveBeenCalledTimes(2)
+    expect(getOrders.mock.calls).toEqual([
+      [BUYER, null],
+      [OTHER_BUYER, null],
+    ])
     expect(result.current.data?.pages).toEqual([EMPTY_LIST])
   })
 })

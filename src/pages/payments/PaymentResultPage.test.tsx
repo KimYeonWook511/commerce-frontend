@@ -4,7 +4,7 @@ import { type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { PaymentError, type Payment, type PaymentStart } from '../../api/payments'
-import { createMockOrder, getMockInProgressOrder } from '../../mocks/orders'
+import { createMockOrder, getMockInProgressOrder, resetMockOrders } from '../../mocks/orders'
 import {
   MOCK_FAILURE_REASON,
   approveMockPayment,
@@ -14,6 +14,7 @@ import {
   type MockApprovalCaseId,
   type MockPendingOutcome,
 } from '../../mocks/payments'
+import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { renderWithProviders } from '../../test/render'
@@ -149,8 +150,17 @@ const runMocksAsIs = () => {
 }
 
 /** mock 그대로 주문을 만들고 결제를 시작해, 결제창을 열기 직전처럼 보낼 차례를 기록한다. */
+let buyerSeq = 0
+
+/** 회원마다 진행 중인 주문은 하나라 부를 때마다 새 회원으로 로그인해 주문한다. */
 async function startRealPayment() {
-  const { orderId } = await createMockOrder({ items: [{ productId: 1, quantity: 1 }] })
+  const buyer = `buyer-${++buyerSeq}@example.com`
+  signIn(buyer)
+  const { orderId } = await createMockOrder(
+    buyer,
+    { items: [{ productId: 1, quantity: 1 }], expectedAmount: 29000, orderSource: 'DIRECT' },
+    'order-key',
+  )
   const started = await startPayment({ orderId, provider: 'TOSSPAYMENTS' }, `key-${orderId}`)
   startPayment.mockClear()
   markToSend(started.paymentNumber)
@@ -210,6 +220,8 @@ const choose = (label: string) =>
 const searchOf = (router: Router) => new URLSearchParams(router.state.location.search)
 
 beforeEach(() => {
+  resetMockOrders()
+  resetMockProducts()
   vi.useFakeTimers()
   localStorage.clear()
   for (const mock of [startPayment, approve, getPayment, getInProgressOrder]) mock.mockReset()

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { PaymentError, type PaymentStart } from '../../api/payments'
-import { createMockOrder, getMockInProgressOrder } from '../../mocks/orders'
+import { createMockOrder, getMockInProgressOrder, resetMockOrders } from '../../mocks/orders'
 import {
   MOCK_CHECKOUT_CASES,
   approveMockPayment,
@@ -13,6 +13,7 @@ import {
   getMockPayment,
   startMockPayment,
 } from '../../mocks/payments'
+import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
@@ -146,6 +147,8 @@ async function openCheckout(options?: Parameters<typeof renderPaymentPage>[0]) {
 }
 
 beforeEach(() => {
+  resetMockOrders()
+  resetMockProducts()
   vi.useFakeTimers()
   localStorage.clear()
   for (const mock of [startPayment, approve, getPayment, createPaymentKey, getInProgressOrder, createOrder]) {
@@ -723,7 +726,11 @@ describe('상품 상세에서 주문', () => {
 describe('mock 결제창의 경우', () => {
   it('모든 경우를 고를 수 있고, 인증을 마치는 경우는 고른 경우를 담은 결제 키로 결제 결과 화면에 간다', async () => {
     runMocksAsIs()
-    const { orderId } = await createMockOrder({ items: [{ productId: 1, quantity: 1 }] })
+    const { orderId } = await createMockOrder(
+      BUYER,
+      { items: [{ productId: 1, quantity: 1 }], expectedAmount: 29000, orderSource: 'DIRECT' },
+      'order-key',
+    )
     const paymentPath = `/orders/${orderId}/payment`
     const { router } = renderPaymentPage({ route: paymentPath })
     await advance(0)

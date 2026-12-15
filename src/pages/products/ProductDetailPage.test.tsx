@@ -2,7 +2,7 @@ import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MOCK_PRODUCTS, getMockProduct } from '../../mocks/products'
+import { getMockProduct, getMockProducts } from '../../mocks/products'
 import { createQueryClient } from '../../queryClient'
 import { renderWithProviders } from '../../test/render'
 import ProductDetailPage from './ProductDetailPage'
@@ -115,7 +115,7 @@ describe('ProductDetailPage', () => {
   ])('앞서 받은 상품이 있어도 다시 조회가 %s 보인다', async (_, fail, message) => {
     getProduct.mockRejectedValue(fail())
     const queryClient = createQueryClient()
-    queryClient.setQueryData(['product', 1], MOCK_PRODUCTS[0], { updatedAt: 0 })
+    queryClient.setQueryData(['product', 1], getMockProducts()[0], { updatedAt: 0 })
     renderWithProviders(<ProductDetailPage />, { route: '/products/1', path: '/products/:productId', queryClient })
     expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
 
