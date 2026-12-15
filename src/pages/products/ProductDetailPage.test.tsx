@@ -1,15 +1,22 @@
-import { act, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMockProduct, getMockProducts } from '../../mocks/products'
+import { createMockOrder } from '../../mocks/orders'
+import { changeMockProduct, getMockProduct, getMockProducts, resetMockProducts } from '../../mocks/products'
 import { createQueryClient } from '../../queryClient'
+import { useAuthStore } from '../../store/authStore'
 import { renderWithProviders } from '../../test/render'
 import ProductDetailPage from './ProductDetailPage'
 
 vi.mock('../../mocks/products', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/products')>()
   return { ...actual, getMockProduct: vi.fn(actual.getMockProduct) }
+})
+
+vi.mock('../../mocks/orders', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../mocks/orders')>()
+  return { ...actual, createMockOrder: vi.fn(actual.createMockOrder) }
 })
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
@@ -42,11 +49,31 @@ const advance = (ms: number) =>
   })
 
 const renderPage = (productId: string) =>
-  renderWithProviders(<ProductDetailPage />, { route: `/products/${productId}`, path: '/products/:productId' })
+  renderWithProviders(<ProductDetailPage />, {
+    route: `/products/${productId}`,
+    path: '/products/:productId',
+    routes: [
+      { path: '/order-sheet', element: <p>주문서 화면</p> },
+      { path: '/login', element: <p>로그인 화면</p> },
+    ],
+  })
+
+const signIn = (email: string | null) =>
+  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
+
+const click = (name: string, times = 1) =>
+  act(() => {
+    for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole('button', { name }))
+  })
+
+const quantity = () => screen.getByRole('button', { name: '수량 늘리기' }).previousElementSibling?.textContent
 
 beforeEach(() => {
   vi.useFakeTimers()
   getProduct.mockReset()
+  vi.mocked(createMockOrder).mockReset()
+  resetMockProducts()
+  signIn('buyer@example.com')
 })
 
 afterEach(() => {
@@ -133,5 +160,45 @@ describe('ProductDetailPage', () => {
 
     expect(getProduct).toHaveBeenCalledTimes(2)
     expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
+  })
+
+  it('주문하기는 주문을 만들지 않고 고른 상품·수량과 주문 경로 DIRECT를 state에 담아 주문서를 연다', async () => {
+    const { router } = renderPage('1')
+    await advance(0)
+    await click('수량 늘리기', 2)
+
+    await click('주문하기')
+
+    expect(router.state.location.pathname).toBe('/order-sheet')
+    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 3 }], orderSource: 'DIRECT' })
+    expect(screen.getByText('주문서 화면')).toBeTruthy()
+    expect(createMockOrder).not.toHaveBeenCalled()
+  })
+
+  it('로그인하지 않았으면 주문하기가 로그인 화면으로 간다', async () => {
+    signIn(null)
+    const { router } = renderPage('1')
+    await advance(0)
+
+    await click('주문하기')
+
+    expect(router.state.location.pathname).toBe('/login')
+    expect(createMockOrder).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['재고가 99보다 적으면 재고', 50, 50],
+    ['재고가 99보다 많으면 99', 150, 99],
+    ['재고 정보가 없으면 99', undefined, 99],
+  ])('수량은 1에서 %s까지 고른다', async (_, stockQuantity, max) => {
+    changeMockProduct(1, { stockQuantity })
+    renderPage('1')
+    await advance(0)
+
+    await click('수량 줄이기')
+    expect(quantity()).toBe('1')
+
+    await click('수량 늘리기', 200)
+    expect(quantity()).toBe(String(max))
   })
 })

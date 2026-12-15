@@ -5,6 +5,7 @@ import {
   MemoryRouter,
   RouterProvider,
   createMemoryRouter,
+  type InitialEntry,
   type RouteObject,
 } from 'react-router-dom'
 import { createQueryClient } from '../queryClient'
@@ -16,7 +17,9 @@ type ProviderOptions = {
   queryClient?: QueryClient
 }
 
-type RenderOptions = ProviderOptions & {
+type RenderOptions = Omit<ProviderOptions, 'route'> & {
+  /** 처음 열 주소. 방문 기록의 state를 실으려면 `{ pathname, state }`로 준다 */
+  route?: InitialEntry
   /** `ui`를 둘 경로 패턴. `useParams`를 쓰는 화면이면 지정한다 */
   path?: string
   /** 이동해 갈 다른 화면 */

@@ -18,7 +18,6 @@ import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
 import { renderWithProviders } from '../../test/render'
-import ProductDetailPage from '../products/ProductDetailPage'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
 
@@ -695,31 +694,6 @@ describe('결제할 주문', () => {
     expect(screen.getByText('주문을 불러오지 못했습니다.')).toBeTruthy()
     expect(screen.getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
     expect(payButton()).toBeNull()
-  })
-})
-
-describe('상품 상세에서 주문', () => {
-  it('주문하면 알림 없이 그 주문의 결제 화면이 열리고 품목과 주문 금액이 보인다', async () => {
-    runMocksAsIs()
-    const { router } = renderWithProviders(<ProductDetailPage />, {
-      route: '/products/1',
-      path: '/products/:productId',
-      routes: [{ path: '/orders/:orderId/payment', element: <PaymentPage /> }],
-    })
-    await advance(0)
-
-    await act(() => {
-      fireEvent.click(screen.getByRole('button', { name: '주문하기' }))
-    })
-    await advance(0)
-
-    const { orderId } = await createOrder.mock.results[0].value
-    expect(router.state.location.pathname).toBe(`/orders/${orderId}/payment`)
-    expect(screen.getByText(`주문 번호 ${orderId}`)).toBeTruthy()
-    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
-    expect(screen.getAllByText('29,000원').length).toBeGreaterThan(0)
-    expect(payButton()).toBeTruthy()
-    expect(toast.success).not.toHaveBeenCalled()
   })
 })
 
