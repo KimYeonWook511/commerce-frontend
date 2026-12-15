@@ -1,11 +1,38 @@
+import { AxiosError, AxiosHeaders } from 'axios'
 import { describe, expect, it } from 'vitest'
 import { createQueryClient } from './queryClient'
 
-describe('createQueryClient', () => {
-  it('조회를 한 번 다시 시도하고 1분 동안 신선한 것으로 본다', () => {
-    const queries = createQueryClient().getDefaultOptions().queries
+const config = { headers: new AxiosHeaders() }
+const responded = (status: number) =>
+  new AxiosError(`Request failed with status code ${status}`, undefined, config, undefined, {
+    status,
+    statusText: '',
+    data: null,
+    headers: {},
+    config,
+  })
+const noResponse = () => new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
 
-    expect(queries?.retry).toBe(1)
+describe('createQueryClient', () => {
+  const queries = createQueryClient().getDefaultOptions().queries
+  const retry = queries?.retry as (failureCount: number, error: unknown) => boolean
+
+  it.each([
+    ['응답을 받지 못했', noResponse()],
+    ['5xx를 받았', responded(500)],
+    ['서버 응답이 아닌 오류가 났', new Error('응답을 받지 못했습니다')],
+  ])('조회가 %s으면 3초 간격으로 3번까지 다시 부른다', (_, error) => {
+    expect(retry(0, error)).toBe(true)
+    expect(retry(2, error)).toBe(true)
+    expect(retry(3, error)).toBe(false)
+    expect(queries?.retryDelay).toBe(3_000)
+  })
+
+  it.each([400, 401, 403, 404])('%i 응답은 다시 부르지 않는다', (status) => {
+    expect(retry(0, responded(status))).toBe(false)
+  })
+
+  it('1분 동안 신선한 것으로 본다', () => {
     expect(queries?.staleTime).toBe(60_000)
   })
 

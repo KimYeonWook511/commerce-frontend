@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react'
 import { focusManager, notifyManager } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder, type OrderList } from '../api/orders'
 import { getMockInProgressOrder, getMockOrders } from '../mocks/orders'
@@ -104,6 +105,25 @@ describe('useInProgressOrder', () => {
 
     await advance(60_000)
     expect(getInProgressOrder).toHaveBeenCalledTimes(4)
+  })
+
+  it('4xx 응답은 다시 부르지 않고 실패를 건넨다', async () => {
+    const config = { headers: new AxiosHeaders() }
+    getInProgressOrder.mockRejectedValue(
+      new AxiosError('Request failed with status code 403', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+        status: 403,
+        statusText: 'Forbidden',
+        data: null,
+        headers: {},
+        config,
+      }),
+    )
+    const { result } = renderHookWithProviders(() => useInProgressOrder(true))
+
+    await advance(60_000)
+
+    expect(getInProgressOrder).toHaveBeenCalledTimes(1)
+    expect(result.current.isError).toBe(true)
   })
 
   it('다시 부른 조회가 답을 받으면 멈춘다', async () => {

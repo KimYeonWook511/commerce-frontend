@@ -3,9 +3,6 @@ import { type CreateOrderRequest } from '../api/orders'
 import { cancelMockOrder, createMockOrder, getMockInProgressOrder, getMockOrders } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 
-const QUERY_RETRY_LIMIT = 3
-const QUERY_RETRY_DELAY_MS = 3_000
-
 /** 회원이 바뀌면 key가 달라져 앞 회원의 주문을 읽지 않는다. */
 export const ordersQueryKey = (email: string | null) => ['orders', email] as const
 
@@ -33,8 +30,6 @@ export function useInProgressOrder(enabled: boolean) {
     enabled: enabled && email !== null,
     staleTime: 0,
     refetchOnWindowFocus: false,
-    retry: QUERY_RETRY_LIMIT,
-    retryDelay: QUERY_RETRY_DELAY_MS,
   })
 }
 
