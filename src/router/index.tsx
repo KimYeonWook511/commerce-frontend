@@ -6,12 +6,14 @@ import ProductDetailPage from '../pages/products/ProductDetailPage'
 import LoginPage from '../pages/auth/LoginPage'
 import SignupPage from '../pages/auth/SignupPage'
 import OrdersPage from '../pages/orders/OrdersPage'
+import OrderSheetPage from '../pages/orders/OrderSheetPage'
 import PaymentPage from '../pages/payments/PaymentPage'
 import PaymentResultPage from '../pages/payments/PaymentResultPage'
 import AdminProductsPage from '../pages/admin/AdminProductsPage'
 import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import ErrorPage from '../pages/ErrorPage'
+import { ORDER_SHEET_PATH } from '../components/order/orderSheet'
 
 /** 화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면이 받는다. */
 export const routes: RouteObject[] = [
@@ -26,6 +28,7 @@ export const routes: RouteObject[] = [
         element: <PrivateRoute />,
         children: [
           { path: '/orders', element: <OrdersPage /> },
+          { path: ORDER_SHEET_PATH, element: <OrderSheetPage /> },
           { path: '/orders/:orderId/payment', element: <PaymentPage /> },
           { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },
         ],

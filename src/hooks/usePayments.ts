@@ -11,6 +11,7 @@ import {
   matchQuery,
 } from '@tanstack/react-query'
 import {
+  PaymentError,
   classifyApprovalData,
   classifyApprovalError,
   classifyPaymentQueryError,
@@ -50,6 +51,12 @@ export const paymentQueryKey = (email: string | null, paymentNumber: string) =>
 
 const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 
+/** 로그인하지 않은 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
+const signedIn = (email: string | null): string => {
+  if (email === null) throw new PaymentError('UNAUTHORIZED')
+  return email
+}
+
 /** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
 class MalformedResponseError extends Error {
   constructor() {
@@ -78,6 +85,7 @@ const toStartFailure = (error: unknown): StartFailure =>
  * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 남은 재시도를 보내지 않는다.
  */
 export function useStartPayment() {
+  const email = useMemberEmail()
   const mountedRef = useRef(false)
 
   useEffect(() => {
@@ -90,7 +98,7 @@ export function useStartPayment() {
   const mutation = useMutation({
     mutationFn: async ({ idempotencyKey, ...body }: StartPaymentVariables) => {
       if (!mountedRef.current) throw new StartAbandonedError()
-      const start = parsePaymentStart(await startMockPayment(body, idempotencyKey))
+      const start = parsePaymentStart(await startMockPayment(signedIn(email), body, idempotencyKey))
       if (!start) throw new MalformedResponseError()
       return start
     },
@@ -142,13 +150,14 @@ const mayRequest = (queryClient: QueryClient, queryKey: QueryKey, deadline: numb
  * `signal`은 첫 조회가 실패한 뒤에 읽는다. 처음부터 읽으면 개발 모드에서 화면이 두 번 그려질 때 첫 조회가 취소되고 한 번 더 나간다.
  */
 async function fetchPayment(
+  email: string | null,
   paymentNumber: string,
   context: QueryFunctionContext,
   mayRetry: () => boolean,
 ): Promise<Payment> {
   for (let retries = 0; ; retries++) {
     try {
-      const payment = parsePayment(await getMockPayment(paymentNumber), paymentNumber)
+      const payment = parsePayment(await getMockPayment(signedIn(email), paymentNumber), paymentNumber)
       if (!payment) throw new MalformedResponseError()
       if (payment.status !== 'READY') usePaymentApprovalStore.getState().clear(paymentNumber)
       return payment
@@ -176,7 +185,7 @@ export function usePayment(paymentNumber: string, enabled: boolean, pollRound: n
   const query = useQuery({
     queryKey: paymentQueryKey(email, paymentNumber),
     queryFn: (context) =>
-      fetchPayment(paymentNumber, context, () => mayRequest(queryClient, context.queryKey, deadlineRef.current)),
+      fetchPayment(email, paymentNumber, context, () => mayRequest(queryClient, context.queryKey, deadlineRef.current)),
     enabled: active,
     staleTime: 0,
     retry: false,
@@ -339,7 +348,7 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
     mutationFn: async (variables: ApprovalVariables): Promise<ApprovalOutcome> => {
       let outcome: ApprovalOutcome
       try {
-        const data = await approveMockPayment(variables.paymentNumber, {
+        const data = await approveMockPayment(variables.email, variables.paymentNumber, {
           paymentKey: variables.paymentKey,
           amount: variables.amount,
         })

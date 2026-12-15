@@ -1,22 +1,21 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { toast } from 'sonner'
 import PageLayout from '../../components/layout/PageLayout'
-import { paymentPagePath } from '../../components/payment/paths'
+import { ORDER_SHEET_PATH, type OrderSheetState } from '../../components/order/orderSheet'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import Spinner from '../../components/ui/Spinner'
-import { useCreateOrder } from '../../hooks/useOrders'
 import { useProduct } from '../../hooks/useProducts'
 import { useAuthStore } from '../../store/authStore'
+
+const MAX_ORDER_QUANTITY = 99
 
 export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: product, isLoading, isError, isNotFound } = useProduct(Number(productId))
-  const { mutateAsync: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
   const [quantity, setQuantity] = useState(1)
@@ -47,18 +46,16 @@ export default function ProductDetailPage() {
     )
   }
 
-  const maxQty = product.stockQuantity ?? 99
+  // 주문 수량은 1~99이고 재고보다 많이 고르지 않는다.
+  const maxQty = Math.max(1, Math.min(product.stockQuantity ?? MAX_ORDER_QUANTITY, MAX_ORDER_QUANTITY))
 
   const handleOrder = () => {
     if (!user) {
       navigate('/login', { state: { from: pathname } })
       return
     }
-    // 이동은 이 화면에 있을 때만 하고, 실패 알림은 화면을 떠나도 띄운다
-    createOrder(
-      { items: [{ productId: product.productId, quantity }] },
-      { onSuccess: ({ orderId }) => navigate(paymentPagePath(orderId)) },
-    ).catch(() => toast.error('주문을 만들지 못했습니다'))
+    const sheet: OrderSheetState = { items: [{ productId: product.productId, quantity }], orderSource: 'DIRECT' }
+    navigate(ORDER_SHEET_PATH, { state: sheet })
   }
 
   return (
@@ -100,6 +97,7 @@ export default function ProductDetailPage() {
               <p className="text-sm font-medium mb-2">수량</p>
               <div className="flex items-center gap-3">
                 <button
+                  aria-label="수량 줄이기"
                   onClick={() => setQuantity((v) => Math.max(1, v - 1))}
                   className="w-9 h-9 border border-(--color-border) rounded-(--radius-md) flex items-center justify-center hover:bg-(--color-surface) transition-colors cursor-pointer"
                 >
@@ -107,6 +105,7 @@ export default function ProductDetailPage() {
                 </button>
                 <span className="w-8 text-center font-medium">{quantity}</span>
                 <button
+                  aria-label="수량 늘리기"
                   onClick={() => setQuantity((v) => Math.min(maxQty, v + 1))}
                   className="w-9 h-9 border border-(--color-border) rounded-(--radius-md) flex items-center justify-center hover:bg-(--color-surface) transition-colors cursor-pointer"
                 >
@@ -115,7 +114,7 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            <Button size="lg" className="w-full" loading={isOrdering} onClick={handleOrder}>
+            <Button size="lg" className="w-full" onClick={handleOrder}>
               주문하기
             </Button>
           </div>

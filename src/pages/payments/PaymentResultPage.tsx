@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { classifyPaymentQueryError, type PaymentApproveRequest } from '../../api/payments'
 import PageLayout from '../../components/layout/PageLayout'
+import { parseReorderState } from '../../components/order/orderSheet'
 import PaymentResultNotice, { type PaymentResultView } from '../../components/payment/PaymentResultNotice'
 import RepaySection from '../../components/payment/RepaySection'
 import { usePaymentApproval } from '../../hooks/usePayments'
@@ -62,6 +63,9 @@ const requestOf = (paymentKey: string | null, amount: string | null): PaymentApp
 
 function PaymentResultContent({ orderId, paymentNumber }: { orderId: number; paymentNumber: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  /** 결제 부품이 방문 기록의 state로 넘긴 이 주문의 상품. 새로고침해도 남는다 */
+  const reorder = parseReorderState(location.state)
   const paymentKey = searchParams.get(PAYMENT_KEY_PARAM)
   const amount = searchParams.get(AMOUNT_PARAM)
   const request = useMemo(() => requestOf(paymentKey, amount), [paymentKey, amount])
@@ -74,6 +78,8 @@ function PaymentResultContent({ orderId, paymentNumber }: { orderId: number; pay
   const hasRequestInUrl = paymentKey !== null || amount !== null
 
   // 이 화면이 떠 있을 때만 주소를 바꾼다. 떠난 뒤 온 응답은 지금 화면의 주소와 방문 기록을 바꾸지 않는다.
+  // 방문 기록의 state는 남겨 다시 주문하기를 새로고침 뒤에도 쓴다.
+  const historyState: unknown = location.state
   useEffect(() => {
     if (!approval.shouldRemoveRequestFromUrl || !hasRequestInUrl) return
     setSearchParams(
@@ -83,9 +89,9 @@ function PaymentResultContent({ orderId, paymentNumber }: { orderId: number; pay
         next.delete(AMOUNT_PARAM)
         return next
       },
-      { replace: true },
+      { replace: true, state: historyState },
     )
-  }, [approval.shouldRemoveRequestFromUrl, hasRequestInUrl, setSearchParams])
+  }, [approval.shouldRemoveRequestFromUrl, hasRequestInUrl, historyState, setSearchParams])
 
   const showsRepay = repaying || REPAYABLE_VIEWS.includes(view.kind)
 
@@ -95,8 +101,9 @@ function PaymentResultContent({ orderId, paymentNumber }: { orderId: number; pay
         view={view}
         onResend={approval.canResend ? approval.resend : undefined}
         resendFailed={approval.resendFailed}
+        reorder={reorder}
       />
-      {showsRepay && <RepaySection orderId={orderId} onActiveChange={setRepaying} />}
+      {showsRepay && <RepaySection orderId={orderId} onActiveChange={setRepaying} reorder={reorder} />}
     </div>
   )
 }

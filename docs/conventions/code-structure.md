@@ -26,7 +26,9 @@
 - 데모 단계의 hook은 `src/mocks/`의 데이터를 돌려준다. mock은 `src/api/`의 응답 타입을 쓴다.
 - 데모 단계의 hook도 API를 연결했을 때와 같은 인자와 반환 모양으로 만든다. 서버 데이터는 TanStack Query의 query·mutation으로 돌려준다.
 - mock 데이터를 store에 두지 않는다. store에는 클라이언트 상태만 둔다.
-- API를 연결할 때는 hook 안만 서버 호출로 바꾸고 그 mock을 지운다. 화면 코드는 고치지 않는다. 다만 외부 결제창을 흉내 낸 mock 화면과 그 경우 목록은 API를 연결할 때 바꾼다.
+- API를 연결할 때는 hook 안만 서버 호출로 바꾸고 그 mock을 지운다. 화면 코드는 고치지 않는다. 예외는 아래 둘이다.
+  - 외부 결제창을 흉내 낸 mock 화면과 그 경우 목록은 API를 연결할 때 바꾼다.
+  - 주문서의 mock 설정 component(`src/components/order/MockOrderSettings.tsx`)와 `useMockOrderOptions`는 API를 연결할 때 지우고, 주문서에서 그 component를 쓰는 줄도 지운다.
 
 ---
 

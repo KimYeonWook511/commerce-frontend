@@ -358,7 +358,7 @@ describe('usePayment: 회원', () => {
     await advance(0)
     expect(getPayment).toHaveBeenCalledTimes(2)
     expect(result.current.data).toEqual(SUCCEEDED)
-    expect(queryClient.getQueryData(paymentQueryKey(BUYER, PAYMENT))).toEqual(READY)
+    expect(queryClient.getQueryData(paymentQueryKey(BUYER, PAYMENT))).toBeUndefined()
     expect(queryClient.getQueryData(paymentQueryKey(OTHER_BUYER, PAYMENT))).toEqual(SUCCEEDED)
   })
 })
@@ -389,7 +389,7 @@ describe('useStartPayment', () => {
     expect(startPayment).toHaveBeenCalledTimes(4)
 
     for (const call of startPayment.mock.calls) {
-      expect(call).toEqual([{ orderId: 7, provider: 'TOSSPAYMENTS' }, 'idem-1'])
+      expect(call).toEqual([BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, 'idem-1'])
     }
     expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.keepIdempotencyKey).toBe(true)
