@@ -15,7 +15,7 @@ export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { data: product, isLoading, isNotFound } = useProduct(Number(productId))
+  const { data: product, isLoading, isError, isNotFound } = useProduct(Number(productId))
   const { mutateAsync: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
@@ -31,7 +31,8 @@ export default function ProductDetailPage() {
     )
   }
 
-  if (!product) {
+  // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 isError부터 본다.
+  if (isError || !product) {
     return (
       <PageLayout>
         <div className="flex flex-col items-center gap-4 py-20 text-center">

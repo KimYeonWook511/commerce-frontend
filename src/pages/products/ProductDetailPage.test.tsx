@@ -2,7 +2,8 @@ import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getMockProduct } from '../../mocks/products'
+import { MOCK_PRODUCTS, getMockProduct } from '../../mocks/products'
+import { createQueryClient } from '../../queryClient'
 import { renderWithProviders } from '../../test/render'
 import ProductDetailPage from './ProductDetailPage'
 
@@ -26,6 +27,14 @@ const serverError = () =>
     config,
   })
 const noResponse = () => new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
+const notFound = () =>
+  new AxiosError('Request failed with status code 404', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+    status: 404,
+    statusText: 'Not Found',
+    data: { code: 'PRODUCT_NOT_FOUND', message: '', data: null },
+    headers: {},
+    config,
+  })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -98,6 +107,22 @@ describe('ProductDetailPage', () => {
 
     expect(getProduct).toHaveBeenCalledTimes(1)
     expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
+  })
+
+  it.each([
+    ['404를 받으면 찾을 수 없다고', notFound, '상품을 찾을 수 없습니다.'],
+    ['응답을 받지 못하면 불러오지 못했다고', noResponse, '상품을 불러오지 못했습니다.'],
+  ])('앞서 받은 상품이 있어도 다시 조회가 %s 보인다', async (_, fail, message) => {
+    getProduct.mockRejectedValue(fail())
+    const queryClient = createQueryClient()
+    queryClient.setQueryData(['product', 1], MOCK_PRODUCTS[0], { updatedAt: 0 })
+    renderWithProviders(<ProductDetailPage />, { route: '/products/1', path: '/products/:productId', queryClient })
+    expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
+
+    await advance(10_000)
+
+    expect(screen.getByText(message)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '주문하기' })).toBeNull()
   })
 
   it('다시 부른 조회가 답을 받으면 상품을 보인다', async () => {
