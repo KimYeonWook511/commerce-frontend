@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager, type QueryClient } from '@tanstack/react-query'
-import { type RouteObject } from 'react-router-dom'
+import { parsePath, type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { PaymentError, type Payment, type PaymentStart } from '../../api/payments'
@@ -14,7 +14,7 @@ import {
   type MockApprovalCaseId,
   type MockPendingOutcome,
 } from '../../mocks/payments'
-import { resetMockProducts } from '../../mocks/products'
+import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { renderWithProviders } from '../../test/render'
@@ -39,7 +39,11 @@ vi.mock('../../mocks/payments', async (importOriginal) => {
 
 vi.mock('../../mocks/orders', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/orders')>()
-  return { ...actual, getMockInProgressOrder: vi.fn(actual.getMockInProgressOrder) }
+  return {
+    ...actual,
+    getMockInProgressOrder: vi.fn(actual.getMockInProgressOrder),
+    createMockOrder: vi.fn(actual.createMockOrder),
+  }
 })
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
@@ -49,6 +53,7 @@ const startPayment = vi.mocked(startMockPayment)
 const approve = vi.mocked(approveMockPayment)
 const getPayment = vi.mocked(getMockPayment)
 const getInProgressOrder = vi.mocked(getMockInProgressOrder)
+const createOrder = vi.mocked(createMockOrder)
 
 const STORAGE_KEY = 'paymentApprovalRecords'
 const BUYER = 'buyer@example.com'
@@ -178,11 +183,12 @@ async function startRealPayment() {
 const OTHER_SCREENS: RouteObject[] = [
   { path: '/orders/:orderId/payment', element: <PaymentPage /> },
   { path: '/orders', element: <p>주문 내역 화면</p> },
+  { path: '/order-sheet', element: <p>주문서 화면</p> },
   { path: '/', element: <p>상품 목록 화면</p> },
 ]
 
-/** 새로고침과 다른 탭은 `queryClient`를 생략해 새로 만든다. */
-function renderResult({ route = RESULT_PATH, queryClient }: { route?: string; queryClient?: QueryClient } = {}) {
+/** 새로고침과 다른 탭은 `queryClient`를 생략해 새로 만든다. 방문 기록의 state를 실으려면 `{ pathname, state }`로 준다. */
+function renderResult({ route = RESULT_PATH, queryClient }: { route?: InitialEntry; queryClient?: QueryClient } = {}) {
   return renderWithProviders(<PaymentResultPage />, {
     route,
     path: '/orders/:orderId/payments/:paymentNumber',
@@ -1168,5 +1174,156 @@ describe('mock 결제창의 경우별 결과 화면', () => {
 
     await advance(6_000)
     expect(shown(TEXT.succeeded)).toBe(true)
+  })
+})
+
+const reorderLink = () => screen.queryByRole('link', { name: '다시 주문하기' })
+
+/** 오버핏 코튼 티셔츠 1개를 바로 구매로 주문한 상품이다. */
+const REORDER = { items: [{ productId: 1, quantity: 1 }], orderSource: 'DIRECT' }
+
+describe('다시 주문하기', () => {
+  it('결제창에서 인증한 뒤 결제할 수 없는 주문이라는 거절을 받으면 안내와 상품 목록 옆에 다시 주문하기가 보이고, 주소의 결제 키를 지워도 state가 남는다', async () => {
+    runMocksAsIs()
+    const { orderId } = await startRealPayment()
+    const { router } = renderResult({ route: `/orders/${orderId}/payment` })
+    await advance(0)
+    await click(screen.getByRole('button', { name: '결제하기' }))
+    await advance(0)
+
+    await choose('주문 만료')
+    await advance(0)
+
+    expect(shown(TEXT.notPayable)).toBe(true)
+    expect(reorderLink()?.getAttribute('href')).toBe('/order-sheet')
+    expect(productsLinks()[0].getAttribute('href')).toBe('/')
+    expect(repayButton()).toBeNull()
+    expect(searchOf(router).has('paymentKey')).toBe(false)
+    expect(router.state.location.state).toEqual({ reorder: REORDER })
+
+    // 주소의 결제 키는 방문 기록 항목을 바꿔 지우므로 뒤로 가기는 결제 화면으로 간다.
+    await click(reorderLink())
+    await advance(0)
+    expect(router.state.location.pathname).toBe('/order-sheet')
+    expect(router.state.location.state).toEqual(REORDER)
+    await go(router, -1)
+    expect(router.state.location.state).toEqual({ reorder: REORDER })
+    await go(router, -1)
+    expect(router.state.location.pathname).toBe(`/orders/${orderId}/payment`)
+  })
+
+  it('결제할 수 없는 주문이라는 거절 뒤 새로고침하면 승인 요청이 다시 나가지 않고 조회한 상태를 보이며, 방문 기록의 state로 다시 주문하기가 그대로 보인다', async () => {
+    runMocksAsIs()
+    const { withKey } = await startRealPayment()
+    const first = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state: { reorder: REORDER } } })
+    await advance(0)
+    expect(shown(TEXT.notPayable)).toBe(true)
+    expect(reorderLink()).toBeTruthy()
+    const { pathname, search, state } = first.router.state.location
+    expect(search).toBe('')
+    first.unmount()
+
+    const { router } = renderResult({ route: { pathname, search, state } })
+    await advance(0)
+    expect(approve).toHaveBeenCalledTimes(1)
+    expect(shown(TEXT.closed)).toBe(true)
+    expect(shown('다시 결제할 수 있는 주문이 없습니다.')).toBe(true)
+    expect(repayButton()).toBeNull()
+
+    await click(reorderLink())
+    await advance(0)
+    expect(router.state.location.pathname).toBe('/order-sheet')
+    expect(router.state.location.state).toEqual(REORDER)
+  })
+
+  it('방문 기록의 state로 상품을 받지 못했거나 그 값이 주문서의 조건을 어기면 다시 주문하기 없이 상품 목록 링크를 보인다', async () => {
+    runMocksAsIs()
+    const states = [
+      undefined,
+      { reorder: { items: [], orderSource: 'DIRECT' } },
+      { reorder: { items: [{ productId: 1, quantity: 100 }], orderSource: 'DIRECT' } },
+      { reorder: { items: [{ productId: 1, quantity: 1 }], orderSource: 'GIFT' } },
+      REORDER,
+    ]
+    for (const state of states) {
+      const { withKey } = await startRealPayment()
+      const { unmount } = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state } })
+      await advance(0)
+      expect(shown(TEXT.notPayable)).toBe(true)
+      expect(productsLinks().length).toBeGreaterThan(0)
+      expect(reorderLink()).toBeNull()
+      unmount()
+    }
+  })
+
+  it('다시 결제하는 부분이 결제할 수 없는 주문이라는 거부를 받으면 그 주문의 상품·수량·주문 경로로 채운 다시 주문하기가 보인다', async () => {
+    getPayment.mockResolvedValue(FAILED)
+    getInProgressOrder.mockResolvedValue({ ...ORDER, orderSource: 'CART' })
+    startPayment.mockRejectedValueOnce(new PaymentError('ORDER_NOT_PAYABLE'))
+    const { router } = renderResult()
+    await advance(0)
+    await click(repayButton())
+    await advance(0)
+
+    const repay = screen.getByRole('region', { name: '다시 결제' })
+    const alert = within(repay).getByRole('alert')
+    expect(alert.textContent).toContain(TEXT.notPayable)
+    await click(within(alert).getByRole('link', { name: '다시 주문하기' }))
+    await advance(0)
+    expect(router.state.location.pathname).toBe('/order-sheet')
+    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 1 }], orderSource: 'CART' })
+  })
+
+  it('다시 결제하는 부분에서 인증을 마치면 그 주문의 상품을 방문 기록의 state에 싣고 새 결제의 결과 화면으로 간다', async () => {
+    getPayment.mockResolvedValue(FAILED)
+    const { router } = renderResult()
+    await advance(0)
+    await click(repayButton())
+    await advance(0)
+
+    await choose('완료')
+    await advance(0)
+    expect(router.state.location.pathname).toBe('/orders/7/payments/pay_2')
+    expect(router.state.location.state).toEqual({ reorder: REORDER })
+  })
+})
+
+describe('진행 중인 주문의 주문 금액', () => {
+  it('주문 뒤 상품 가격이 바뀌어도 결제 결과 화면에서 다시 결제하면 진행 중인 주문의 주문 금액이 보이고, 결제창 금액도 같으며 주문 생성은 나가지 않는다', async () => {
+    runMocksAsIs()
+    const { withKey } = await startRealPayment()
+    createOrder.mockClear()
+    changeMockProduct(1, { price: 30000 })
+    renderResult({ route: withKey('FAILED_WITHOUT_REASON') })
+    await advance(0)
+    expect(shown(TEXT.failedWithoutReason)).toBe(true)
+
+    const repay = screen.getByRole('region', { name: '다시 결제' })
+    expect(within(repay).getAllByText('29,000원')).toHaveLength(2)
+    expect(within(repay).queryByText('30,000원')).toBeNull()
+
+    await click(repayButton())
+    await advance(0)
+    expect(within(checkout()!).getByText('29,000원')).toBeTruthy()
+    expect(createOrder).not.toHaveBeenCalled()
+  })
+})
+
+describe('회원이 바뀜', () => {
+  it('한 탭에서 새로고침 없이 회원이 바뀌면 앞 회원의 결제 결과 화면 주소를 열어도 결제를 찾을 수 없다는 화면이 보인다', async () => {
+    runMocksAsIs()
+    const { resultPath, withKey } = await startRealPayment()
+    const { router } = renderResult({ route: withKey('SUCCEEDED') })
+    await advance(0)
+    expect(shown(TEXT.succeeded)).toBe(true)
+
+    await go(router, '/')
+    signIn('next-buyer@example.com')
+    await go(router, resultPath)
+    await advance(0)
+
+    expect(shown(TEXT.notFound)).toBe(true)
+    expect(shown(TEXT.succeeded)).toBe(false)
+    expect(ordersLinks().length).toBeGreaterThan(0)
   })
 })

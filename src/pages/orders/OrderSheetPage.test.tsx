@@ -290,7 +290,7 @@ describe('결제하기', () => {
     expect(stockOf(1)).toBe(48)
   })
 
-  it('결제창에서 인증을 마치면 그 결제의 결제 결과 화면으로 간다', async () => {
+  it('결제창에서 인증을 마치면 주문서의 상품·수량·주문 경로를 방문 기록의 state에 싣고 그 결제의 결제 결과 화면으로 간다', async () => {
     const { router } = await renderSheet()
     await clickPay()
     const created: CreatedOrder = await createOrder.mock.results[0].value
@@ -298,6 +298,7 @@ describe('결제하기', () => {
     await choose('완료')
 
     expect(router.state.location.pathname).toMatch(new RegExp(`^/orders/${created.orderId}/payments/`))
+    expect(router.state.location.state).toEqual({ reorder: SHEET })
     expect(new URLSearchParams(router.state.location.search).get('amount')).toBe('58000')
   })
 
@@ -1195,5 +1196,37 @@ describe('상품 상세에서 연 주문서', () => {
 
     expect(within(checkout()!).getByText('58,000원')).toBeTruthy()
     expect(stockOf(1)).toBe(3)
+  })
+})
+
+describe('다시 주문하기', () => {
+  it('주문서에서 결제한 주문이 결제 결과 화면에서 결제할 수 없게 되면 다시 주문하기로 같은 상품·수량·주문 경로의 주문서를 열어 새 주문을 만든다', async () => {
+    const { router } = await renderSheet(SHEET, PAYING_ROUTES)
+    await clickPay()
+    const first: CreatedOrder = await createOrder.mock.results[0].value
+
+    await choose('주문 만료')
+    expect(screen.getByText('이 주문은 더 결제할 수 없습니다. 상품을 다시 주문해 주세요.')).toBeTruthy()
+    expect(stockOf(1)).toBe(50)
+
+    await act(() => {
+      fireEvent.click(screen.getByRole('link', { name: '다시 주문하기' }))
+    })
+    await advance(0)
+    expect(router.state.location.pathname).toBe(SHEET_PATH)
+    expect(router.state.location.state).toEqual(SHEET)
+    expect(screen.getByText('29,000원 × 2')).toBeTruthy()
+
+    await clickPay()
+    expect(createOrder).toHaveBeenCalledTimes(2)
+    expect(createOrder.mock.calls[1][1]).toEqual({
+      items: [{ productId: 1, quantity: 2 }],
+      expectedAmount: 58000,
+      orderSource: 'DIRECT',
+    })
+    expect(orderKeyOf(1)).not.toBe(orderKeyOf(0))
+    const second: CreatedOrder = await createOrder.mock.results[1].value
+    expect(second.orderId).not.toBe(first.orderId)
+    expect(stockOf(1)).toBe(48)
   })
 })

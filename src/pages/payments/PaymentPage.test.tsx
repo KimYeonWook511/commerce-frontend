@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { PaymentError, type PaymentStart } from '../../api/payments'
-import { createMockOrder, getMockInProgressOrder, resetMockOrders } from '../../mocks/orders'
+import { createMockOrder, getMockInProgressOrder, resetMockOrders, setMockOrderOptions } from '../../mocks/orders'
 import {
   MOCK_CHECKOUT_CASES,
   approveMockPayment,
@@ -13,11 +13,12 @@ import {
   getMockPayment,
   startMockPayment,
 } from '../../mocks/payments'
-import { resetMockProducts } from '../../mocks/products'
+import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
 import { renderWithProviders } from '../../test/render'
+import OrderSheetPage from '../orders/OrderSheetPage'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
 
@@ -99,6 +100,7 @@ const keyOfCall = (index: number) => startPayment.mock.calls[index][2]
 
 const OTHER_SCREENS: RouteObject[] = [
   { path: '/orders/:orderId/payments/:paymentNumber', element: <p>결제 결과 화면</p> },
+  { path: '/order-sheet', element: <OrderSheetPage /> },
   { path: '/orders', element: <p>주문 내역 화면</p> },
   { path: '/products/:productId', element: <p>상품 상세 화면</p> },
   { path: '/', element: <p>상품 목록 화면</p> },
@@ -735,5 +737,113 @@ describe('mock 결제창의 경우', () => {
       expect(router.state.location.pathname).toMatch(new RegExp(`^/orders/${orderId}/payments/`))
     }
     expect(approve).not.toHaveBeenCalled()
+  })
+})
+
+/** mock 그대로 이 회원의 주문을 만든다. 오버핏 코튼 티셔츠는 29,000원이다. */
+const createRealOrder = async (orderSource: InProgressOrder['orderSource'] = 'DIRECT') => {
+  runMocksAsIs()
+  const { orderId, totalPrice } = await createMockOrder(
+    BUYER,
+    { items: [{ productId: 1, quantity: 2 }], expectedAmount: 58000, orderSource },
+    'order-key',
+  )
+  createOrder.mockClear()
+  return { orderId, totalPrice, paymentPath: `/orders/${orderId}/payment` }
+}
+
+const clickLink = (name: string) =>
+  act(() => {
+    fireEvent.click(screen.getByRole('link', { name }))
+  })
+
+describe('주문 금액', () => {
+  it('주문 뒤 상품 가격이 바뀌어도 결제 화면을 새로고침하면 진행 중인 주문의 주문 금액이 보이고, 결제창 금액도 같으며 주문 생성은 나가지 않는다', async () => {
+    const { paymentPath } = await createRealOrder()
+    changeMockProduct(1, { price: 30000 })
+    const first = renderPaymentPage({ route: paymentPath })
+    await advance(0)
+    first.unmount()
+
+    renderPaymentPage({ route: paymentPath })
+    await advance(0)
+    expect(screen.getAllByText('58,000원')).toHaveLength(2)
+    expect(screen.queryByText('60,000원')).toBeNull()
+
+    await clickPay()
+    await advance(0)
+    expect(within(checkout()!).getByText('58,000원')).toBeTruthy()
+    expect(createOrder).not.toHaveBeenCalled()
+  })
+})
+
+describe('다시 주문하기', () => {
+  it('결제 기한이 지난 뒤 결제하기를 누르면 더 결제할 수 없다는 안내와 상품 목록 링크 옆에 다시 주문하기가 보인다', async () => {
+    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
+    const { paymentPath } = await createRealOrder()
+    renderPaymentPage({ route: paymentPath })
+    await advance(0)
+
+    await advance(61_000)
+    await clickPay()
+    await advance(0)
+
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('이 주문은 더 결제할 수 없습니다. 상품을 다시 주문해 주세요.')
+    expect(within(alert).getByRole('link', { name: '상품 목록' }).getAttribute('href')).toBe('/')
+    expect(within(alert).getByRole('link', { name: '다시 주문하기' }).getAttribute('href')).toBe('/order-sheet')
+    expect(checkout()).toBeNull()
+    expect(payButton()).toBeNull()
+  })
+
+  it('다시 주문하기를 누르면 그 주문의 상품·수량·주문 경로로 채운 주문서가 열리고, 결제하기는 앞 주문의 주문 경로로 주문한다', async () => {
+    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
+    const { paymentPath, orderId } = await createRealOrder('CART')
+    const { router } = renderPaymentPage({ route: paymentPath })
+    await advance(0)
+    await advance(61_000)
+    await clickPay()
+    await advance(0)
+
+    await clickLink('다시 주문하기')
+    await advance(0)
+    expect(router.state.location.pathname).toBe('/order-sheet')
+    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 2 }], orderSource: 'CART' })
+    expect(screen.getByText('29,000원 × 2')).toBeTruthy()
+
+    await clickPay()
+    await advance(0)
+    expect(createOrder).toHaveBeenCalledTimes(1)
+    expect(createOrder.mock.calls[0][1]).toEqual({
+      items: [{ productId: 1, quantity: 2 }],
+      expectedAmount: 58000,
+      orderSource: 'CART',
+    })
+    const created = await createOrder.mock.results[0].value
+    expect(created.orderId).not.toBe(orderId)
+    expect(findMockProduct(1)?.stockQuantity).toBe(48)
+  })
+
+  it('다시 주문하기는 결제할 수 없는 주문이라는 거부에만 보인다', async () => {
+    for (const code of ['ORDER_ALREADY_PAID', 'ORDER_NOT_FOUND', 'PAYMENT_RESULT_PENDING', 'INVALID_REQUEST']) {
+      startPayment.mockRejectedValueOnce(new PaymentError(code))
+      const { unmount } = await openCheckout()
+      expect(screen.getByRole('alert')).toBeTruthy()
+      expect(screen.queryByRole('link', { name: '다시 주문하기' })).toBeNull()
+      unmount()
+    }
+  })
+
+  it('결제창에서 인증을 마치면 그 주문의 상품·수량·주문 경로를 방문 기록의 state에 싣고 결제 결과 화면으로 간다', async () => {
+    getInProgressOrder.mockResolvedValue({ ...ORDER, orderSource: 'CART' })
+    const { router } = await openCheckout()
+
+    await choose('완료')
+    await advance(0)
+
+    expect(router.state.location.pathname).toBe(RESULT_PATH)
+    expect(router.state.location.state).toEqual({
+      reorder: { items: [{ productId: 1, quantity: 1 }], orderSource: 'CART' },
+    })
   })
 })
