@@ -297,9 +297,13 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
       />
     )
   }
-  if (products.isNotFound) return <Message text="상품을 찾을 수 없습니다." />
-  // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 실패부터 본다.
-  if (products.isError) return <Message text="상품을 불러오지 못했습니다." />
+  // 결제하는 동안에는 다시 부른 상품 조회가 실패해도 앞서 받은 상품으로 결제창을 지킨다.
+  const keepSheet = (busy || starter.checkout !== null) && products.products !== undefined
+  if (!keepSheet) {
+    if (products.isNotFound) return <Message text="상품을 찾을 수 없습니다." />
+    // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 실패부터 본다.
+    if (products.isError) return <Message text="상품을 불러오지 못했습니다." />
+  }
   if (!products.products) return <Loading />
 
   const loaded = products.products

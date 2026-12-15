@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { notifyManager, type QueryClient } from '@tanstack/react-query'
+import { focusManager, notifyManager, type QueryClient } from '@tanstack/react-query'
 import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type CreatedOrder, type InProgressOrder } from '../../api/orders'
@@ -300,6 +300,26 @@ describe('결제하기', () => {
     expect(router.state.location.pathname).toMatch(new RegExp(`^/orders/${created.orderId}/payments/`))
     expect(router.state.location.state).toEqual({ reorder: SHEET })
     expect(new URLSearchParams(router.state.location.search).get('amount')).toBe('58000')
+  })
+
+  it('결제창이 떠 있는 동안 다시 부른 상품 조회가 실패해도 결제창이 남고, 결제창을 닫으면 불러오지 못했다는 안내가 보인다', async () => {
+    await renderSheet()
+    await clickPay()
+    getProduct.mockRejectedValue(LOST())
+
+    act(() => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    await advance(10_000)
+
+    expect(getProduct.mock.calls.length).toBeGreaterThan(1)
+    expect(checkout()).toBeTruthy()
+    expect(screen.queryByText('상품을 불러오지 못했습니다.')).toBeNull()
+
+    await choose('닫기')
+    expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
+    focusManager.setFocused(undefined)
   })
 
   it('결제창을 닫으면 안내 없이 주문서이고, 다시 누르면 같은 주문 멱등 키로 같은 주문을 결제하며 재고는 한 번만 준다', async () => {
