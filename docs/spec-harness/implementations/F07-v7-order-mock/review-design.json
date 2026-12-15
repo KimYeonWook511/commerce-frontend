@@ -1,0 +1,642 @@
+{
+  "generated_at": "2026-12-15T00:00:00+09:00",
+  "closed_at": "2026-12-15T22:19:10.969837+09:00",
+  "round": 3,
+  "round_kind": "pre-close",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "R6",
+      "category": "요구 범위 어긋남",
+      "severity": "MEDIUM",
+      "location": "spec.md P-FR-008, verification.md P-SCN-008",
+      "summary": "P-FR-008·P-SCN-008은 진행 중인 주문 조회 전체를 '그 밖'으로 처리한다고 적었는데 screens.md는 결제 화면·다시 결제하는 부분을 불러오기 실패로 나눴다",
+      "scenario": "결제 화면에서 진행 중인 주문 조회가 모양이 어긋난 응답을 받으면 spec.md대로는 오류 화면, screens.md대로는 불러오기 실패가 보여 구현이 갈린다",
+      "recommendation": "P-FR-008·P-SCN-008의 범위를 주문서의 진행 중인 주문 조회로 좁힌다",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "MEDIUM"
+        },
+        {
+          "inspector": "doc-polisher",
+          "severity": "-"
+        }
+      ],
+      "same_kind": [],
+      "origin": "polish",
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "fixed",
+        "decision": "P-FR-008과 P-SCN-008을 '주문서의 진행 중인 주문 조회'로 좁혀 screens.md와 맞췄다. 결제 화면 쪽은 결제 구현 spec의 처리를 그대로 둔다. 사용자가 승인했다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "가져온 시나리오 60개 모두 매핑, P-FR과 P-SCN 이어짐",
+      "step·AC 아직 없음"
+    ],
+    "domain": [
+      "mock 주문 상태 기계·주문 멱등 키 고르기·주문서 화면 상태가 닫혀 있음",
+      "식별·유일성 규칙 빠짐 없음"
+    ],
+    "concurrency": [
+      "재시도는 계약 안",
+      "연타·새로고침·두 탭으로 같은 의도의 주문·결제가 둘 생기는 길 없음"
+    ],
+    "access": [
+      "세 엔드포인트의 호출 주체·자기 주문만이 지켜짐",
+      "회원이 바뀌거나 방문 기록 state로 남의 데이터가 드러나는 길 없음"
+    ],
+    "rules": [
+      "레이어·의존 방향·공통 처리·금전 안전 원칙 위반 없음",
+      "P-FR-008과 screens.md의 결제 화면 처리 범위 어긋남은 MEDIUM 이하라 올리지 않음"
+    ],
+    "clarity": [
+      "요구 중복·충돌 없음",
+      "미해소 표시 없음"
+    ]
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "round_kind": "first",
+      "findings": [
+        {
+          "id": "A1",
+          "category": "목록·조회의 소유자 거르기",
+          "severity": "CRITICAL",
+          "location": "data-layer.md#mock, verification.md P-SCN-009·015",
+          "summary": "mock이 회원을 가르는 범위가 주문 생성·진행 중인 주문 조회·포기뿐이라 주문 내역 mock과 결제 mock에서 앞 회원의 주문과 결제가 보인다",
+          "scenario": "회원 A가 주문을 만들고 로그아웃, 같은 탭에서 B가 로그인 → B의 주문 내역에 A의 주문이 보이고, 뒤로 가기로 A의 결제 결과 화면에 들어가면 A의 결제 상태와 reorder state의 A 상품이 보인다",
+          "recommendation": "mock 주문은 만든 회원을 갖고 주문·결제 mock 함수는 그 회원의 것만 다루며 남의 것은 ORDER_NOT_FOUND·PAYMENT_NOT_FOUND로 거부한다. P-SCN-009를 넓히고 P-SCN-015를 '자기 주문만 보인다'로 고친다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "same_kind": [
+            "시드 주문(1·2)의 주인이 정해지지 않음(domain D6)",
+            "결제 시작 mock이 남의 주문에도 결제를 시작"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "mock 주문이 만든 회원을 갖고 주문·결제 mock(주문 내역, 결제 시작·승인·상태 조회 포함)이 요청한 회원의 것만 다룬다. 처음 결제 완료 주문 두 건은 회원마다 만든다. 사용자가 서버처럼 가리는 안을 골랐다(spec.md P-FR-001, data-layer.md mock '회원', verification.md P-SCN-009·015)"
+          },
+          "origin": null
+        },
+        {
+          "id": "R1",
+          "category": "규칙 위반/데모 단계 예외",
+          "severity": "CRITICAL",
+          "location": "plan.md#복잡도·예외 기록, adr.md#ADR-L2",
+          "summary": "주문서의 mock 설정은 code-structure.md '데모 단계'에 어긋나는데, 예외를 규칙 문서에 더하기로 한 Root Sync는 규칙 문서를 고치는 단계가 아니다",
+          "scenario": "2-screens step의 reviewer가 지금 규칙으로 mock 설정을 위반으로 지적하거나, 규칙 문서가 그대로인 채 머지돼 ADR-L2와 규칙 문서가 다른 말을 한다",
+          "recommendation": "규칙 문서에 예외를 더하는 일을 이번 PR의 plan 항목으로 두거나, mock 설정을 규칙이 허용하는 곳으로 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "same_kind": [
+            "useMockOrderOptions가 '같은 인자와 반환 모양' 규칙에도 걸림"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "code-structure.md '데모 단계' 예외 추가를 Root Sync가 아니라 mock 설정 component를 만드는 step에서 함께 한다. 사용자가 골랐다(plan.md 구조 결정·Phase 구성·복잡도 기록, adr.md ADR-L2)"
+          },
+          "origin": null
+        },
+        {
+          "id": "R2",
+          "category": "규칙 위반/공통 처리 '보낸 요청의 결과를 모름'",
+          "severity": "CRITICAL",
+          "location": "spec.md#공통 처리로 정한 상황, screens.md#계약 오류 → 화면 반응, verification.md P-SCN-010",
+          "summary": "주문 생성 결과를 다시 보내도 모를 때 결과를 볼 화면의 링크가 없다",
+          "scenario": "서버는 주문을 만들었지만 응답이 네 번 끊김 → '주문했는지 확인하지 못했습니다'만 보이고 확인할 곳으로 갈 링크가 없다",
+          "recommendation": "결과를 볼 화면의 링크나 진행 중인 주문 재조회를 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "주문 생성 결과를 끝내 모르면 안내와 주문 내역 링크를 보인다. 사용자가 골랐다(spec.md 공통 처리 표, screens.md, verification.md P-SCN-010)"
+          },
+          "origin": null
+        },
+        {
+          "id": "T1",
+          "category": "검증 누락",
+          "severity": "HIGH",
+          "location": "verification.md F07-SCN-003·039",
+          "summary": "결제 화면·결제 결과 화면에서 다시 결제할 때 가격이 바뀐 뒤에도 주문 금액이 진행 중인 주문 응답의 값인지 확인하는 방법이 없다",
+          "scenario": "주문 뒤 가격이 올랐고 결제 화면을 새로고침 → 화면이 상품 가격으로 다시 계산해도 어떤 테스트에도 걸리지 않는다",
+          "recommendation": "SCN-003·039 검증에 화면 테스트를 더하고, 결제 화면이 상품 가격으로 다시 계산하지 않는다고 screens.md에 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "same_kind": [
+            "F07-SCN-020"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "결제 화면이 진행 중인 주문 응답의 주문 금액을 그대로 쓴다고 screens.md에 적고 SCN-003·039에 가격 변경 뒤 화면 테스트를 더했다"
+          },
+          "origin": null
+        },
+        {
+          "id": "D1",
+          "category": "상태 전이 규칙 누락",
+          "severity": "HIGH",
+          "location": "data-layer.md#mock",
+          "summary": "mock 주문 상태 계산과 재고 복구가 주문 내역의 주문 취소(결제 완료 → 취소) 경로를 빠뜨렸다",
+          "scenario": "주문 내역에서 결제 완료 시드 주문을 취소 → 구현에 따라 다시 결제 완료로 보이거나, 재고 복구 훑기가 줄인 적 없는 재고를 늘린다",
+          "recommendation": "mock 절에 주문 상태 표와 전이별 부수 효과(재고 복구는 결제 전 취소에만, 만료 때 결제 대기 시도는 중단)를 적는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "same_kind": [
+            "만료된 주문의 결제 대기 시도를 언제 중단으로 바꾸는지"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "data-layer.md mock '주문 상태' 표에 전이와 부수 효과를 적었다. 재고 복구는 결제 전 취소에만, 만료·포기 때 결제 대기 시도는 중단, 결제 완료 주문 취소는 재고를 돌려주지 않는다"
+          },
+          "origin": null
+        },
+        {
+          "id": "D2",
+          "category": "데이터 변경 규칙 충돌",
+          "severity": "HIGH",
+          "location": "data-layer.md#mock, verification.md P-SCN-007",
+          "summary": "mock 주문 결과 '재고 부족'이 재고를 0으로 바꿔 P-SCN-007 '재고가 바뀌지 않는다'와 부딪힌다",
+          "scenario": "재고 부족을 고르고 결제하기 → 거부와 함께 재고가 50에서 0이 되어 거부된 주문이 재고를 바꾼 것처럼 보인다",
+          "recommendation": "재고 숫자 대신 판매 상태를 품절(SOLD_OUT)로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "재고 부족은 판매 상태를 품절로 바꾸고 재고 수량은 바꾸지 않는다(spec.md P-FR-007, data-layer.md, P-SCN-007)"
+          },
+          "origin": null
+        },
+        {
+          "id": "D3",
+          "category": "엔티티 속성 누락",
+          "severity": "HIGH",
+          "location": "data-layer.md#mock",
+          "summary": "mock 상품의 삭제와 재고 정보 없음을 어떻게 나타내는지 정해지지 않았다",
+          "scenario": "삭제를 배열에서 빼는 것으로 만들면 재고 복구 훑기가 상품을 찾지 못해 예외를 던지고 모든 mock 호출이 실패한다",
+          "recommendation": "삭제를 상품의 표시로 두고 주문 판정은 살 수 없는 상품, 상품 조회는 없는 상품, 재고 복구는 그대로 돌려준다. 재고 정보 없음은 0으로 본다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [
+            "traceability T2"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "data-layer.md mock '상품' 표에 삭제됨 표시·판매 중지·품절·재고 정보 없음의 조회·판정·재고 복구를 적었다. traceability T2를 함께 닫는다"
+          },
+          "origin": null
+        },
+        {
+          "id": "CL1",
+          "category": "미정 동작",
+          "severity": "MEDIUM",
+          "location": "spec.md P-FR-007, data-layer.md#mock",
+          "summary": "mock 주문 결과가 상품을 바꾸는 요청에 키 재전송과 ORDER_IN_PROGRESS 요청이 드는지 정해지지 않았다",
+          "scenario": "같은 키로 다시 누를 때마다 가격이 거듭 오를 수 있다",
+          "recommendation": "판정 순서 4번까지 통과해 새 주문으로 판정될 요청에만 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [
+            "verification.md P-SCN-007"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "상품을 판정할 차례가 된 주문 생성에서만 첫 상품을 바꾼다고 spec.md P-FR-007, data-layer.md, P-SCN-007에 적었다"
+          },
+          "origin": null
+        },
+        {
+          "id": "CL2",
+          "category": "공통 처리 표와 다른 처리",
+          "severity": "MEDIUM",
+          "location": "spec.md#공통 처리로 정한 상황, screens.md, data-layer.md",
+          "summary": "진행 중인 주문 조회 실패의 처리가 공통 처리 표에 유형과 다르게 들어 있고, 다시 조회 실패 규칙은 screens.md에만 있다",
+          "scenario": "reviewer는 '불러오기 실패'대로 3번 다시 불러야 한다고 지적하고 구현은 다시 부르지 않아 갈린다",
+          "recommendation": "진행 중인 주문 조회의 처리(열 때는 다시 부르지 않음, 다시 조회는 3번)를 공통 처리 표에서 빼 플랫폼 요구 하나로 옮기고 screens.md는 그것을 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [
+            "rules R3"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "진행 중인 주문 조회 실패 처리를 공통 처리 표에서 빼 P-FR-014로 옮기고 screens.md·data-layer.md는 그것을 가리킨다. P-SCN-016을 더했다. rules R3를 함께 닫는다"
+          },
+          "origin": null
+        },
+        {
+          "id": "T3",
+          "category": "완료 기준 소속",
+          "severity": "MEDIUM",
+          "location": "spec.md",
+          "summary": "완료 기준 SC-005·006·007의 소속이 spec.md에 없다",
+          "scenario": "구현자가 만료 검증을 범위 밖으로 읽는다",
+          "recommendation": "SC-005·006과 SC-007의 나뉜 소속을 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec.md 완료 기준 문단에 SC-005·006·007의 소속을 적었다"
+          },
+          "origin": null
+        },
+        {
+          "id": "T4",
+          "category": "플랫폼 요구 → 시나리오 끊김",
+          "severity": "MEDIUM",
+          "location": "verification.md",
+          "summary": "주문서의 로그인 필요와 수량 고정에 대응하는 플랫폼 시나리오가 없다",
+          "scenario": "PrivateRoute가 빠지거나 수량 입력이 생겨도 통과한다",
+          "recommendation": "P-SCN에 로그아웃 상태로 /order-sheet를 열면 로그인 화면, 주문서에 수량 조작이 없음을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "P-SCN-003에 로그인하지 않고 열면 로그인 화면, P-SCN-002에 수량 조작이 없음을 더했다"
+          },
+          "origin": null
+        },
+        {
+          "id": "CC1",
+          "category": "멱등성",
+          "severity": "MEDIUM",
+          "location": "screens.md#결제하기를 누르면",
+          "summary": "주문서에서 결제할 주문이 바뀌어도 결제 멱등 키를 새로 만드는지 정해지지 않았다",
+          "scenario": "O1 결제 시작 결과를 모른 채 O1이 만료되고 O2가 생기면 결제 시작이 O2에 O1의 결제 멱등 키를 싣는다",
+          "recommendation": "결제 시작에 싣는 주문 번호가 앞과 다르면 결제 멱등 키를 새로 만든다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "결제 시작에 싣는 주문 번호가 앞과 다르면 결제 멱등 키를 새로 만든다고 data-layer.md에 적고 P-SCN-017을 더했다"
+          },
+          "origin": null
+        },
+        {
+          "id": "CC2",
+          "category": "재시도 정책",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#요청 규칙 지키기",
+          "summary": "기존 주문 포기의 재시도가 오프라인일 때와 주문서가 사라진 뒤 어떻게 되는지 정해지지 않았다",
+          "scenario": "오프라인에서 새로 하기 → 포기가 멈춰 있다가 구매자가 이어서 하기로 결제창을 연 뒤 늦게 나가 주문이 취소된다",
+          "recommendation": "주문서의 쓰기 요청(주문 생성·포기)은 오프라인이어도 미루지 않고 주문서가 사라지면 남은 재시도를 보내지 않는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [
+            "ORDER_IN_PROGRESS 뒤·포기 뒤 다시 조회"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "주문서의 주문 생성·포기·진행 중인 주문 조회는 오프라인이어도 미루지 않고 주문서가 사라지면 남은 재시도를 보내지 않는다고 data-layer.md에 적고 P-SCN-010에 더했다"
+          },
+          "origin": null
+        },
+        {
+          "id": "D4",
+          "category": "주문 멱등 키 전이 누락",
+          "severity": "MEDIUM",
+          "location": "screens.md#결제하기를 누르면",
+          "summary": "결제 시작이 ORDER_ALREADY_PAID를 받은 뒤 새 주문 멱등 키를 만들지 않는다",
+          "scenario": "다른 탭에서 결제가 끝난 뒤 다시 누르면 같은 키라 새 주문 대신 PAID가 돌아온다",
+          "recommendation": "결제 시작의 ORDER_ALREADY_PAID도 새 키 조건에 넣는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "결제 시작의 ORDER_ALREADY_PAID도 새 주문 멱등 키 조건에 넣었다(spec.md 공통 처리 표, screens.md, F07-SCN-034 검증)"
+          },
+          "origin": null
+        },
+        {
+          "id": "D5",
+          "category": "엔티티 속성 누락",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#mock",
+          "summary": "mock 만료를 어느 시각부터 재는지 정해지지 않았다",
+          "scenario": "분 단위 orderedAt으로 재면 1분 기한 주문이 1초 만에 만료될 수 있다",
+          "recommendation": "밀리초 단위로 만든 시각을 따로 두고 그 값에서 잰다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "밀리초 단위로 만든 시각부터 기한을 잰다고 data-layer.md에 적고 P-SCN-006에 59초·61초 확인을 더했다"
+          },
+          "origin": null
+        },
+        {
+          "id": "R4",
+          "category": "공통 처리 시나리오 수",
+          "severity": "LOW",
+          "location": "verification.md P-SCN-010·011",
+          "summary": "'보낸 요청의 결과를 모름' 유형에 플랫폼 시나리오가 둘이다",
+          "scenario": "확인할 시나리오 수만 늘어난다",
+          "recommendation": "하나로 합친다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "P-SCN-010과 P-SCN-011을 P-SCN-010 하나로 합쳤다"
+          },
+          "origin": null
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "round_kind": "follow-up",
+      "findings": [
+        {
+          "id": "CL3",
+          "category": "설계 문서에만 있는 요구",
+          "severity": "MEDIUM",
+          "location": "spec.md P-FR-003, verification.md P-SCN-017, data-layer.md#요청 규칙 지키기",
+          "summary": "결제 멱등 키를 새로 만드는 규칙이 data-layer.md에만 있고 P-SCN-017은 주문 멱등 키 요구(P-FR-003)를 가리킨다",
+          "scenario": "spec.md만 보는 구현이 만료 뒤 새 주문의 결제 시작을 앞 주문의 결제 멱등 키로 보낸다",
+          "recommendation": "spec.md P-FR-003에 결제 시작에 싣는 주문 번호가 앞과 다르면 결제 멱등 키를 새로 만든다는 문장을 더한다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "same_kind": [
+            "traceability T5",
+            "screens.md '결제하기를 누르면' 3의 참조"
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec.md P-FR-003에 결제 멱등 키 규칙을 더했다(traceability T5 함께)"
+          },
+          "origin": "follow-up"
+        },
+        {
+          "id": "A2",
+          "category": "상태 변경 요청의 소유자 확인",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#회원",
+          "summary": "회원으로 가리는 mock 요청 목록에 주문 내역의 주문 취소가 빠졌다",
+          "scenario": "목록대로만 가리면 남의 결제 완료 주문 번호로 주문 취소 mock이 불렸을 때 그 주문이 취소된다. 화면에서는 이 길에 이르지 못한다",
+          "recommendation": "목록을 '주문·결제를 읽거나 바꾸는 mock 함수는 모두'로 바꾸고 P-SCN-009에 남의 주문 취소를 더한다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "data-layer.md '### 회원'을 '주문·결제를 읽거나 바꾸는 mock 함수는 모두(주문 취소 포함)'로 바꾸고 P-SCN-009에 남의 주문 취소를 더했다"
+          },
+          "origin": "follow-up"
+        },
+        {
+          "id": "D7",
+          "category": "재고 복구 규칙",
+          "severity": "LOW",
+          "location": "data-layer.md#상품",
+          "summary": "재고 복구 여부를 지금 상품 상태(재고 정보 없음)로 정한다",
+          "scenario": "테스트가 주문 뒤 재고 정보를 지우고 만료시키면 줄였던 재고를 돌려주지 않는다",
+          "recommendation": "재고 복구는 그 주문이 줄인 품목마다 하고, 재고 정보 없음 줄의 재고 복구 칸은 '해당 없음'으로 둔다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "재고 복구는 그 주문이 줄인 품목마다 하고 재고 정보 없음 줄은 해당 없음으로 바꿨다"
+          },
+          "origin": "follow-up"
+        },
+        {
+          "id": "R5",
+          "category": "데모 단계 예외 범위",
+          "severity": "LOW",
+          "location": "plan.md#구조 결정, plan.md#복잡도·예외 기록",
+          "summary": "규칙 문서에 더할 예외 대상을 ADR-L2는 component와 hook으로, plan은 mock 설정으로만 적는다",
+          "scenario": "plan대로 component만 예외에 적으면 reviewer가 useMockOrderOptions를 위반으로 지적한다",
+          "recommendation": "plan의 두 곳에 component와 useMockOrderOptions를 함께 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "plan.md 두 곳에 component와 useMockOrderOptions를 함께 적었다"
+          },
+          "origin": "follow-up"
+        },
+        {
+          "id": "CL4",
+          "category": "문서 내 표현 충돌",
+          "severity": "LOW",
+          "location": "data-layer.md#캐시 · 오프라인",
+          "summary": "'오프라인이어도 미루지 않는다'와 '오프라인 지원은 없다'가 같이 있다",
+          "scenario": "마지막 줄만 본 구현이 networkMode를 기본값으로 둔다",
+          "recommendation": "마지막 줄을 '오프라인 때 요청을 쌓아 두는 기능은 없고 주문서의 요청은 미루지 않고 바로 보낸다'로 고친다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "same_kind": [],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "'오프라인 지원은 없다'를 요청을 쌓아 두는 기능은 없고 바로 보낸다로 바꿨다"
+          },
+          "origin": "follow-up"
+        }
+      ]
+    }
+  ],
+  "resolved": [
+    "A1",
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "D1",
+    "D2",
+    "D3",
+    "D4",
+    "D5",
+    "D6",
+    "CC1",
+    "CC2",
+    "CL1",
+    "CL2",
+    "R6"
+  ],
+  "polish": {
+    "applied": [
+      "screens.md 주문서 조건 문장 나눔",
+      "screens.md 결제 멱등 키 참조 문서 이름",
+      "screens.md 결제 화면·결제 결과 화면 안내 문구",
+      "screens.md 결제 구현 spec 경로",
+      "verification.md F07-SCN-040 문구",
+      "plan.md 예외 기록의 되풀이 문장 삭제",
+      "data-layer.md createOrder 지시 중복 삭제",
+      "spec.md 서버 연결 순서 문장",
+      "spec.md Clarifications '사용자가 정함'",
+      "adr.md ADR-L1 React Native 앱"
+    ]
+  },
+  "fingerprint": {
+    "spec.md": "614d94ef78ea",
+    "verification.md": "7d8c4f8d68f7",
+    "plan.md": "8dd8be081221",
+    "adr.md": "4a7a570befe0",
+    "screens.md": "fb5a92f8a649",
+    "data-layer.md": "0a5c113e4f0e",
+    "upstream/contract.md": "517cd24461ea",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "9f9f9705501e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "81b1e524ea76",
+    "upstream/spec.md": "f3252cf054dd"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기와 MEDIUM 발견 R6(P-FR-008·P-SCN-008 범위를 주문서로 좁힘) 반영, 규칙 검사관 이어 보기로 확인",
+    "at": "2026-12-15T22:19:10.969195+09:00"
+  }
+}
