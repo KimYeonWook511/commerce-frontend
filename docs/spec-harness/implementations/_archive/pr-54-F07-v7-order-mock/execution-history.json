@@ -1,0 +1,246 @@
+{
+  "spec": "F07-v7-order-mock",
+  "exported_at": "2026-12-16T01:55:02.329630+09:00",
+  "phases": [
+    {
+      "phase": "1-data",
+      "completed_at": "2026-12-15T23:44:23.005139+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-contract",
+          "status": "completed",
+          "summary": "src/api/orders.ts에 CreateOrderRequest(본 금액·주문 경로 포함)·CreatedOrder·InProgressOrder·AbandonedOrder 타입, OrderError, 요청별 계약 오류 목록 ORDER_ERROR_CODES(create·inProgress·abandon), 성공 응답 검사 parseCreatedOrder·parseInProgressOrder(order 값을 받아 {order}|null)·parseAbandonedOrder(data, orderId), 오류 분류 classifyOrderError(request, error)→retryable·rejected·other를 두고 옛 createOrder를 지운다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T23:23:30.002769+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "CreateOrderRequest에 필수 필드가 늘고 CreateOrderResult가 CreatedOrder로 바뀌어 빌드가 깨지지 않게 src/mocks/orders.ts(createMockOrder 인자를 Pick<CreateOrderRequest,'items'>로, mockOrderStatus 반환을 CreatedOrderStatus로)와 src/hooks/useOrders.ts(useCreateOrder 인자를 Pick)를 최소한으로 맞췄다. 다음 단계(주문 mock을 다시 만드는 step 2, hook을 만드는 step …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "order-create-mock",
+          "status": "completed",
+          "summary": "src/mocks/products.ts를 바꿀 수 있는 상품 상태(삭제됨 표시 포함)와 changeMockProduct·resetMockProducts·getMockProducts(복사본)로 바꾸고, src/mocks/orders.ts에 회원(이메일)별 주문 저장·처음 결제 완료 주문 두 건, 계약 판정 순서대로의 createMockOrder(email, body, idempotencyKey)와 회원·키별 주문 멱등 키, mock 주문 결과 적용, 주문에 결제 기한(paymentDeadlineMs)·만든 시각(createdAt ms) 기록, getMockInProgressOrder(email)·getMockOrders(email, cursor)·cancelMockOrder(email, orderId), mock 설정 모듈 변수(getMockOrderOptions·setMockOrderOptions·subscribeMockOrderOptions, MOCK_PAYMENT_DEADLINES·MOCK_ORDER_OUTCOMES)와 테스트용 resetMockOrders를 두며, useOrders hook이 로그인한 이메일을 넘기고 useCreateOrder가 {body, idempotencyKey}를 받는다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T23:31:27.524976+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 주문 내역 화면 밖이지만 useCreateOrder 인자가 바뀌어 빌드가 깨지므로 src/pages/products/ProductDetailPage.tsx의 주문 호출만 본 금액(가격x수량)·DIRECT·uuid 키를 싣게 최소로 고쳤다. 이 화면은 2-screens에서 주문서로 바뀐다. 그 사이에는 진행 중인 주문이 있으면 상품 상세 주문하기가 실패 toast를 보인다. 2) 결제 mock은 3단계에서 회원별로 바뀌므로 findMockOrder·findMockPaymentAttempt는 모든 회원의 주문을 찾게 두었다. 3)…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "order-expiry-abandon-mock",
+          "status": "completed",
+          "summary": "src/mocks/orders.ts가 주문 상태를 요청 때마다 만든 시각과 결제 기한으로 계산하고 settleMockOrders로 취소된 주문의 결제 대기 시도 중단과 재고 1회 복구를 먼저 하며(상품 조회도 onBeforeMockProductRead로 같이), 계약 판정 순서의 abandonMockOrder(email, orderId)를 더하고 findMockOrder·findMockPaymentAttempt·cancelMockOrder를 회원별(남의 것은 ORDER_NOT_FOUND)로 바꾸며, src/mocks/payments.ts의 startMockPayment·approveMockPayment·getMockPayment가 첫 인자로 회원 이메일을 받아 회원·키별 결제 멱등 키로 다루고 usePayments hook이 로그인한 이메일을 넘긴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T23:38:57.261044+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "products.ts가 orders.ts를 가져오면 순환 import라 상품 조회 전 정리는 orders.ts가 onBeforeMockProductRead로 등록하게 했다. mock 결제창의 주문 만료 경우는 paymentDeadlineMs를 지금까지 걸린 시간으로 줄인다. 만료 판정은 만든 시각+기한 이상이다. 결제 hook은 이메일이 없으면 주문 hook처럼 PaymentError('UNAUTHORIZED')를 던진다. 이메일 인자가 생겨 기존 결제 테스트 4개 파일은 호출 인자 위치만 고쳤다. 공통 처리를 따른 예외는 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "order-hooks",
+          "status": "completed",
+          "summary": "src/hooks/useOrders.ts에 useCreateOrder({body, idempotencyKey})·useAbandonOrder(orderId)를 두어 응답 모양 검사, 응답 없음·INTERNAL_ERROR일 때 같은 인자로 3초 간격 최대 3번 재시도, networkMode 'always', 화면이 사라지면 남은 재시도 중단(useMountedRef), 생성·포기 뒤 ['product']·['products']·ordersQueryKey 무효화를 하고 {...mutation, rejectedCode, isResultUnknown, isOther}를 돌려주며, useInProgressOrder(enabled, retry='none'|'requery'|'default')가 응답을 parseInProgressOrder로 검사하고 isOther를 더하며(none·requery는 networkMode 'always'), src/hooks/useProducts.ts에 useProductsByIds(productIds)→{products, isPending, isError, isNotFound, refetch}를 ['product', id] cache 공유로 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T23:44:18.446615+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "requery 재시도는 응답을 못 받았거나 INTERNAL_ERROR일 때만 한다(계약에 없는 code·모양이 어긋난 응답은 ’그 밖’이라 오류 화면으로 바로 보내야 하므로 다시 부르지 않는다). default는 앱 기본 재시도를 그대로 둔다. 주문 생성·포기 뒤 무효화는 await하지 않아 mutation이 refetch를 기다리지 않는다. 결과를 모름에는 화면이 사라져 남은 재시도를 보내지 않은 경우도 포함한다(useStartPayment와 같은 방식). common-handling-checks.md에 새로 적을 공통 처리는 없…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-screens",
+      "completed_at": "2026-12-16T00:18:21.719308+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-sheet",
+          "status": "completed",
+          "summary": "Adds the order sheet at /order-sheet (requires login; items, quantities and order source come from browser history state; the sheet redraws for each history entry and makes a new order idempotency key each time). Pressing 결제하기 creates the order, starts the payment and opens the mock checkout over the sheet, and shows a notice for each rejection, unknown result and contract violation. The payment start and checkout logic of PaymentStarter is split into usePaymentStarter, which makes a new payment idempotency key when the order number differs. Also adds useMockOrderOptions and MockOrderSettings, records them as an exception in code-structure.md, and changes product detail 주문하기 to open the order sheet with DIRECT and a quantity of 1 to min(stock, 99). For step 2: the in-progress order notice is a simple InProgressNotice placeholder inside OrderSheetPage, and the re-query after ORDER_IN_PROGRESS is minimal (InProgressCheck states: requerying, found, none, requeryFailed).",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-15T23:55:17.767277+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "Removed the ’상품 상세에서 주문’ test from PaymentPage.test because product detail no longer creates an order; it now lives in OrderSheetPage.test and ProductDetailPage.test. src/test/render.tsx route now accepts InitialEntry so tests can pass history state. On the order sheet, payment start ORDER_NOT_FOUND…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "in-progress-notice",
+          "status": "completed",
+          "summary": "Adds InProgressNotice in src/components/order/ (unpaid order: order number, items, total, 이어서 하기 link to the payment page and 새로 하기; payment being confirmed: 결제 결과 보기 link to that payment's result page and no 새로 하기). OrderSheetPage now sends 새로 하기 through useAbandonOrder and handles each response as screens.md specifies (CANCELED, INVALID_REQUEST, ORDER_NOT_FOUND, ORDER_ALREADY_PAID, PAYMENT_RESULT_PENDING, unknown result, contract violation). Only the opening query, the query after ORDER_IN_PROGRESS and the query after abandon can open the notice. Order numbers whose abandon was accepted are remembered so a late query cannot reopen the notice. After an accepted abandon the next 결제하기 uses a new order idempotency key, and the sheet waits for both the product and in-progress queries before showing 결제하기. 이어서 하기 and 새로 하기 go out once per click run and both are blocked while abandoning. The sheet is keyed by location.key plus member email, so a member change remounts it. useOrders.ts now exports orderFailureOf, the hook's error classifier, so the screen can tell malformed responses apart from lost responses. OrderSheetPage.test.tsx gains the screen tests for this step, including the continue flow through the real PaymentPage and PaymentResultPage.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T00:02:29.501020+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "To handle each abandon failure inside the mutateAsync catch, the screen has to tell a malformed success (other) apart from a lost response (retryable). Only the hook’s internal classifier knows the difference, so the existing toFailure in src/hooks/useOrders.ts is renamed and exported as orderFailureOf."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "reorder",
+          "status": "completed",
+          "summary": "Adds ReorderLink in src/components/order/ with the helpers reorderOf and parseReorderState in orderSheet.ts. The payment component and the re-pay section now show 다시 주문하기 next to the existing not-payable notice and its 상품 목록 link. usePaymentStarter's PaymentTarget now requires reorder, so after checkout authentication from the payment page, the re-pay section or the order sheet, the result page receives state { reorder }. PaymentResultPage reads that state only when it passes the order-sheet checks, shows 다시 주문하기 in the not-payable view, and keeps the state when the replace navigation removes the payment key from the URL. After a refresh the page shows the ended payment, and RepaySection's 'no order to re-pay' block shows 다시 주문하기 when the state has products (recorded in common-handling-checks.md and screens.md). Adds screen tests in PaymentPage, PaymentResultPage and OrderSheetPage tests, plus a new OrdersPage.test.tsx.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T00:09:55.014986+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "The spec says the reorder link should still be there after refreshing the result page. It cannot be: after a refresh the approval is not sent again and the status query returns EXPIRED, so the page shows the ended payment instead of the not-payable notice. I handled this as the reopened-screen commo…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "navigation-check",
+          "status": "completed",
+          "summary": "Adds app-router flow tests to src/router/index.test.tsx. They go from product detail to order sheet, checkout and result page, then go back, go forward and refresh in five states: checkout open, approval request in flight, result received, checkout closed, and the 1-minute deadline passed. A 60-minute test also passes. The tests show the progress indicator ends and the right actions appear; no screen needed fixing. The existing useProduct mock now defaults to the real hook. Browser check with npm run dev, all OK at 1280px and 375px (after a refresh the mock starts from its initial state): checkout open - back shows product detail with 주문하기, forward shows the unpaid-order notice with 이어서 하기 and 새로 하기, refresh shows the sheet with 결제하기. Approval as 확인 중 - back shows the pending-order notice with 결제 결과 보기, forward shows the pending view and after 10s the completed view, refresh shows 결제를 찾을 수 없습니다 with 주문 내역. Approval as 늦게 처리됨 - result page shows 결과를 아직 확인하지 못했습니다 with 다시 보내기 and 다시 결제하기, back shows the unpaid-order notice, forward shows the same result, refresh shows not found with 주문 내역. Result received - back shows the sheet with 결제하기, forward shows completed, refresh shows not found with 주문 내역. Checkout closed - sheet shows 결제하기, back shows detail, forward shows the unpaid-order notice, refresh shows 결제하기. Deadline 1 minute, waited 61s with no refresh, then 완료 - not-payable notice with 다시 주문하기, back shows the sheet with 결제하기, forward shows 다시 주문하기 which opens the sheet, refresh of the result page shows 주문 내역. Deadline 60 minutes - after 61s 완료 shows payment complete. No page errors. No new exceptions, so common-handling-checks.md is unchanged.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T00:18:17.630177+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "The browser check used a cached Playwright from the npx cache (not a project dependency) and a temporary dev server on port 5199, both stopped afterward. One scripted check for the late-approval back step failed only because of a wrong page selector; a rerun that printed the page text showed the unp…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

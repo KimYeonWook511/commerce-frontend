@@ -1,0 +1,16 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-access-token-in-memory.md",
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md",
+    "20261204-pr46-approval-send-record-in-local-storage.md",
+    "20261204-pr46-local-storage-in-two-stores.md",
+    "20261204-pr46-member-in-query-key.md",
+    "20261204-pr46-vitest-testing-library.md"
+  ],
+  "findings": [],
+  "decisions": {}
+}
