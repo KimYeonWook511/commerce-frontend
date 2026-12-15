@@ -35,11 +35,14 @@ src/
 | 서버 데이터 | TanStack Query |
 | 인증 상태 | Zustand (`authStore.ts`) |
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
+| 주문서의 상품·수량·주문 경로 | 브라우저 방문 기록의 state. `pages/`·`components/`에서만 읽고 쓴다 |
 | 폼 상태 | React Hook Form |
+
+조회 결과는 cache로 다시 쓰지 않는다. `queryClient.ts`의 기본값(`staleTime: 0`, `gcTime: 0`)대로 화면을 열 때마다 서버에 새로 묻고, 화면이 닫히면 받은 값을 지운다.
 
 회원의 것을 조회하는 query key는 앞부분에 회원 이메일을 넣는다. 로그아웃한 뒤 같은 탭에서 다른 회원이 로그인해도 앞 회원의 결과를 읽지 않는다.
 
-조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제 hook(`hooks/usePayments.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
+조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
 
 ## 인증 흐름
 
@@ -52,7 +55,7 @@ src/
 | 경로 | 접근 제어 |
 |---|---|
 | `/`, `/products/:id`, `/login`, `/signup` | 공개 |
-| `/orders`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
+| `/orders`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |
 
