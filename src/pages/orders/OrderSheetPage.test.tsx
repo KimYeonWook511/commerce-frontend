@@ -942,6 +942,25 @@ describe('이어서 하기', () => {
     expect(stockOf(3)).toBe(39)
   })
 
+  it('새 탭으로 열면 이 화면이 그대로이고 새로 하기를 누를 수 있다', async () => {
+    const { orderId } = await placeEarlierOrder()
+    abandonOrder.mockClear()
+    const { router } = await renderSheet()
+
+    await act(() => {
+      fireEvent.click(continueLink()!, { metaKey: true })
+    })
+    await advance(0)
+    expect(router.state.location.pathname).toBe(SHEET_PATH)
+
+    await act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '새로 하기' }))
+    })
+    await advance(0)
+
+    expect(abandonOrder).toHaveBeenCalledWith(BUYER, orderId)
+  })
+
   it('연달아 눌러도 결제 화면으로 한 번만 가 뒤로 가기는 주문서로 돌아온다', async () => {
     const { orderId } = await placeEarlierOrder()
     const { router } = await renderSheet()

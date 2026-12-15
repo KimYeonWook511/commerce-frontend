@@ -278,9 +278,10 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     })
   }
 
-  const handleContinue = () => {
+  const handleContinue = (opensElsewhere: boolean) => {
     if (choosingRef.current) return false
-    choosingRef.current = true
+    // 새 탭으로 열면 이 화면이 남으므로 두 동작을 막지 않는다.
+    if (!opensElsewhere) choosingRef.current = true
     return true
   }
 

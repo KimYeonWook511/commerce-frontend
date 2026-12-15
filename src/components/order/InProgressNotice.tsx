@@ -15,15 +15,16 @@ interface InProgressNoticeProps {
   notice: ActionNotice | null
   /** 새로 하기를 처리하는 동안 두 동작을 막는다 */
   abandoning: boolean
-  /** 이어서 하기를 눌렀을 때 부른다. `false`면 이동하지 않는다 */
-  onContinue: () => boolean
+  /** 이어서 하기를 눌렀을 때 부른다. 새 탭·새 창으로 여는 클릭이면 `true`를 넘긴다. `false`면 이동하지 않는다 */
+  onContinue: (opensElsewhere: boolean) => boolean
   onAbandon: () => void
 }
 
 /** 주문서에서 진행 중인 주문을 보이고 이어서 할지 새로 할지 고르게 한다. 결제를 확인 중이면 새로 하기 대신 그 결제의 결과로 간다. */
 export default function InProgressNotice({ order, notice, abandoning, onContinue, onAbandon }: InProgressNoticeProps) {
   const handleContinue = (event: MouseEvent) => {
-    if (abandoning || !onContinue()) event.preventDefault()
+    const opensElsewhere = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+    if (abandoning || !onContinue(opensElsewhere)) event.preventDefault()
   }
 
   if (order.pendingPaymentNumber) {
