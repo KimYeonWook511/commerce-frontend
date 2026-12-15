@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   OrderError,
@@ -11,11 +11,16 @@ import {
   type OrderRequestKind,
 } from '../api/orders'
 import {
+  MOCK_ORDER_OUTCOMES,
+  MOCK_PAYMENT_DEADLINES,
   abandonMockOrder,
   cancelMockOrder,
   createMockOrder,
   getMockInProgressOrder,
+  getMockOrderOptions,
   getMockOrders,
+  setMockOrderOptions,
+  subscribeMockOrderOptions,
 } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 
@@ -207,4 +212,16 @@ export function useCancelOrder() {
     mutationFn: (orderId: number) => cancelMockOrder(signedIn(email), orderId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) }),
   })
+}
+
+/** 주문서의 mock 결제 기한과 mock 주문 결과의 목록, 지금 고른 값, 고르기다. 서버를 연결할 때 지운다. */
+export function useMockOrderOptions() {
+  const selected = useSyncExternalStore(subscribeMockOrderOptions, getMockOrderOptions)
+
+  return {
+    paymentDeadlines: MOCK_PAYMENT_DEADLINES,
+    orderOutcomes: MOCK_ORDER_OUTCOMES,
+    selected,
+    select: setMockOrderOptions,
+  }
 }

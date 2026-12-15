@@ -1,0 +1,32 @@
+import { ORDER_SOURCES, type OrderItem, type OrderSource } from '../../api/orders'
+
+export const ORDER_SHEET_PATH = '/order-sheet'
+
+/** 주문서를 여는 곳이 방문 기록의 state에 싣는 값이다. */
+export interface OrderSheetState {
+  items: OrderItem[]
+  orderSource: OrderSource
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isPositiveInteger = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
+const toItem = (item: unknown): OrderItem | null => {
+  if (!isRecord(item)) return null
+  const { productId, quantity } = item
+  if (!isPositiveInteger(productId) || !isPositiveInteger(quantity) || quantity > 99) return null
+  return { productId, quantity }
+}
+
+/** 방문 기록의 state다. 상품이 없거나, 같은 상품이 두 번 들었거나, 값이 어긋나면 `null`이다. */
+export const parseOrderSheetState = (state: unknown): OrderSheetState | null => {
+  if (!isRecord(state) || !Array.isArray(state.items) || state.items.length === 0) return null
+  if (!(ORDER_SOURCES as readonly unknown[]).includes(state.orderSource)) return null
+  const items = state.items.map(toItem)
+  if (items.some((item) => item === null)) return null
+  const parsed = items as OrderItem[]
+  if (new Set(parsed.map((item) => item.productId)).size !== parsed.length) return null
+  return { items: parsed, orderSource: state.orderSource as OrderSource }
+}
