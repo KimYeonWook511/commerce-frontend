@@ -8,7 +8,8 @@ const queryClient = createQueryClient()
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {/* 오류는 React root가 남긴다. 넘기지 않으면 React Router가 오류 객체를 통째로 남긴다. */}
+      <RouterProvider router={router} onError={() => {}} />
     </QueryClientProvider>
   )
 }

@@ -55,3 +55,5 @@ src/
 | `/orders`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |
+
+화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면(`ErrorPage`)이 받는다. console에는 `logError`로 stack만 남긴다.
