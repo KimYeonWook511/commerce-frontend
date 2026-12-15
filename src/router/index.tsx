@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import PrivateRoute from './guards/PrivateRoute'
 import AdminRoute from './guards/AdminRoute'
 import ProductListPage from '../pages/products/ProductListPage'
@@ -11,28 +11,37 @@ import PaymentResultPage from '../pages/payments/PaymentResultPage'
 import AdminProductsPage from '../pages/admin/AdminProductsPage'
 import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
+import ErrorPage from '../pages/ErrorPage'
 
-const router = createBrowserRouter([
-  { path: '/', element: <ProductListPage /> },
-  { path: '/products/:productId', element: <ProductDetailPage /> },
-  { path: '/login', element: <LoginPage /> },
-  { path: '/signup', element: <SignupPage /> },
+/** 화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면이 받는다. */
+export const routes: RouteObject[] = [
   {
-    element: <PrivateRoute />,
+    errorElement: <ErrorPage />,
     children: [
-      { path: '/orders', element: <OrdersPage /> },
-      { path: '/orders/:orderId/payment', element: <PaymentPage /> },
-      { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },
+      { path: '/', element: <ProductListPage /> },
+      { path: '/products/:productId', element: <ProductDetailPage /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/signup', element: <SignupPage /> },
+      {
+        element: <PrivateRoute />,
+        children: [
+          { path: '/orders', element: <OrdersPage /> },
+          { path: '/orders/:orderId/payment', element: <PaymentPage /> },
+          { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },
+        ],
+      },
+      {
+        element: <AdminRoute />,
+        children: [
+          { path: '/admin/products', element: <AdminProductsPage /> },
+          { path: '/admin/stocks', element: <AdminStocksPage /> },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  {
-    element: <AdminRoute />,
-    children: [
-      { path: '/admin/products', element: <AdminProductsPage /> },
-      { path: '/admin/stocks', element: <AdminStocksPage /> },
-    ],
-  },
-  { path: '*', element: <NotFoundPage /> },
-])
+]
+
+const router = createBrowserRouter(routes)
 
 export default router

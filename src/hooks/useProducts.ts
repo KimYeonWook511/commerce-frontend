@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
+import { isNotFoundResponse } from '../api/errors'
 import { type Product } from '../api/products'
-import { MOCK_PRODUCTS } from '../mocks/products'
+import { MOCK_PRODUCTS, getMockProduct } from '../mocks/products'
 
 function filterAndSort(category?: string, sort?: string): Product[] {
   const result = category ? MOCK_PRODUCTS.filter((p) => p.category === category) : [...MOCK_PRODUCTS]
@@ -19,12 +20,14 @@ export function useProducts(category?: string, sort?: string) {
 }
 
 export function useProduct(productId: number) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['product', productId],
-    queryFn: () => {
-      const product = MOCK_PRODUCTS.find((p) => p.productId === productId)
-      if (!product) throw new Error('상품을 찾을 수 없습니다')
-      return product
-    },
+    queryFn: () => getMockProduct(productId),
   })
+
+  return {
+    ...query,
+    /** 없거나 구매자에게 보이지 않는 상품이다. 그 밖의 실패는 불러오지 못한 것이다. */
+    isNotFound: isNotFoundResponse(query.error),
+  }
 }
