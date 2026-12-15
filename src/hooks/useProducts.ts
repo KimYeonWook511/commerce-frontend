@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { isNotFoundResponse } from '../api/errors'
 import { type Product } from '../api/products'
-import { MOCK_PRODUCTS, getMockProduct } from '../mocks/products'
+import { getMockProduct, getMockProducts } from '../mocks/products'
 
 function filterAndSort(category?: string, sort?: string): Product[] {
-  const result = category ? MOCK_PRODUCTS.filter((p) => p.category === category) : [...MOCK_PRODUCTS]
+  const all = getMockProducts()
+  const result = category ? all.filter((p) => p.category === category) : all
 
   if (sort === 'price_asc') result.sort((a, b) => a.price - b.price)
   else if (sort === 'price_desc') result.sort((a, b) => b.price - a.price)

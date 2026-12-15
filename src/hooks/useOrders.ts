@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type CreateOrderRequest } from '../api/orders'
+import { OrderError, type CreateOrderRequest } from '../api/orders'
 import { cancelMockOrder, createMockOrder, getMockInProgressOrder, getMockOrders } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 
@@ -8,12 +8,18 @@ export const ordersQueryKey = (email: string | null) => ['orders', email] as con
 
 const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 
+/** 로그인하지 않은 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
+const signedIn = (email: string | null): string => {
+  if (email === null) throw new OrderError('UNAUTHORIZED')
+  return email
+}
+
 export function useOrders() {
   const email = useMemberEmail()
 
   return useInfiniteQuery({
     queryKey: [...ordersQueryKey(email), 'list'],
-    queryFn: ({ pageParam }) => getMockOrders(pageParam),
+    queryFn: ({ pageParam }) => getMockOrders(signedIn(email), pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: email !== null,
@@ -26,11 +32,16 @@ export function useInProgressOrder(enabled: boolean) {
 
   return useQuery({
     queryKey: [...ordersQueryKey(email), 'inProgress'],
-    queryFn: () => getMockInProgressOrder(),
+    queryFn: () => getMockInProgressOrder(signedIn(email)),
     enabled: enabled && email !== null,
     staleTime: 0,
     refetchOnWindowFocus: false,
   })
+}
+
+export interface CreateOrderVariables {
+  body: CreateOrderRequest
+  idempotencyKey: string
 }
 
 export function useCreateOrder() {
@@ -38,7 +49,7 @@ export function useCreateOrder() {
   const email = useMemberEmail()
 
   return useMutation({
-    mutationFn: (body: Pick<CreateOrderRequest, 'items'>) => createMockOrder(body),
+    mutationFn: ({ body, idempotencyKey }: CreateOrderVariables) => createMockOrder(signedIn(email), body, idempotencyKey),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) }),
   })
 }
@@ -48,7 +59,7 @@ export function useCancelOrder() {
   const email = useMemberEmail()
 
   return useMutation({
-    mutationFn: (orderId: number) => cancelMockOrder(orderId),
+    mutationFn: (orderId: number) => cancelMockOrder(signedIn(email), orderId),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) }),
   })
 }

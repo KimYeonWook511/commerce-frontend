@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { v4 as uuidv4 } from 'uuid'
 import PageLayout from '../../components/layout/PageLayout'
 import { paymentPagePath } from '../../components/payment/paths'
 import Badge from '../../components/ui/Badge'
@@ -56,7 +57,14 @@ export default function ProductDetailPage() {
     }
     // 이동은 이 화면에 있을 때만 하고, 실패 알림은 화면을 떠나도 띄운다
     createOrder(
-      { items: [{ productId: product.productId, quantity }] },
+      {
+        body: {
+          items: [{ productId: product.productId, quantity }],
+          expectedAmount: product.price * quantity,
+          orderSource: 'DIRECT',
+        },
+        idempotencyKey: uuidv4(),
+      },
       { onSuccess: ({ orderId }) => navigate(paymentPagePath(orderId)) },
     ).catch(() => toast.error('주문을 만들지 못했습니다'))
   }

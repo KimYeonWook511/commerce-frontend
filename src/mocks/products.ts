@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders } from 'axios'
 import { type Product } from '../api/products'
 
-export const MOCK_PRODUCTS: Product[] = [
+const INITIAL_PRODUCTS: readonly Product[] = [
   {
     productId: 1,
     name: '오버핏 코튼 티셔츠',
@@ -84,10 +84,46 @@ export const MOCK_PRODUCTS: Product[] = [
   },
 ]
 
-/** 없는 상품이면 서버처럼 404 `PRODUCT_NOT_FOUND`로 거절한다. */
+/** 서버의 상품 상태다. 삭제된 상품은 조회에 보이지 않는다. */
+export interface MockProduct extends Product {
+  deleted: boolean
+}
+
+export type MockProductChange = Partial<Pick<MockProduct, 'price' | 'status' | 'stockQuantity' | 'deleted'>>
+
+let products: MockProduct[] = []
+
+/** 상품을 처음 상태로 되돌린다. */
+export function resetMockProducts(): void {
+  products = INITIAL_PRODUCTS.map((p) => ({ ...p, deleted: false }))
+}
+
+resetMockProducts()
+
+/** 주문 mock이 판정하고 재고를 바꾸는 상품이다. 삭제된 상품도 돌려준다. */
+export const findMockProduct = (productId: number): MockProduct | undefined =>
+  products.find((p) => p.productId === productId)
+
+/** 상품의 재고 수량·판매 상태·가격·삭제됨 표시를 바꾼다. `stockQuantity: undefined`는 재고 정보가 없는 상품이다. */
+export function changeMockProduct(productId: number, change: MockProductChange): void {
+  const product = findMockProduct(productId)
+  if (!product) throw new Error('상품을 찾을 수 없습니다')
+  Object.assign(product, change)
+}
+
+const toProduct = (product: MockProduct): Product => {
+  const copy: Partial<MockProduct> = { ...product }
+  delete copy.deleted
+  return copy as Product
+}
+
+/** 삭제되지 않은 상품의 복사본이다. */
+export const getMockProducts = (): Product[] => products.filter((p) => !p.deleted).map(toProduct)
+
+/** 없거나 삭제된 상품이면 서버처럼 404 `PRODUCT_NOT_FOUND`로 거절한다. */
 export async function getMockProduct(productId: number): Promise<Product> {
-  const product = MOCK_PRODUCTS.find((p) => p.productId === productId)
-  if (product) return product
+  const product = findMockProduct(productId)
+  if (product && !product.deleted) return toProduct(product)
 
   const config = { headers: new AxiosHeaders() }
   throw new AxiosError('Request failed with status code 404', AxiosError.ERR_BAD_REQUEST, config, undefined, {
