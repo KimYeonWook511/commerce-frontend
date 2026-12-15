@@ -39,7 +39,7 @@ src/
 
 회원의 것을 조회하는 query key는 앞부분에 회원 이메일을 넣는다. 로그아웃한 뒤 같은 탭에서 다른 회원이 로그인해도 앞 회원의 결과를 읽지 않는다.
 
-조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제 hook은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
+조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제 hook(`hooks/usePayments.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
 
 ## 인증 흐름
 
@@ -56,4 +56,4 @@ src/
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |
 
-화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면(`ErrorPage`)이 받는다. console에는 `logError`로 stack만 남긴다.
+화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면(`ErrorPage`)이 받는다. console에는 토큰이 남지 않도록 `logError`로 stack만 남긴다.
