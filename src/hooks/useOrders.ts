@@ -38,7 +38,7 @@ export function useCreateOrder() {
   const email = useMemberEmail()
 
   return useMutation({
-    mutationFn: (body: CreateOrderRequest) => createMockOrder(body),
+    mutationFn: (body: Pick<CreateOrderRequest, 'items'>) => createMockOrder(body),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) }),
   })
 }

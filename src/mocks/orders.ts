@@ -1,13 +1,13 @@
 import {
   type CancelOrderResult,
   type CreateOrderRequest,
-  type CreateOrderResult,
+  type CreatedOrder,
+  type CreatedOrderStatus,
   type InProgressOrder,
   type InProgressOrderItem,
   type OrderList,
   type OrderPaymentStatus,
   type OrderSource,
-  type OrderStatus,
   type OrderSummary,
 } from '../api/orders'
 import { type Payment } from '../api/payments'
@@ -76,7 +76,7 @@ export const findMockPaymentAttempt = (paymentNumber: string): MockPaymentAttemp
 export const pendingAttemptOf = (order: MockOrder): MockPaymentAttempt | undefined =>
   order.attempts.find((a) => a.payment.status === 'PENDING')
 
-export const mockOrderStatus = (order: MockOrder): OrderStatus => {
+export const mockOrderStatus = (order: MockOrder): CreatedOrderStatus => {
   if (order.canceled) return 'CANCELED'
   if (order.attempts.some((a) => a.payment.status === 'SUCCEEDED')) return 'PAID'
   if (order.expired && !pendingAttemptOf(order)) return 'CANCELED'
@@ -149,7 +149,7 @@ export async function getMockInProgressOrder(): Promise<InProgressOrder | null> 
   }
 }
 
-export async function createMockOrder({ items }: CreateOrderRequest): Promise<CreateOrderResult> {
+export async function createMockOrder({ items }: Pick<CreateOrderRequest, 'items'>): Promise<CreatedOrder> {
   const lines = items.map(({ productId, quantity }) => item(productId, quantity))
   if (lines.length === 0) throw new Error('주문 상품이 없습니다')
 
