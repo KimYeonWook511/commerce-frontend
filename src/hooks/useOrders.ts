@@ -127,10 +127,8 @@ function useMountedRef() {
   return mountedRef
 }
 
-/** 주문이 바뀌면 재고와 회원의 주문이 함께 바뀐다. */
+/** 상품은 다른 화면이 열릴 때 새로 부르므로, 결제창이 떠 있는 주문서의 상품은 다시 부르지 않는다. */
 const invalidateAfterOrderChange = (queryClient: QueryClient, email: string | null) => {
-  void queryClient.invalidateQueries({ queryKey: ['product'] })
-  void queryClient.invalidateQueries({ queryKey: ['products'] })
   void queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) })
 }
 

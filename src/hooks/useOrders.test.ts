@@ -398,7 +398,7 @@ describe('useCreateOrder', () => {
     expect(createOrder).toHaveBeenCalledTimes(2)
   })
 
-  it('주문 생성 뒤 상품과 회원의 주문을 새로 부르게 한다', async () => {
+  it('주문 생성 뒤 회원의 주문만 새로 부르게 하고 상품은 다시 부르지 않는다', async () => {
     createOrder.mockResolvedValue(CREATED)
     const { result, queryClient } = renderHookWithProviders(() => useCreateOrder())
     const keys = invalidatedKeys(queryClient)
@@ -406,7 +406,7 @@ describe('useCreateOrder', () => {
     send(result)
     await advance(0)
 
-    expect(keys()).toEqual([['product'], ['products'], ordersQueryKey(BUYER)])
+    expect(keys()).toEqual([ordersQueryKey(BUYER)])
   })
 })
 
@@ -500,7 +500,7 @@ describe('useAbandonOrder', () => {
     expect(abandonOrder).toHaveBeenCalledTimes(1)
   })
 
-  it('포기 뒤 상품과 회원의 주문을 새로 부르게 한다', async () => {
+  it('포기 뒤 회원의 주문만 새로 부르게 하고 상품은 다시 부르지 않는다', async () => {
     abandonOrder.mockResolvedValue(ABANDONED)
     const { result, queryClient } = renderHookWithProviders(() => useAbandonOrder())
     const keys = invalidatedKeys(queryClient)
@@ -508,7 +508,7 @@ describe('useAbandonOrder', () => {
     send(result)
     await advance(0)
 
-    expect(keys()).toEqual([['product'], ['products'], ordersQueryKey(BUYER)])
+    expect(keys()).toEqual([ordersQueryKey(BUYER)])
   })
 })
 
