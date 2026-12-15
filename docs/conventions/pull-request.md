@@ -6,14 +6,14 @@
 - 제목은 `<type>: <요약>`이다. type은 [commit.md](commit.md)의 타입 표를 따르고 여러 종류의 커밋이 섞이면 PR의 주된 목적으로 고른다. 요약은 명사형으로 쓰고 마침표를 찍지 않는다. `type:`을 포함해 50자 이내다. 예: `feat: 상품 조회 페이지 구현`
 - 본문은 `.github/pull_request_template.md`를 따른다.
 - PR 본문과 댓글에는 재리뷰 요청 댓글(`@codex review` 한 줄) 말고는 `@codex`를 쓰지 않는다. Codex가 작업 요청으로 읽어, Codex 작업 환경(environment)을 먼저 만들라는 안내만 남기고 리뷰하지 않는다.
-- 작업이 끝나지 않았거나 머지 전에 끝내야 할 일이 남았으면 draft로 올리고 리뷰할 수 있게 되면 ready로 바꾼다. 다만 spec-harness로 만든 PR은 Root Sync(루트 문서 반영 단계)가 남아 있어도 ready로 연다. Root Sync는 PR 리뷰를 받은 뒤에 하는데, draft PR에는 Codex 리뷰가 돌지 않는다.
+- 작업이 끝나지 않았거나 머지 전에 끝내야 할 일이 남았으면 draft로 올리고 리뷰할 수 있게 되면 ready로 바꾼다. 다만 spec-harness로 만든 PR은 Archive(spec 문서를 `_archive`로 옮기는 단계)가 남아 있어도 ready로 연다. Archive는 PR 리뷰를 받은 뒤에 하는데, draft PR에는 Codex 리뷰가 돌지 않는다.
 - PR을 올리기 전에 [review.md](review.md)의 pre-PR 리뷰를 한 번 한다.
 
 ---
 
 ## 머지
 
-PR을 만들 때와 머지하기 전에 spec 폴더(Root Sync 뒤에는 `_archive`)의 `common-handling-checks.md`와 PR 본문의 "확인이 필요한 공통 처리"를 본다. 체크되지 않은 항목이 있으면 사용자에게 보고하고, 확인받기 전에는 머지하지 않는다([common-handling.md](common-handling.md)).
+PR을 만들 때와 머지하기 전에 spec 폴더(Archive 뒤에는 `_archive`)의 `common-handling-checks.md`와 PR 본문의 "확인이 필요한 공통 처리"를 본다. 체크되지 않은 항목이 있으면 사용자에게 보고하고, 확인받기 전에는 머지하지 않는다([common-handling.md](common-handling.md)).
 
 작업 브랜치의 PR은 squash merge로 머지한다. squash 커밋의 제목은 PR 제목이고 본문에는 각 커밋의 메시지(제목과 본문)를 남긴다. develop을 받아 오며 생긴 머지 커밋(`Merge branch ...`, `Merge remote-tracking branch ...`)은 뺀다. GitHub 화면의 기본 본문은 이 머지 커밋까지 넣으므로 아래 명령으로 머지한다.
 
