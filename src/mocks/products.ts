@@ -93,6 +93,13 @@ export type MockProductChange = Partial<Pick<MockProduct, 'price' | 'status' | '
 
 let products: MockProduct[] = []
 
+let beforeRead = () => {}
+
+/** 주문 mock이 상품 조회 전에 만료된 주문의 재고를 먼저 돌려주게 한다. */
+export function onBeforeMockProductRead(callback: () => void): void {
+  beforeRead = callback
+}
+
 /** 상품을 처음 상태로 되돌린다. */
 export function resetMockProducts(): void {
   products = INITIAL_PRODUCTS.map((p) => ({ ...p, deleted: false }))
@@ -118,10 +125,14 @@ const toProduct = (product: MockProduct): Product => {
 }
 
 /** 삭제되지 않은 상품의 복사본이다. */
-export const getMockProducts = (): Product[] => products.filter((p) => !p.deleted).map(toProduct)
+export const getMockProducts = (): Product[] => {
+  beforeRead()
+  return products.filter((p) => !p.deleted).map(toProduct)
+}
 
 /** 없거나 삭제된 상품이면 서버처럼 404 `PRODUCT_NOT_FOUND`로 거절한다. */
 export async function getMockProduct(productId: number): Promise<Product> {
+  beforeRead()
   const product = findMockProduct(productId)
   if (product && !product.deleted) return toProduct(product)
 

@@ -1,6 +1,7 @@
 import {
   ORDER_SOURCES,
   OrderError,
+  type AbandonedOrder,
   type CancelOrderResult,
   type CreateOrderRequest,
   type CreatedOrder,
@@ -13,7 +14,7 @@ import {
   type OrderSummary,
 } from '../api/orders'
 import { type Payment } from '../api/payments'
-import { type MockProduct, changeMockProduct, findMockProduct } from './products'
+import { type MockProduct, changeMockProduct, findMockProduct, onBeforeMockProductRead } from './products'
 
 const PAGE_SIZE = 20
 
@@ -79,10 +80,12 @@ export interface MockOrder {
   orderSource: OrderSource
   items: InProgressOrderItem[]
   totalPrice: number
-  /** 구매자가 취소했다 */
-  canceled: boolean
-  /** 만료 시점이 지났다 */
-  expired: boolean
+  /** 기존 주문 포기로 취소됐다 */
+  abandoned: boolean
+  /** 주문 내역에서 결제 완료 주문을 취소했다 */
+  canceledAfterPayment: boolean
+  /** 결제 전에 취소돼 줄였던 재고를 돌려줬다 */
+  stockRestored: boolean
   /** 만든 순서 */
   attempts: MockPaymentAttempt[]
 }
@@ -124,8 +127,9 @@ const seedPaidOrder = (memberEmail: string, seed: (typeof SEED_ORDERS)[number]):
     orderSource: 'DIRECT',
     items,
     totalPrice,
-    canceled: false,
-    expired: false,
+    abandoned: false,
+    canceledAfterPayment: false,
+    stockRestored: false,
     attempts: [{ orderId, amount: totalPrice, payment: { paymentNumber: `pay_seed_${orderId}`, status: 'SUCCEEDED' } }],
   }
 }
@@ -149,12 +153,20 @@ export function resetMockOrders(): void {
   options = DEFAULT_OPTIONS
 }
 
-export const findMockOrder = (orderId: number): MockOrder | undefined => allOrders().find((o) => o.orderId === orderId)
+/** 요청한 회원의 주문이다. 남의 주문은 없는 것과 같다. */
+export const findMockOrder = (email: string, orderId: number): MockOrder | undefined =>
+  ordersOf(email).find((o) => o.orderId === orderId)
 
-export const findMockPaymentAttempt = (paymentNumber: string): MockPaymentAttempt | undefined => {
-  for (const order of allOrders()) {
+export interface MockPaymentAttemptOf {
+  order: MockOrder
+  attempt: MockPaymentAttempt
+}
+
+/** 요청한 회원의 결제 시도와 그 주문이다. 남의 결제는 없는 것과 같다. */
+export const findMockPaymentAttempt = (email: string, paymentNumber: string): MockPaymentAttemptOf | undefined => {
+  for (const order of ordersOf(email)) {
     const attempt = order.attempts.find((a) => a.payment.paymentNumber === paymentNumber)
-    if (attempt) return attempt
+    if (attempt) return { order, attempt }
   }
   return undefined
 }
@@ -162,30 +174,50 @@ export const findMockPaymentAttempt = (paymentNumber: string): MockPaymentAttemp
 export const pendingAttemptOf = (order: MockOrder): MockPaymentAttempt | undefined =>
   order.attempts.find((a) => a.payment.status === 'PENDING')
 
+/** 만든 시각에 결제 기한을 더한 만료 시점이 되면 지난 것으로 본다. */
+const isPastDeadline = (order: MockOrder): boolean => Date.now() >= order.createdAt + order.paymentDeadlineMs
+
+/** 요청을 받을 때마다 지금 시각으로 계산한다. 확인 중인 결제 시도가 있으면 만료 시점이 지나도 결제 전이다. */
 export const mockOrderStatus = (order: MockOrder): CreatedOrderStatus => {
-  if (order.canceled) return 'CANCELED'
+  if (order.abandoned || order.canceledAfterPayment) return 'CANCELED'
   if (order.attempts.some((a) => a.payment.status === 'SUCCEEDED')) return 'PAID'
-  if (order.expired && !pendingAttemptOf(order)) return 'CANCELED'
+  if (isPastDeadline(order) && !pendingAttemptOf(order)) return 'CANCELED'
   return 'INIT'
 }
 
 export const isMockOrderPayable = (order: MockOrder): boolean => mockOrderStatus(order) !== 'CANCELED'
 
-/** 결제할 수 없는 주문의 결제 대기였던 시도는 중단이 된다. */
-export const expireReadyAttempts = (order: MockOrder): void => {
-  if (isMockOrderPayable(order)) return
+/**
+ * 취소된 주문의 결제 대기 시도를 중단으로 두고, 결제 전에 취소된 주문이면 줄였던 재고를 품목마다 한 번만 돌려준다.
+ * 그사이 삭제되거나 판매 중지된 상품도 돌려준다. 결제 완료 뒤 주문 내역에서 취소한 주문의 재고는 돌려주지 않는다.
+ */
+export function settleMockOrder(order: MockOrder): void {
+  if (mockOrderStatus(order) !== 'CANCELED') return
   for (const attempt of order.attempts) {
     if (attempt.payment.status === 'READY') attempt.payment = { paymentNumber: attempt.payment.paymentNumber, status: 'EXPIRED' }
   }
+  if (order.canceledAfterPayment || order.stockRestored) return
+  for (const { productId, quantity } of order.items) {
+    const product = findMockProduct(productId)
+    if (product) changeMockProduct(productId, { stockQuantity: (product.stockQuantity ?? 0) + quantity })
+  }
+  order.stockRestored = true
 }
 
+/** 주문·결제·상품 mock 함수가 불릴 때 먼저 부른다. 서버가 주문 만료를 진행하는 것을 흉내 낸다. */
+export function settleMockOrders(): void {
+  for (const order of allOrders()) settleMockOrder(order)
+}
+
+onBeforeMockProductRead(settleMockOrders)
+
+/** mock 결제창의 주문 만료다. 그 주문의 만료 시점을 지금으로 당긴다. */
 export const expireMockOrder = (order: MockOrder): void => {
-  order.expired = true
-  expireReadyAttempts(order)
+  order.paymentDeadlineMs = Math.min(order.paymentDeadlineMs, Date.now() - order.createdAt)
+  settleMockOrder(order)
 }
 
-const isInProgress = (order: MockOrder): boolean =>
-  mockOrderStatus(order) === 'INIT' && (!order.expired || pendingAttemptOf(order) !== undefined)
+const isInProgress = (order: MockOrder): boolean => mockOrderStatus(order) === 'INIT'
 
 /** 주문 내역의 결제 구분이다. 확인 중, 결제 완료, 전부 취소, 결제 불성립 순서로 처음 맞는 것이고 그 밖은 `null`이다. */
 const historyPaymentStatus = (order: MockOrder): OrderPaymentStatus | null => {
@@ -213,6 +245,7 @@ function localMinutes(ms: number): string {
 }
 
 export async function getMockOrders(email: string, cursor: number | null): Promise<OrderList> {
+  settleMockOrders()
   const latestFirst = [...ordersOf(email)].reverse()
   const rest = cursor === null ? latestFirst : latestFirst.filter((o) => o.orderId < cursor)
   const page = rest.slice(0, PAGE_SIZE)
@@ -223,6 +256,7 @@ export async function getMockOrders(email: string, cursor: number | null): Promi
 }
 
 export async function getMockInProgressOrder(email: string): Promise<InProgressOrder | null> {
+  settleMockOrders()
   const order = [...ordersOf(email)].reverse().find(isInProgress)
   if (!order) return null
   const pending = pendingAttemptOf(order)
@@ -289,6 +323,7 @@ export async function createMockOrder(
   body: CreateOrderRequest,
   idempotencyKey: string,
 ): Promise<CreatedOrder> {
+  settleMockOrders()
   if (violatesInput(body, idempotencyKey)) throw new OrderError('INVALID_REQUEST')
   const memberOrders = ordersOf(email)
 
@@ -330,20 +365,43 @@ export async function createMockOrder(
     orderSource: body.orderSource,
     items,
     totalPrice,
-    canceled: false,
-    expired: false,
+    abandoned: false,
+    canceledAfterPayment: false,
+    stockRestored: false,
     attempts: [],
   }
   memberOrders.push(order)
   return toCreatedOrder(order)
 }
 
+/**
+ * 기존 주문 포기를 받을 때의 판정 순서로 따진다. 로그인 확인은 mock에서 하지 않는다.
+ * 이미 취소인 주문은 아무것도 바꾸지 않고 취소를 돌려준다.
+ */
+export async function abandonMockOrder(email: string, orderId: number): Promise<AbandonedOrder> {
+  settleMockOrders()
+  if (!isPositiveInteger(orderId)) throw new OrderError('INVALID_REQUEST')
+  const order = findMockOrder(email, orderId)
+  if (!order) throw new OrderError('ORDER_NOT_FOUND')
+
+  const status = mockOrderStatus(order)
+  if (status === 'PAID') throw new OrderError('ORDER_ALREADY_PAID')
+  if (status === 'INIT') {
+    if (pendingAttemptOf(order)) throw new OrderError('PAYMENT_RESULT_PENDING')
+    order.abandoned = true
+    settleMockOrder(order)
+  }
+  return { orderId, status: 'CANCELED' }
+}
+
+/** 주문 내역의 결제 완료 주문 취소다. 재고는 돌려주지 않는다. */
 export async function cancelMockOrder(email: string, orderId: number): Promise<CancelOrderResult> {
-  const order = ordersOf(email).find((o) => o.orderId === orderId)
-  if (!order) throw new Error('주문을 찾을 수 없습니다')
+  settleMockOrders()
+  const order = findMockOrder(email, orderId)
+  if (!order) throw new OrderError('ORDER_NOT_FOUND')
   if (mockOrderStatus(order) !== 'PAID') throw new Error('주문을 취소할 수 없습니다')
 
-  order.canceled = true
+  order.canceledAfterPayment = true
   return {
     orderId,
     status: 'CANCELED',
