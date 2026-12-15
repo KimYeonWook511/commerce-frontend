@@ -7,7 +7,7 @@
   "commit_rule_docs": ["docs/conventions/commit.md"],
   "reference_docs": ["docs/architecture.md"],
   "common_handling": "docs/conventions/common-handling.md",
-  "merge": { "agent": "root_sync" },
+  "merge": { "agent": "archive" },
   "workspace": {
     "mode": "worktree",
     "base_ref": "develop",
@@ -15,5 +15,5 @@
     "worktree_pattern": "worktrees/<type>-<name>",
     "types": ["feature", "fix", "docs", "chore", "refactor", "test"]
   },
-  "plugin_version": "11.2.0"
+  "plugin_version": "12.0.0"
 }
