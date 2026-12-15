@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { isClientErrorResponse } from '../api/errors'
+import { isNotFoundResponse } from '../api/errors'
 import { type Product } from '../api/products'
 import { MOCK_PRODUCTS, getMockProduct } from '../mocks/products'
 
@@ -28,6 +28,6 @@ export function useProduct(productId: number) {
   return {
     ...query,
     /** 없거나 구매자에게 보이지 않는 상품이다. 그 밖의 실패는 불러오지 못한 것이다. */
-    isNotFound: isClientErrorResponse(query.error),
+    isNotFound: isNotFoundResponse(query.error),
   }
 }

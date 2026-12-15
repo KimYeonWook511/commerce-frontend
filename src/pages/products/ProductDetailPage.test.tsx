@@ -82,6 +82,24 @@ describe('ProductDetailPage', () => {
     expect(getProduct).toHaveBeenCalledTimes(4)
   })
 
+  it.each([401, 403, 429])('%i 응답은 다시 부르지 않고 불러오지 못했다고 보인다', async (status) => {
+    getProduct.mockRejectedValue(
+      new AxiosError(`Request failed with status code ${status}`, AxiosError.ERR_BAD_REQUEST, config, undefined, {
+        status,
+        statusText: '',
+        data: null,
+        headers: {},
+        config,
+      }),
+    )
+    renderPage('1')
+
+    await advance(10_000)
+
+    expect(getProduct).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
+  })
+
   it('다시 부른 조회가 답을 받으면 상품을 보인다', async () => {
     getProduct.mockRejectedValueOnce(noResponse())
     renderPage('1')

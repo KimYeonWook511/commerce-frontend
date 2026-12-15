@@ -6,3 +6,5 @@ export const isClientErrorResponse = (error: unknown): boolean => {
   const { status } = error.response
   return status >= 400 && status < 500
 }
+
+export const isNotFoundResponse = (error: unknown): boolean => isAxiosError(error) && error.response?.status === 404
