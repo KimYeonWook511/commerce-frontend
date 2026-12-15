@@ -66,7 +66,8 @@ class RequestAbandonedError extends Error {
   }
 }
 
-const toFailure = <R extends OrderRequestKind>(request: R, error: unknown): OrderFailure<R> => {
+/** 주문 hook이 던진 오류를 나눈다. 화면이 `mutateAsync`의 실패를 응답별로 처리할 때 쓴다. */
+export const orderFailureOf = <R extends OrderRequestKind>(request: R, error: unknown): OrderFailure<R> => {
   if (error instanceof MalformedResponseError) return { kind: 'other' }
   if (error instanceof RequestAbandonedError) return { kind: 'retryable' }
   return classifyOrderError(request, error)
@@ -99,7 +100,7 @@ export function useInProgressOrder(enabled: boolean, retry: InProgressOrderRetry
     ...(retry === 'none' && { retry: false, networkMode: 'always' as const }),
     ...(retry === 'requery' && {
       retry: (failureCount: number, error: Error) =>
-        failureCount < RETRY_LIMIT && toFailure('inProgress', error).kind === 'retryable',
+        failureCount < RETRY_LIMIT && orderFailureOf('inProgress', error).kind === 'retryable',
       retryDelay: RETRY_DELAY_MS,
       networkMode: 'always' as const,
     }),
@@ -108,7 +109,7 @@ export function useInProgressOrder(enabled: boolean, retry: InProgressOrderRetry
   return {
     ...query,
     /** 계약에 없는 `code`를 받았거나 응답의 모양이 어긋났다. */
-    isOther: query.error !== null && toFailure('inProgress', query.error).kind === 'other',
+    isOther: query.error !== null && orderFailureOf('inProgress', query.error).kind === 'other',
   }
 }
 
@@ -138,7 +139,7 @@ const invalidateAfterOrderChange = (queryClient: QueryClient, email: string | nu
  * 계약에 없는 `code`나 모양이 어긋난 응답이면 그 밖이다.
  */
 const outcomeOf = <R extends OrderRequestKind>(request: R, error: Error | null) => {
-  const failure = error ? toFailure(request, error) : null
+  const failure = error ? orderFailureOf(request, error) : null
   return {
     rejectedCode: failure?.kind === 'rejected' ? failure.code : null,
     isResultUnknown: failure?.kind === 'retryable',
@@ -168,7 +169,7 @@ export function useCreateOrder() {
       return order
     },
     retry: (failureCount, error) =>
-      mountedRef.current && failureCount < RETRY_LIMIT && toFailure('create', error).kind === 'retryable',
+      mountedRef.current && failureCount < RETRY_LIMIT && orderFailureOf('create', error).kind === 'retryable',
     retryDelay: RETRY_DELAY_MS,
     networkMode: 'always',
     onSettled: () => invalidateAfterOrderChange(queryClient, email),
@@ -195,7 +196,7 @@ export function useAbandonOrder() {
       return order
     },
     retry: (failureCount, error) =>
-      mountedRef.current && failureCount < RETRY_LIMIT && toFailure('abandon', error).kind === 'retryable',
+      mountedRef.current && failureCount < RETRY_LIMIT && orderFailureOf('abandon', error).kind === 'retryable',
     retryDelay: RETRY_DELAY_MS,
     networkMode: 'always',
     onSettled: () => invalidateAfterOrderChange(queryClient, email),

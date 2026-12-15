@@ -4,16 +4,17 @@ import { v4 as uuidv4 } from 'uuid'
 import { OrderError, type InProgressOrder } from '../../api/orders'
 import { type Product } from '../../api/products'
 import PageLayout from '../../components/layout/PageLayout'
+import InProgressNotice from '../../components/order/InProgressNotice'
 import MockOrderSettings from '../../components/order/MockOrderSettings'
 import { parseOrderSheetState, type OrderSheetState } from '../../components/order/orderSheet'
 import ActionNoticeAlert from '../../components/payment/ActionNoticeAlert'
 import MockCheckout from '../../components/payment/MockCheckout'
-import OrderSummary from '../../components/payment/OrderSummary'
 import { orderNameOf, usePaymentStarter, type ActionNotice } from '../../components/payment/usePaymentStarter'
 import Button from '../../components/ui/Button'
 import Spinner from '../../components/ui/Spinner'
-import { useCreateOrder, useInProgressOrder } from '../../hooks/useOrders'
+import { orderFailureOf, useAbandonOrder, useCreateOrder, useInProgressOrder } from '../../hooks/useOrders'
 import { useProductsByIds } from '../../hooks/useProducts'
+import { useAuthStore } from '../../store/authStore'
 
 const ORDERS_LINK = { label: '주문 내역', to: '/orders' }
 const PRODUCTS_LINK = { label: '상품 목록', to: '/' }
@@ -38,13 +39,17 @@ const PAID_NOTICE: ActionNotice = { message: '이미 결제된 주문입니다.'
 const NOT_PAYABLE_NOTICE: ActionNotice = { message: '이 주문은 더 결제할 수 없습니다. 다시 결제하기를 누르면 새로 주문합니다.' }
 const PAY_AGAIN_NOTICE: ActionNotice = { message: '다시 결제하기를 눌러 주세요.' }
 const IN_PROGRESS_LOAD_FAILED_NOTICE: ActionNotice = { message: '주문 상태를 불러오지 못했습니다.' }
+const INVALID_NOTICE: ActionNotice = { message: '요청을 처리할 수 없습니다.' }
+const ORDER_NOT_FOUND_NOTICE: ActionNotice = { message: '주문을 찾을 수 없습니다.' }
+const ABANDON_PAID_NOTICE: ActionNotice = { message: '이미 결제된 주문입니다. 새로 주문할 수 있습니다.' }
+const ABANDON_UNKNOWN_NOTICE: ActionNotice = { message: '주문을 취소했는지 확인하지 못했습니다.' }
 
 /** 이 결제 시작 거절을 받은 주문은 다시 결제할 수 없어, 다음 주문 생성은 새 주문 멱등 키로 보낸다. */
 const RENEW_KEY_START_CODES: readonly string[] = ['ORDER_ALREADY_PAID', 'ORDER_NOT_PAYABLE']
 
 /**
- * 진행 중인 주문을 확인한 결과다. 주문서를 열 때와 진행 중인 주문이 있다는 거부를 받은 뒤의 조회만 이 값을 바꾼다.
- * 주문 생성 뒤 새로 불린 조회처럼 그 밖의 이유로 다시 불린 결과로는 바꾸지 않는다.
+ * 진행 중인 주문을 확인한 결과다. 주문서를 열 때, 진행 중인 주문이 있다는 거부를 받은 뒤, 기존 주문 포기 뒤의 조회만 이 값을 바꾼다.
+ * 주문 생성 뒤 새로 불린 조회처럼 그 밖의 이유로 다시 불린 결과로는 바꾸지 않아, 방금 보낸 주문의 안내가 열리지 않는다.
  */
 type InProgressCheck =
   | { kind: 'opening' }
@@ -84,15 +89,12 @@ function Loading() {
   )
 }
 
-function InProgressNotice({ order }: { order: InProgressOrder }) {
-  return (
-    <section className="flex flex-col gap-4">
-      <p role="status" className="font-semibold">
-        {order.pendingPaymentNumber ? '결제 결과를 확인하고 있는 주문이 있습니다.' : '결제하지 않은 주문이 있습니다.'}
-      </p>
-      <OrderSummary order={order} />
-    </section>
-  )
+/** 다시 조회한 뒤 보일 안내. `shown`은 결과와 함께, `whenNone`은 진행 중인 주문이 없을 때만 보인다 */
+interface RequeryNotices {
+  shown?: ActionNotice
+  whenNone?: ActionNotice
+  /** 상품도 새로 불러 그 조회가 끝난 뒤에 주문서를 보인다 */
+  refreshProducts?: boolean
 }
 
 const totalOf = (sheet: OrderSheetState, products: Product[]) =>
@@ -103,12 +105,18 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
   const opening = useInProgressOrder(true, 'none')
   const requery = useInProgressOrder(false, 'requery')
   const createOrder = useCreateOrder()
+  const abandon = useAbandonOrder()
   const starter = usePaymentStarter()
   const [check, setCheck] = useState<InProgressCheck>({ kind: 'opening' })
   const [busy, setBusy] = useState(false)
+  const [abandoning, setAbandoning] = useState(false)
   const [notice, setNotice] = useState<SheetNotice | null>(null)
   const [initialKey] = useState(() => uuidv4())
   const busyRef = useRef(false)
+  /** 이어서 하기나 새로 하기를 처리하는 중이다 */
+  const choosingRef = useRef(false)
+  /** 포기가 받아들여진 주문 번호. 늦게 온 조회가 이 주문의 안내를 다시 열지 않게 한다 */
+  const abandonedRef = useRef(new Set<number>())
   const mountedRef = useRef(false)
   /** 이 주문서 화면의 주문 멱등 키. 화면이 그려질 때 만든다 */
   const sentKeyRef = useRef<SentKey>({ idempotencyKey: initialKey, expectedAmount: null, renew: false })
@@ -128,23 +136,28 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
   if (check.kind === 'requeryFailed' && requery.isOther) throw requery.error
   // 계약에 없는 값을 받았으면 짐작해 결제창을 열지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
   if (createOrder.isOther || createOrder.rejectedCode === 'UNAUTHORIZED') throw createOrder.error
+  if (abandon.isOther || abandon.rejectedCode === 'UNAUTHORIZED') throw abandon.error
 
   const renewKey = () => {
     sentKeyRef.current.renew = true
   }
 
-  const requeryInProgress = async () => {
+  const showNotice = (shown: ActionNotice | undefined) => setNotice(shown ? { kind: 'order', notice: shown } : null)
+
+  const requeryInProgress = async ({ shown, whenNone, refreshProducts = false }: RequeryNotices) => {
     setCheck({ kind: 'requerying' })
-    const result = await requery.refetch()
+    const [result] = await Promise.all([requery.refetch(), refreshProducts ? products.refetch() : undefined])
     if (!mountedRef.current) return
+    const order = result.data && !abandonedRef.current.has(result.data.orderId) ? result.data : null
     if (result.isError) {
       setCheck({ kind: 'requeryFailed' })
-      setNotice({ kind: 'order', notice: IN_PROGRESS_LOAD_FAILED_NOTICE })
-    } else if (result.data) {
-      setCheck({ kind: 'found', order: result.data })
+      showNotice(IN_PROGRESS_LOAD_FAILED_NOTICE)
+    } else if (order) {
+      setCheck({ kind: 'found', order })
+      showNotice(shown)
     } else {
       setCheck({ kind: 'none' })
-      setNotice({ kind: 'order', notice: PAY_AGAIN_NOTICE })
+      showNotice(whenNone ?? shown)
     }
   }
 
@@ -152,7 +165,7 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     const code = error instanceof OrderError ? error.code : null
     switch (code) {
       case 'ORDER_IN_PROGRESS':
-        await requeryInProgress()
+        await requeryInProgress({ whenNone: PAY_AGAIN_NOTICE })
         return
       case 'ORDER_AMOUNT_CHANGED':
         // 바뀐 가격과 합계를 다 받은 뒤에 결제하기를 풀어, 앞 합계로 다시 보내지 않게 한다.
@@ -214,8 +227,76 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     })
   }
 
+  const handleAbandonFailure = async (error: unknown) => {
+    const failure = orderFailureOf('abandon', error)
+    // 계약에 없는 값이면 화면을 그릴 때 오류 화면으로 간다.
+    if (!mountedRef.current || failure.kind === 'other') return
+    if (failure.kind === 'retryable') {
+      await requeryInProgress({ shown: ABANDON_UNKNOWN_NOTICE })
+      return
+    }
+    switch (failure.code) {
+      case 'INVALID_REQUEST':
+        showNotice(INVALID_NOTICE)
+        return
+      case 'ORDER_NOT_FOUND':
+        await requeryInProgress({ shown: ORDER_NOT_FOUND_NOTICE })
+        return
+      case 'ORDER_ALREADY_PAID':
+        setCheck({ kind: 'none' })
+        showNotice(ABANDON_PAID_NOTICE)
+        return
+      case 'PAYMENT_RESULT_PENDING':
+        await requeryInProgress({ whenNone: PAY_AGAIN_NOTICE })
+        return
+      default:
+    }
+  }
+
+  const abandonOrder = async (orderId: number) => {
+    try {
+      await abandon.mutateAsync(orderId)
+    } catch (error) {
+      await handleAbandonFailure(error)
+      return
+    }
+    if (!mountedRef.current) return
+    abandonedRef.current.add(orderId)
+    renewKey()
+    // 상품과 진행 중인 주문을 다시 받은 뒤에 결제하기를 보여, 그 조회와 새 주문 생성이 겹치지 않게 한다.
+    await requeryInProgress({ refreshProducts: true })
+  }
+
+  const handleAbandon = (orderId: number) => {
+    if (choosingRef.current) return
+    choosingRef.current = true
+    setAbandoning(true)
+    setNotice(null)
+    void abandonOrder(orderId).finally(() => {
+      choosingRef.current = false
+      if (mountedRef.current) setAbandoning(false)
+    })
+  }
+
+  const handleContinue = () => {
+    if (choosingRef.current) return false
+    choosingRef.current = true
+    return true
+  }
+
   if (check.kind === 'opening' || check.kind === 'requerying') return <Loading />
-  if (check.kind === 'found') return <InProgressNotice order={check.order} />
+  if (check.kind === 'found') {
+    const { order } = check
+    return (
+      <InProgressNotice
+        order={order}
+        notice={notice?.kind === 'order' ? notice.notice : null}
+        abandoning={abandoning}
+        onContinue={handleContinue}
+        onAbandon={() => handleAbandon(order.orderId)}
+      />
+    )
+  }
   if (products.isNotFound) return <Message text="상품을 찾을 수 없습니다." />
   // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 실패부터 본다.
   if (products.isError) return <Message text="상품을 불러오지 못했습니다." />
@@ -285,15 +366,16 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
 /** 주문할 상품·수량·주문 경로는 방문 기록의 state로 받는다. */
 export default function OrderSheetPage() {
   const location = useLocation()
+  const email = useAuthStore((state) => state.user?.email ?? null)
   const sheet = parseOrderSheetState(location.state)
 
   return (
     <PageLayout>
       <div className="mx-auto max-w-xl">
         <h1 className="mb-6 text-xl font-bold">주문서</h1>
-        {/* 방문 기록 항목마다 새로 그려 새 주문 멱등 키를 쓴다. */}
+        {/* 방문 기록 항목마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌어도 새로 그려 앞 회원의 안내를 남기지 않는다. */}
         {sheet ? (
-          <OrderSheet key={location.key} sheet={sheet} />
+          <OrderSheet key={`${location.key}:${email}`} sheet={sheet} />
         ) : (
           <Message text="주문할 상품이 없습니다." />
         )}
