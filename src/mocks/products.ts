@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios'
 import { type Product } from '../api/products'
 
 export const MOCK_PRODUCTS: Product[] = [
@@ -82,3 +83,18 @@ export const MOCK_PRODUCTS: Product[] = [
     category: '신발',
   },
 ]
+
+/** 없는 상품이면 서버처럼 404 `PRODUCT_NOT_FOUND`로 거절한다. */
+export async function getMockProduct(productId: number): Promise<Product> {
+  const product = MOCK_PRODUCTS.find((p) => p.productId === productId)
+  if (product) return product
+
+  const config = { headers: new AxiosHeaders() }
+  throw new AxiosError('Request failed with status code 404', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+    status: 404,
+    statusText: 'Not Found',
+    data: { code: 'PRODUCT_NOT_FOUND', message: '상품을 찾을 수 없습니다', data: null },
+    headers: {},
+    config,
+  })
+}

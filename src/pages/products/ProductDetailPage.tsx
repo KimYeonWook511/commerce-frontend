@@ -15,7 +15,7 @@ export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { data: product, isLoading, isError } = useProduct(Number(productId))
+  const { data: product, isLoading, isNotFound } = useProduct(Number(productId))
   const { mutateAsync: createOrder, isPending: isOrdering } = useCreateOrder()
   const user = useAuthStore((state) => state.user)
 
@@ -31,10 +31,17 @@ export default function ProductDetailPage() {
     )
   }
 
-  if (isError || !product) {
+  if (!product) {
     return (
       <PageLayout>
-        <div className="py-20 text-center text-(--color-muted)">상품을 찾을 수 없습니다.</div>
+        <div className="flex flex-col items-center gap-4 py-20 text-center">
+          <p className="text-(--color-muted)">
+            {isNotFound ? '상품을 찾을 수 없습니다.' : '상품을 불러오지 못했습니다.'}
+          </p>
+          <Link to="/" className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors">
+            ← 목록으로
+          </Link>
+        </div>
       </PageLayout>
     )
   }
