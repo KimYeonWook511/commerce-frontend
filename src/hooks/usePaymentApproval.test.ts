@@ -692,12 +692,15 @@ describe('usePaymentApproval: 회원', () => {
     const first = renderApproval({ request: REQUEST })
     await advance(0)
 
+    const { queryClient } = first
+    const setQueryData = vi.spyOn(queryClient, 'setQueryData')
     act(() => signIn(OTHER_BUYER))
     answer.resolve(SUCCEEDED)
     await advance(0)
 
-    const { queryClient } = first
-    expect(queryClient.getQueryData(paymentQueryKey(BUYER, PAYMENT))).toEqual(SUCCEEDED)
+    expect(setQueryData.mock.calls.map(([key, data]) => [key, data])).toEqual([
+      [paymentQueryKey(BUYER, PAYMENT), SUCCEEDED],
+    ])
     expect(queryClient.getQueryData(paymentQueryKey(OTHER_BUYER, PAYMENT))).toBeUndefined()
 
     first.unmount()

@@ -358,7 +358,7 @@ describe('usePayment: 회원', () => {
     await advance(0)
     expect(getPayment).toHaveBeenCalledTimes(2)
     expect(result.current.data).toEqual(SUCCEEDED)
-    expect(queryClient.getQueryData(paymentQueryKey(BUYER, PAYMENT))).toEqual(READY)
+    expect(queryClient.getQueryData(paymentQueryKey(BUYER, PAYMENT))).toBeUndefined()
     expect(queryClient.getQueryData(paymentQueryKey(OTHER_BUYER, PAYMENT))).toEqual(SUCCEEDED)
   })
 })

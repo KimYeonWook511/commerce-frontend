@@ -32,8 +32,9 @@ describe('createQueryClient', () => {
     expect(retry(0, responded(status))).toBe(false)
   })
 
-  it('1분 동안 신선한 것으로 본다', () => {
-    expect(queries?.staleTime).toBe(60_000)
+  it('화면을 열 때마다 새로 부르고 화면이 닫히면 받은 값을 남기지 않는다', () => {
+    expect(queries?.staleTime).toBe(0)
+    expect(queries?.gcTime).toBe(0)
   })
 
   it('부를 때마다 cache가 비어 있는 새 QueryClient를 만든다', () => {

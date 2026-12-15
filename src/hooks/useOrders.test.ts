@@ -1,5 +1,5 @@
 import { act } from '@testing-library/react'
-import { focusManager, notifyManager, onlineManager, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { focusManager, notifyManager, onlineManager, type QueryClient } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -13,7 +13,14 @@ import {
 import { abandonMockOrder, createMockOrder, getMockInProgressOrder, getMockOrders } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { renderHookWithProviders } from '../test/render'
-import { useAbandonOrder, useCreateOrder, useInProgressOrder, useOrders, type CreateOrderVariables } from './useOrders'
+import {
+  ordersQueryKey,
+  useAbandonOrder,
+  useCreateOrder,
+  useInProgressOrder,
+  useOrders,
+  type CreateOrderVariables,
+} from './useOrders'
 
 vi.mock('../mocks/orders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../mocks/orders')>()),
@@ -59,19 +66,10 @@ const advance = (ms: number) =>
   })
 
 /** 주문이 바뀌면 다시 불러야 할 query를 미리 채운다. */
-const seedOrderRelatedQueries = (queryClient: QueryClient): QueryKey[] => {
-  const keys: QueryKey[] = [
-    ['product', 1],
-    ['products', undefined, undefined],
-    ['orders', BUYER, 'list'],
-    ['orders', BUYER, 'inProgress'],
-  ]
-  keys.forEach((key) => queryClient.setQueryData(key, {}))
-  return keys
+const invalidatedKeys = (queryClient: QueryClient) => {
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  return () => invalidate.mock.calls.map(([filters]) => filters?.queryKey)
 }
-
-const isInvalidated = (queryClient: QueryClient, key: QueryKey) => queryClient.getQueryState(key)?.isInvalidated
-
 beforeEach(() => {
   vi.useFakeTimers()
   getInProgressOrder.mockReset()
@@ -199,7 +197,7 @@ describe('useInProgressOrder', () => {
     await advance(0)
     expect(getInProgressOrder.mock.calls).toEqual([[BUYER], [OTHER_BUYER]])
     expect(result.current.data).toEqual(OTHER_ORDER)
-    expect(queryClient.getQueryData(['orders', BUYER, 'inProgress'])).toEqual(ORDER)
+    expect(queryClient.getQueryData(['orders', BUYER, 'inProgress'])).toBeUndefined()
   })
 })
 
@@ -403,12 +401,12 @@ describe('useCreateOrder', () => {
   it('주문 생성 뒤 상품과 회원의 주문을 새로 부르게 한다', async () => {
     createOrder.mockResolvedValue(CREATED)
     const { result, queryClient } = renderHookWithProviders(() => useCreateOrder())
-    const keys = seedOrderRelatedQueries(queryClient)
+    const keys = invalidatedKeys(queryClient)
 
     send(result)
     await advance(0)
 
-    expect(keys.map((key) => isInvalidated(queryClient, key))).toEqual([true, true, true, true])
+    expect(keys()).toEqual([['product'], ['products'], ordersQueryKey(BUYER)])
   })
 })
 
@@ -505,12 +503,12 @@ describe('useAbandonOrder', () => {
   it('포기 뒤 상품과 회원의 주문을 새로 부르게 한다', async () => {
     abandonOrder.mockResolvedValue(ABANDONED)
     const { result, queryClient } = renderHookWithProviders(() => useAbandonOrder())
-    const keys = seedOrderRelatedQueries(queryClient)
+    const keys = invalidatedKeys(queryClient)
 
     send(result)
     await advance(0)
 
-    expect(keys.map((key) => isInvalidated(queryClient, key))).toEqual([true, true, true, true])
+    expect(keys()).toEqual([['product'], ['products'], ordersQueryKey(BUYER)])
   })
 })
 

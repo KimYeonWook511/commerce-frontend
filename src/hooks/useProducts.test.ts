@@ -73,7 +73,7 @@ describe('useProductsByIds', () => {
     expect(queryClient.getQueryData(['product', 2])).toEqual(PRODUCT_2)
   })
 
-  it('상품 상세가 받아 둔 상품은 다시 부르지 않는다', async () => {
+  it('화면을 다시 열면 앞서 받은 상품도 새로 부른다', async () => {
     getProduct.mockImplementation(byId)
     const first = renderHookWithProviders(() => useProductsByIds([1]))
     await advance(0)
@@ -82,7 +82,7 @@ describe('useProductsByIds', () => {
     const { result } = renderHookWithProviders(() => useProductsByIds([1, 2]), { queryClient: first.queryClient })
     await advance(0)
 
-    expect(getProduct.mock.calls).toEqual([[1], [2]])
+    expect(getProduct.mock.calls).toEqual([[1], [1], [2]])
     expect(result.current.products).toEqual([PRODUCT_1, PRODUCT_2])
   })
 
