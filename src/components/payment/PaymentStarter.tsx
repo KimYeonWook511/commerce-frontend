@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { type InProgressOrder } from '../../api/orders'
+import ReorderLink from '../order/ReorderLink'
+import { reorderOf } from '../order/orderSheet'
 import Button from '../ui/Button'
 import ActionNoticeAlert from './ActionNoticeAlert'
 import MockCheckout from './MockCheckout'
@@ -26,14 +28,22 @@ export default function PaymentStarter({ order, label, onActiveChange }: Payment
   }, [active, onActiveChange])
 
   const handleStart = () => {
-    void start({ orderId: order.orderId, orderName: orderNameOf(order.items.map((item) => item.productName)) })
+    void start({
+      orderId: order.orderId,
+      orderName: orderNameOf(order.items.map((item) => item.productName)),
+      reorder: reorderOf(order),
+    })
   }
 
   const hidesButton = !busy && rejectedCode !== null && BUTTON_HIDDEN_CODES.includes(rejectedCode)
 
   return (
     <div className="flex flex-col gap-3">
-      {notice && <ActionNoticeAlert notice={notice} />}
+      {notice && (
+        <ActionNoticeAlert notice={notice}>
+          {rejectedCode === 'ORDER_NOT_PAYABLE' && <ReorderLink reorder={reorderOf(order)} />}
+        </ActionNoticeAlert>
+      )}
       {!hidesButton && (
         <Button size="lg" className="w-full" loading={busy} disabled={checkout !== null} onClick={handleStart}>
           {label}

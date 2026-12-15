@@ -211,7 +211,7 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
       return
     }
     setNotice({ kind: 'payment' })
-    const startCode = await starter.start({ orderId: created.orderId, orderName })
+    const startCode = await starter.start({ orderId: created.orderId, orderName, reorder: sheet })
     if (startCode !== null && RENEW_KEY_START_CODES.includes(startCode)) renewKey()
   }
 

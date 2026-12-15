@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { PaymentError, type PaymentStart } from '../../api/payments'
 import { useStartPayment } from '../../hooks/usePayments'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
+import { type OrderSheetState, type PaymentResultState } from '../order/orderSheet'
 import { paymentResultPath } from './paths'
 
 /** 이 거절을 받으면 새 결제 멱등 키로 한 번만 저절로 다시 보낸다. */
@@ -36,6 +37,8 @@ export interface PaymentTarget {
   orderId: number
   /** 결제창에 보일 상품 이름 */
   orderName: string
+  /** 결제할 수 없게 되면 다시 주문할 이 주문의 상품·수량·주문 경로 */
+  reorder: OrderSheetState
 }
 
 export interface OpenCheckout extends PaymentTarget {
@@ -127,7 +130,9 @@ export function usePaymentStarter() {
     authenticatedRef.current = checkout.paymentNumber
     setCheckout(null)
     const search = new URLSearchParams({ paymentKey, amount: String(checkout.amount) })
-    navigate(`${paymentResultPath(checkout.orderId, checkout.paymentNumber)}?${search}`)
+    // 서버는 결제할 수 없게 된 주문의 상품을 다시 주지 않아, 결제 결과 화면의 다시 주문하기에 쓸 상품을 함께 넘긴다.
+    const state: PaymentResultState = { reorder: checkout.reorder }
+    navigate(`${paymentResultPath(checkout.orderId, checkout.paymentNumber)}?${search}`, { state })
   }
 
   const failAuth = () => {
