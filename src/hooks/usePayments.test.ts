@@ -389,7 +389,7 @@ describe('useStartPayment', () => {
     expect(startPayment).toHaveBeenCalledTimes(4)
 
     for (const call of startPayment.mock.calls) {
-      expect(call).toEqual([{ orderId: 7, provider: 'TOSSPAYMENTS' }, 'idem-1'])
+      expect(call).toEqual([BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, 'idem-1'])
     }
     expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.keepIdempotencyKey).toBe(true)

@@ -96,7 +96,7 @@ const runMocksAsIs = () => {
 const recordOf = (paymentNumber = PAYMENT) => usePaymentApprovalStore.getState().getRecord(paymentNumber)
 
 /** 결제 시작에 실린 결제 멱등 키 */
-const keyOfCall = (index: number) => startPayment.mock.calls[index][1]
+const keyOfCall = (index: number) => startPayment.mock.calls[index][2]
 
 const OTHER_SCREENS: RouteObject[] = [
   { path: '/orders/:orderId/payments/:paymentNumber', element: <p>결제 결과 화면</p> },
@@ -175,7 +175,7 @@ describe('결제창 열기', () => {
     await advance(0)
 
     expect(startPayment).toHaveBeenCalledTimes(1)
-    expect(startPayment).toHaveBeenCalledWith({ orderId: 7, provider: 'TOSSPAYMENTS' }, expect.any(String))
+    expect(startPayment).toHaveBeenCalledWith(BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, expect.any(String))
     expect(checkout()).toBeTruthy()
     expect(recordOf()?.state).toBe('TO_SEND')
     expect(approve).not.toHaveBeenCalled()
@@ -224,7 +224,7 @@ describe('결제창 열기', () => {
 
   it('결제 방식은 늘 TOSSPAYMENTS다', async () => {
     await openCheckout()
-    for (const [body] of startPayment.mock.calls) expect(body.provider).toBe('TOSSPAYMENTS')
+    for (const [, body] of startPayment.mock.calls) expect(body.provider).toBe('TOSSPAYMENTS')
   })
 })
 
@@ -340,7 +340,7 @@ describe('결제 멱등 키', () => {
     await advance(0)
 
     expect(startPayment).toHaveBeenCalledTimes(5)
-    expect(startPayment.mock.calls[4][0].orderId).toBe(8)
+    expect(startPayment.mock.calls[4][1].orderId).toBe(8)
     expect(keyOfCall(4)).not.toBe(keyOfCall(0))
   })
 
@@ -483,7 +483,7 @@ describe('결제 시작의 거부', () => {
 
       expect(startPayment).toHaveBeenCalledTimes(2)
       expect(keyOfCall(1)).not.toBe(keyOfCall(0))
-      expect(startPayment.mock.calls[1][0].provider).toBe('TOSSPAYMENTS')
+      expect(startPayment.mock.calls[1][1].provider).toBe('TOSSPAYMENTS')
       expect(screen.getByRole('alert').textContent).toContain('요청을 처리할 수 없습니다.')
       expect(checkout()).toBeNull()
     },

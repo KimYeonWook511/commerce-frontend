@@ -129,7 +129,7 @@ describe('usePaymentApproval: 저절로 한 번 보내기', () => {
 
     await advance(0)
     expect(approve).toHaveBeenCalledTimes(1)
-    expect(approve).toHaveBeenCalledWith(PAYMENT, REQUEST)
+    expect(approve).toHaveBeenCalledWith(BUYER, PAYMENT, REQUEST)
     expect(getPayment).not.toHaveBeenCalled()
     expect(result.current.isSending).toBe(true)
     expect(recordOf()?.state).toBe('UNKNOWN')
@@ -172,8 +172,8 @@ describe('usePaymentApproval: 저절로 한 번 보내기', () => {
   it('결제 번호가 바뀌면 바뀐 결제의 기록대로 다시 판단한다', async () => {
     markToSend(PAYMENT)
     markToSend(OTHER_PAYMENT)
-    approve.mockImplementation(async (paymentNumber) => ({ paymentNumber, status: 'SUCCEEDED' }))
-    getPayment.mockImplementation(async (paymentNumber) => ({ paymentNumber, status: 'SUCCEEDED' }))
+    approve.mockImplementation(async (_, paymentNumber) => ({ paymentNumber, status: 'SUCCEEDED' }))
+    getPayment.mockImplementation(async (_, paymentNumber) => ({ paymentNumber, status: 'SUCCEEDED' }))
     const { result, update } = renderApproval({ request: REQUEST })
     await advance(0)
 
@@ -181,8 +181,8 @@ describe('usePaymentApproval: 저절로 한 번 보내기', () => {
     await advance(0)
 
     expect(approve.mock.calls).toEqual([
-      [PAYMENT, REQUEST],
-      [OTHER_PAYMENT, OTHER_REQUEST],
+      [BUYER, PAYMENT, REQUEST],
+      [BUYER, OTHER_PAYMENT, OTHER_REQUEST],
     ])
     expect(result.current.payment.data).toEqual({ paymentNumber: OTHER_PAYMENT, status: 'SUCCEEDED' })
   })
@@ -190,7 +190,7 @@ describe('usePaymentApproval: 저절로 한 번 보내기', () => {
   it('바뀐 결제 번호에 보낼 차례 기록이 없으면 보내지 않고 그 결제를 조회한다', async () => {
     markToSend(PAYMENT)
     approve.mockResolvedValue(SUCCEEDED)
-    getPayment.mockImplementation(async (paymentNumber) => ({ paymentNumber, status: 'READY' }))
+    getPayment.mockImplementation(async (_, paymentNumber) => ({ paymentNumber, status: 'READY' }))
     const { update } = renderApproval({ request: REQUEST })
     await advance(0)
 
@@ -198,7 +198,7 @@ describe('usePaymentApproval: 저절로 한 번 보내기', () => {
     await advance(0)
 
     expect(approve).toHaveBeenCalledTimes(1)
-    expect(getPayment).toHaveBeenLastCalledWith(OTHER_PAYMENT)
+    expect(getPayment).toHaveBeenLastCalledWith(BUYER, OTHER_PAYMENT)
   })
 
   it.each<[string, ApprovalRecord | null]>([
@@ -298,7 +298,7 @@ describe('usePaymentApproval: 기록을 쓰지 못함', () => {
     await advance(0)
 
     expect(approve).toHaveBeenCalledTimes(1)
-    expect(approve).toHaveBeenCalledWith(PAYMENT, REQUEST)
+    expect(approve).toHaveBeenCalledWith(BUYER, PAYMENT, REQUEST)
     expect(recordOf()).toBeNull()
     expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.resendFailed).toBe(false)
@@ -336,7 +336,7 @@ describe('usePaymentApproval: 기록을 쓰지 못함', () => {
     await first.resend()
     await advance(0)
 
-    expect(approve).toHaveBeenLastCalledWith(PAYMENT, REQUEST)
+    expect(approve).toHaveBeenLastCalledWith(BUYER, PAYMENT, REQUEST)
     expect(recordOf()).toBeNull()
     expect(first.result.current.payment.data).toEqual(READY)
     expect(first.result.current.isResultUnknown).toBe(true)
@@ -352,7 +352,7 @@ describe('usePaymentApproval: 기록을 쓰지 못함', () => {
     await second.resend()
     await advance(0)
     expect(approve).toHaveBeenCalledTimes(2)
-    expect(approve).toHaveBeenLastCalledWith(PAYMENT, REQUEST)
+    expect(approve).toHaveBeenLastCalledWith(BUYER, PAYMENT, REQUEST)
   })
 
   it('결제 키를 주소, 기록, 이 탭의 승인 요청 어디서도 찾지 못하면 보내지 않고 다시 보내기를 건네지 않는다', async () => {
@@ -414,7 +414,7 @@ describe('usePaymentApproval: 결과를 모름', () => {
     await resend()
     await advance(0)
     expect(approve).toHaveBeenCalledTimes(2)
-    expect(approve).toHaveBeenLastCalledWith(PAYMENT, REQUEST)
+    expect(approve).toHaveBeenLastCalledWith(BUYER, PAYMENT, REQUEST)
     expect(getPayment).toHaveBeenCalledTimes(11)
     await advance(27_000)
     expect(getPayment).toHaveBeenCalledTimes(20)

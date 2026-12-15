@@ -161,7 +161,7 @@ async function startRealPayment() {
     { items: [{ productId: 1, quantity: 1 }], expectedAmount: 29000, orderSource: 'DIRECT' },
     'order-key',
   )
-  const started = await startPayment({ orderId, provider: 'TOSSPAYMENTS' }, `key-${orderId}`)
+  const started = await startPayment(buyer, { orderId, provider: 'TOSSPAYMENTS' }, `key-${orderId}`)
   startPayment.mockClear()
   markToSend(started.paymentNumber)
   const resultPath = `/orders/${orderId}/payments/${started.paymentNumber}`
@@ -172,7 +172,7 @@ async function startRealPayment() {
     })
     return `${resultPath}?${search}`
   }
-  return { orderId, paymentNumber: started.paymentNumber, amount: started.amount, resultPath, withKey }
+  return { buyer, orderId, paymentNumber: started.paymentNumber, amount: started.amount, resultPath, withKey }
 }
 
 const OTHER_SCREENS: RouteObject[] = [
@@ -246,7 +246,7 @@ describe('승인 요청', () => {
     await advance(0)
 
     expect(approve).toHaveBeenCalledTimes(1)
-    expect(approve).toHaveBeenCalledWith(PAYMENT, { paymentKey: KEY, amount: AMOUNT })
+    expect(approve).toHaveBeenCalledWith(BUYER, PAYMENT, { paymentKey: KEY, amount: AMOUNT })
     expect(shown(TEXT.confirming)).toBe(true)
     expect(shown(TEXT.succeeded)).toBe(false)
     expect(ordersLinks()).toHaveLength(0)
@@ -293,14 +293,14 @@ describe('승인 요청', () => {
     approve.mockResolvedValueOnce({ paymentNumber: 'pay_2', status: 'FAILED' })
     await go(router, `/orders/7/payments/pay_2?paymentKey=${KEY}&amount=${AMOUNT}`)
     await advance(0)
-    expect(approve).toHaveBeenLastCalledWith('pay_2', { paymentKey: KEY, amount: AMOUNT })
+    expect(approve).toHaveBeenLastCalledWith(BUYER, 'pay_2', { paymentKey: KEY, amount: AMOUNT })
     expect(shown(TEXT.failedWithoutReason)).toBe(true)
 
     getPayment.mockResolvedValue({ paymentNumber: 'pay_3', status: 'READY' })
     await go(router, `/orders/7/payments/pay_3?paymentKey=${KEY}&amount=${AMOUNT}`)
     await advance(0)
     expect(approve).toHaveBeenCalledTimes(2)
-    expect(getPayment).toHaveBeenCalledWith('pay_3')
+    expect(getPayment).toHaveBeenCalledWith(BUYER, 'pay_3')
     expect(shown(TEXT.unconfirmed)).toBe(true)
   })
 
@@ -384,7 +384,7 @@ describe('승인 요청 기록', () => {
     await click(resendButton())
     await advance(0)
     expect(approve).toHaveBeenCalledTimes(1)
-    expect(approve).toHaveBeenCalledWith(PAYMENT, { paymentKey: KEY, amount: AMOUNT })
+    expect(approve).toHaveBeenCalledWith(BUYER, PAYMENT, { paymentKey: KEY, amount: AMOUNT })
     expect(shown(TEXT.succeeded)).toBe(true)
   })
 
@@ -548,7 +548,7 @@ describe('결과를 모름', () => {
     await click(resendButton())
     await advance(0)
     expect(approve).toHaveBeenCalledTimes(2)
-    expect(approve).toHaveBeenLastCalledWith(PAYMENT, { paymentKey: KEY, amount: AMOUNT })
+    expect(approve).toHaveBeenLastCalledWith(BUYER, PAYMENT, { paymentKey: KEY, amount: AMOUNT })
     expect(shown(TEXT.succeeded)).toBe(true)
   })
 
@@ -683,14 +683,14 @@ describe('결제사 장애', () => {
 
   it('결제사 장애를 받은 화면에서 다시 결제하면 주소가 바뀌지 않은 채 결제창이 열리고, 인증을 마치면 새 결제의 결과 화면에서 완료를 본다', async () => {
     runMocksAsIs()
-    const { withKey, orderId, paymentNumber } = await startRealPayment()
+    const { buyer, withKey, orderId, paymentNumber } = await startRealPayment()
     const { router } = renderResult({ route: withKey('PG_UNAVAILABLE') })
     await advance(0)
     const before = router.state.location
 
     await click(repayButton())
     await advance(0)
-    expect(startPayment).toHaveBeenCalledWith({ orderId, provider: 'TOSSPAYMENTS' }, expect.any(String))
+    expect(startPayment).toHaveBeenCalledWith(buyer, { orderId, provider: 'TOSSPAYMENTS' }, expect.any(String))
     expect(checkout()).toBeTruthy()
     expect(router.state.location.pathname).toBe(before.pathname)
     expect(router.state.location.search).toBe(before.search)
@@ -705,9 +705,9 @@ describe('결제사 장애', () => {
 
   it('서버가 결제사 장애를 돌려줬지만 그 응답을 받지 못한 화면을 다시 열면 승인 요청이 나가지 않고 아직 확인하지 못함과 다시 보내기, 다시 결제하는 부분을 보인다', async () => {
     runMocksAsIs()
-    const { withKey, paymentNumber } = await startRealPayment()
-    approve.mockImplementationOnce(async (number, body) => {
-      await actualMocks.approve!(number, body).catch(() => undefined)
+    const { buyer, withKey, paymentNumber } = await startRealPayment()
+    approve.mockImplementationOnce(async (email, number, body) => {
+      await actualMocks.approve!(email, number, body).catch(() => undefined)
       throw LOST()
     })
     const route = withKey('PG_UNAVAILABLE')
@@ -722,7 +722,7 @@ describe('결제사 장애', () => {
     expect(shown(TEXT.pgUnavailable)).toBe(false)
     expect(resendButton()).toBeTruthy()
     expect(repayButton()).toBeTruthy()
-    expect((await getPayment(paymentNumber)).status).toBe('READY')
+    expect((await getPayment(buyer, paymentNumber)).status).toBe('READY')
   })
 
   it('다른 탭에서 다시 보내 결과를 모르게 되면 앞 탭으로 돌아올 때 아직 확인하지 못함으로 바뀌고, 가리지 않은 채 앞 탭에서 눌러도 기록을 다시 읽는다', async () => {
@@ -997,7 +997,7 @@ describe('다시 결제', () => {
     await advance(0)
 
     expect(startPayment).toHaveBeenCalledTimes(1)
-    expect(startPayment).toHaveBeenCalledWith({ orderId: 7, provider: 'TOSSPAYMENTS' }, expect.any(String))
+    expect(startPayment).toHaveBeenCalledWith(BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, expect.any(String))
     expect(checkout()).toBeTruthy()
     expect(recordOf('pay_2')?.state).toBe('TO_SEND')
     expect(router.state.location.pathname).toBe(RESULT_PATH)
