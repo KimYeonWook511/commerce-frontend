@@ -3,7 +3,7 @@ import { focusManager, notifyManager, type QueryClient } from '@tanstack/react-q
 import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type CreatedOrder, type InProgressOrder } from '../../api/orders'
-import { PaymentError } from '../../api/payments'
+import { PaymentError, type PaymentStart } from '../../api/payments'
 import {
   abandonMockOrder,
   createMockOrder,
@@ -576,6 +576,41 @@ describe('결제 시작의 결과', () => {
     expect(paymentKeyOf(4)).toBe(paymentKeyOf(0))
     expect(checkout()).toBeTruthy()
     expect(stockOf(1)).toBe(48)
+  })
+
+  it.each([
+    ['계약에 없는 code', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
+    ['다른 요청에만 있는 code', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
+    ['결제 번호가 없는 성공 응답', () => Promise.resolve<PaymentStart>({ paymentNumber: '', status: 'READY', amount: 58000 })],
+    ['결제 금액이 양수가 아닌 성공 응답', () => Promise.resolve<PaymentStart>({ paymentNumber: 'pay_x', status: 'READY', amount: 0 })],
+    [
+      '계약의 상태값이 아닌 성공 응답',
+      () => Promise.resolve({ paymentNumber: 'pay_x', status: 'DONE', amount: 58000 } as unknown as PaymentStart),
+    ],
+  ])('%s를 받으면 결제창을 열지 않고 같은 키로 3초 간격으로 3번 다시 보낸 뒤 안내하고, 다시 누르면 같은 주문 멱등 키와 같은 결제 멱등 키로 보낸다', async (_, respond) => {
+    for (let i = 0; i < 4; i++) startPayment.mockImplementationOnce(respond)
+    await renderSheet()
+    await clickPay()
+    expect(startPayment).toHaveBeenCalledTimes(1)
+    await advance(2_999)
+    expect(startPayment).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(startPayment).toHaveBeenCalledTimes(2)
+    await advance(6_000)
+    expect(startPayment).toHaveBeenCalledTimes(4)
+    await advance(30_000)
+    expect(startPayment).toHaveBeenCalledTimes(4)
+
+    expect(checkout()).toBeNull()
+    expect(alertBox().textContent).toContain('결제를 시작했는지 확인하지 못했습니다.')
+    expect(within(alertBox()).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
+
+    await clickPay()
+
+    expect(startPayment).toHaveBeenCalledTimes(5)
+    expect(orderKeyOf(1)).toBe(orderKeyOf(0))
+    expect(new Set([0, 1, 2, 3, 4].map(paymentKeyOf)).size).toBe(1)
+    expect(checkout()).toBeTruthy()
   })
 
   it('결과를 모른 뒤 결제할 주문이 바뀌면 새 결제 멱등 키로 보낸다', async () => {

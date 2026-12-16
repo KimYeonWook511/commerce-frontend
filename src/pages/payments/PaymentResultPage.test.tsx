@@ -1031,6 +1031,44 @@ describe('다시 결제', () => {
     }
   })
 
+  it.each([
+    ['계약에 없는 code', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
+    ['다른 요청에만 있는 code', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
+    ['결제 번호가 없는 성공 응답', () => Promise.resolve({ ...NEXT_START, paymentNumber: '' })],
+    ['결제 금액이 양수가 아닌 성공 응답', () => Promise.resolve({ ...NEXT_START, amount: 0 })],
+    ['계약의 상태값이 아닌 성공 응답', () => Promise.resolve({ ...NEXT_START, status: 'DONE' } as unknown as PaymentStart)],
+  ])('다시 결제하는 결제 시작이 %s를 받으면 결제창을 열지 않고 같은 키로 3번 다시 보낸 뒤 결과와 나눠 안내하고, 다시 누른 것도 같은 키다', async (_, respond) => {
+    getPayment.mockResolvedValue(FAILED)
+    startPayment.mockImplementation(respond)
+    renderResult()
+    await advance(0)
+    await click(repayButton())
+    await advance(0)
+    expect(startPayment).toHaveBeenCalledTimes(1)
+    await advance(2_999)
+    expect(startPayment).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(startPayment).toHaveBeenCalledTimes(2)
+    await advance(6_000)
+    expect(startPayment).toHaveBeenCalledTimes(4)
+    await advance(30_000)
+    expect(startPayment).toHaveBeenCalledTimes(4)
+
+    expect(checkout()).toBeNull()
+    expect(shown(TEXT.failedWithoutReason)).toBe(true)
+    const repay = screen.getByRole('region', { name: '다시 결제' })
+    const alert = within(repay).getByRole('alert')
+    expect(alert.textContent).toContain('결제를 시작했는지 확인하지 못했습니다.')
+    expect(within(alert).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
+
+    startPayment.mockResolvedValue(NEXT_START)
+    await click(repayButton())
+    await advance(0)
+    expect(startPayment).toHaveBeenCalledTimes(5)
+    expect(new Set(startPayment.mock.calls.map((call) => call[2])).size).toBe(1)
+    expect(checkout()).toBeTruthy()
+  })
+
   it('아직 확인하지 못함에서 다시 결제해 결제창이 떠 있는 동안 앞 결제가 중단으로 조회돼 화면과 주소가 바뀌어도 결제창과 보낼 차례 기록이 그대로다', async () => {
     runMocksAsIs()
     const { withKey, paymentNumber, orderId } = await startRealPayment()

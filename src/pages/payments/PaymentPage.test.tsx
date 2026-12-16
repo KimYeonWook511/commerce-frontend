@@ -528,22 +528,31 @@ describe('결제 시작의 결과를 모름', () => {
     ['결제 번호가 없는 성공 응답', () => Promise.resolve({ ...START, paymentNumber: '' })],
     ['결제 금액이 양수가 아닌 성공 응답', () => Promise.resolve({ ...START, amount: 0 })],
     ['계약의 상태값이 아닌 성공 응답', () => Promise.resolve({ ...START, status: 'DONE' } as unknown as PaymentStart)],
-  ])('%s를 받으면 결제창을 열지 않고 다시 보내지 않은 채 안내하고, 다시 누르면 새 키다', async (_, respond) => {
-    startPayment.mockImplementationOnce(respond).mockResolvedValue(START)
+  ])('%s를 받으면 결제창을 열지 않고 같은 키로 3초 간격으로 3번 다시 보낸 뒤 안내하고, 다시 누른 것도 같은 키다', async (_, respond) => {
+    startPayment.mockImplementation(respond)
     await openCheckout()
-    await advance(10_000)
-
     expect(startPayment).toHaveBeenCalledTimes(1)
+    await advance(2_999)
+    expect(startPayment).toHaveBeenCalledTimes(1)
+    await advance(1)
+    expect(startPayment).toHaveBeenCalledTimes(2)
+    await advance(6_000)
+    expect(startPayment).toHaveBeenCalledTimes(4)
+    await advance(30_000)
+    expect(startPayment).toHaveBeenCalledTimes(4)
+
     expect(checkout()).toBeNull()
     expect(recordOf()).toBeNull()
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toContain('결제를 시작했는지 확인하지 못했습니다.')
-    expect(within(alert).getByRole('link', { name: '주문 내역' })).toBeTruthy()
+    expect(within(alert).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
 
+    startPayment.mockResolvedValue(START)
     await clickPay()
     await advance(0)
-    expect(startPayment).toHaveBeenCalledTimes(2)
-    expect(keyOfCall(1)).not.toBe(keyOfCall(0))
+    expect(startPayment).toHaveBeenCalledTimes(5)
+    expect(new Set([0, 1, 2, 3, 4].map(keyOfCall)).size).toBe(1)
+    expect(checkout()).toBeTruthy()
   })
 })
 

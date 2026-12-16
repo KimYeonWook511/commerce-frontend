@@ -131,9 +131,9 @@ describe('classifyStartError', () => {
   })
 
   it.each(['PAYMENT_PG_UNAVAILABLE', 'PAYMENT_ATTEMPT_CLOSED', 'PAYMENT_NOT_FOUND', 'SOMETHING_NEW'])(
-    '계약에 없는 %s는 다시 보내지 않는 결과를 모름이다',
+    '계약에 없는 %s는 응답을 못 받은 것과 같이 같은 결제 멱등 키로 다시 보낼 수 있다',
     (code) => {
-      expect(classifyStartError(new PaymentError(code))).toEqual({ kind: 'unknown' })
+      expect(classifyStartError(new PaymentError(code))).toEqual({ kind: 'retryable' })
     },
   )
 })

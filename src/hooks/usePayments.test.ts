@@ -372,6 +372,11 @@ describe('useStartPayment', () => {
   it.each([
     ['응답을 못 받으면', () => Promise.reject(new Error('응답을 받지 못했습니다'))],
     ['INTERNAL_ERROR면', () => Promise.reject(new PaymentError('INTERNAL_ERROR'))],
+    ['다른 요청에만 있는 code면', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
+    ['계약에 없는 code면', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
+    ['결제 번호가 없는 응답이면', () => Promise.resolve({ ...START, paymentNumber: '' })],
+    ['결제 금액이 양수가 아닌 응답이면', () => Promise.resolve({ ...START, amount: 0 })],
+    ['계약에 없는 상태면', () => Promise.resolve({ ...START, status: 'DONE' } as unknown as PaymentStart)],
   ])('%s 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보내고 키를 유지하게 한다', async (_, respond) => {
     startPayment.mockImplementation(respond)
     const { result } = renderHookWithProviders(() => useStartPayment())
@@ -391,6 +396,7 @@ describe('useStartPayment', () => {
     for (const call of startPayment.mock.calls) {
       expect(call).toEqual([BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, 'idem-1'])
     }
+    expect(result.current.data).toBeUndefined()
     expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.keepIdempotencyKey).toBe(true)
     expect(result.current.rejectedCode).toBeNull()
@@ -406,25 +412,6 @@ describe('useStartPayment', () => {
     expect(startPayment).toHaveBeenCalledTimes(2)
     expect(result.current.data).toEqual(START)
     expect(result.current.isResultUnknown).toBe(false)
-    expect(result.current.keepIdempotencyKey).toBe(false)
-  })
-
-  it.each([
-    ['다른 요청에만 있는 code', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
-    ['계약에 없는 code', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
-    ['결제 번호가 없는 응답', () => Promise.resolve({ ...START, paymentNumber: '' })],
-    ['결제 금액이 양수가 아닌 응답', () => Promise.resolve({ ...START, amount: 0 })],
-    ['계약에 없는 상태', () => Promise.resolve({ ...START, status: 'DONE' } as unknown as PaymentStart)],
-  ])('%s를 받으면 다시 보내지 않고 결과를 모름으로 두며 키를 버리게 한다', async (_, respond) => {
-    startPayment.mockImplementation(respond)
-    const { result } = renderHookWithProviders(() => useStartPayment())
-
-    start(result)
-    await advance(60_000)
-
-    expect(startPayment).toHaveBeenCalledTimes(1)
-    expect(result.current.data).toBeUndefined()
-    expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.keepIdempotencyKey).toBe(false)
   })
 
