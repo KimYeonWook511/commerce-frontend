@@ -329,6 +329,40 @@ describe('불러오지 못함', () => {
     expect(screen.queryByText('주문 내역을 불러오지 못했습니다.')).toBeNull()
   })
 
+  it('더 보기가 실패한 뒤 다시 조회하는 동안에도 보이던 주문을 그대로 둔다', async () => {
+    getOrders.mockResolvedValueOnce(page([entry(30), entry(29)], 29)).mockRejectedValue(LOST())
+    const { queryClient } = await renderOrders()
+    await click(moreButton() as HTMLElement)
+    await advance(9000)
+    getOrders.mockReset()
+    getOrders.mockImplementation(() => new Promise(() => {}))
+
+    await act(async () => {
+      void queryClient.invalidateQueries({ queryKey: ['orders'] })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.queryByRole('status', { name: '불러오는 중' })).toBeNull()
+    expect(screen.getByText('상품 30')).toBeTruthy()
+    expect(screen.getByText('상품 29')).toBeTruthy()
+    expect(screen.queryByText('주문 내역을 불러오지 못했습니다.')).toBeNull()
+  })
+
+  it('더 보기가 실패한 뒤 다시 조회까지 실패하면 불러오지 못했다고 보인다', async () => {
+    getOrders.mockResolvedValueOnce(page([entry(30), entry(29)], 29)).mockRejectedValue(LOST())
+    const { queryClient } = await renderOrders()
+    await click(moreButton() as HTMLElement)
+    await advance(9000)
+
+    await act(async () => {
+      void queryClient.invalidateQueries({ queryKey: ['orders'] })
+      await vi.advanceTimersByTimeAsync(9000)
+    })
+
+    expect(screen.getByText('주문 내역을 불러오지 못했습니다.')).toBeTruthy()
+    expect(screen.queryByText('상품 30')).toBeNull()
+  })
+
   it('INVALID_REQUEST를 받으면 다시 부르지 않고 요청이 잘못됐다는 안내와 다시 불러오기가 보인다', async () => {
     getOrders.mockRejectedValue(new OrderError('INVALID_REQUEST'))
     await renderOrders()
