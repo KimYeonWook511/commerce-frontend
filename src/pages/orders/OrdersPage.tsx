@@ -1,32 +1,16 @@
 import { motion } from 'framer-motion'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { type OrderHistoryEntry, type OrderHistoryStatus } from '../../api/orders'
+import { type OrderHistoryEntry } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
-import Badge from '../../components/ui/Badge'
+import OrderHistoryBadge from '../../components/order/OrderHistoryBadge'
+import OrderHistoryNotice from '../../components/order/OrderHistoryNotice'
+import RefundLine from '../../components/order/RefundLine'
+import { formatOrderedAt, formatWon } from '../../components/order/orderHistoryFormat'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Spinner from '../../components/ui/Spinner'
 import { useCancelOrder, useOrderHistory, type CancelOrderOutcome } from '../../hooks/useOrders'
-
-interface StatusBadge {
-  label: string
-  variant: 'default' | 'success' | 'danger'
-}
-
-const STATUS_BADGES: Record<OrderHistoryStatus, StatusBadge> = {
-  PENDING: { label: '확인 중', variant: 'default' },
-  PAID: { label: '결제 완료', variant: 'success' },
-  CANCELED: { label: '전부 취소', variant: 'danger' },
-  REJECTED: { label: '결제 불성립', variant: 'danger' },
-}
-
-function formatDate(isoString: string): string {
-  const d = new Date(isoString)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}.${m}.${day}`
-}
 
 interface OrderCardProps {
   order: OrderHistoryEntry
@@ -34,9 +18,8 @@ interface OrderCardProps {
   isCancelling: boolean
 }
 
+/** 주문 정보 부분만 주문 상세 링크이고, 주문 취소는 링크 밖에 둔다. */
 function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
-  const badge = STATUS_BADGES[order.historyStatus]
-
   const handleCancel = () => {
     // 화면을 떠나도 알리도록 promise로 받는다
     void cancel(order.orderId).then((outcome) => {
@@ -47,47 +30,68 @@ function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
   }
 
   return (
-    <div className="border border-(--color-border) rounded-(--radius-lg) p-5">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm text-(--color-muted)">{formatDate(order.orderedAt)}</span>
-        <Badge variant={badge.variant}>{badge.label}</Badge>
+    <article className="flex flex-col gap-3 border border-(--color-border) rounded-(--radius-lg) p-5">
+      <div className="flex items-start justify-between gap-3">
+        <Link to={`/orders/${order.orderId}`} className="flex flex-1 flex-col gap-1 hover:opacity-80">
+          <span className="text-sm text-(--color-muted)">{formatOrderedAt(order.orderedAt)}</span>
+          <span className="text-sm text-(--color-primary)">
+            {order.productName}
+            {order.itemCount > 1 && <span className="text-(--color-muted) ml-2">외 {order.itemCount - 1}건</span>}
+          </span>
+          <span className="text-sm font-semibold">{formatWon(order.totalPrice)}</span>
+        </Link>
+        <OrderHistoryBadge status={order.historyStatus} />
       </div>
-
-      <p className="text-sm text-(--color-primary) mb-4">
-        {order.productName}
-        {order.itemCount > 1 && (
-          <span className="text-(--color-muted) ml-2">외 {order.itemCount - 1}건</span>
-        )}
-      </p>
-
-      <div className="flex items-center justify-between border-t border-(--color-border) pt-3">
-        <span className="text-sm font-semibold">총 {order.totalPrice.toLocaleString()}원</span>
-        {order.historyStatus === 'PAID' && (
+      <OrderHistoryNotice status={order.historyStatus} />
+      {order.historyStatus === 'CANCELED' && order.cancelRefund && (
+        <RefundLine kind="cancel" refund={order.cancelRefund} />
+      )}
+      {order.rejectedRefund && <RefundLine kind="rejected" refund={order.rejectedRefund} />}
+      {order.historyStatus === 'PAID' && (
+        <div className="flex justify-end border-t border-(--color-border) pt-3">
           <Button variant="secondary" size="sm" loading={isCancelling} onClick={handleCancel}>
             주문 취소
           </Button>
-        )}
-      </div>
+        </div>
+      )}
+    </article>
+  )
+}
+
+function Loading() {
+  return (
+    <div role="status" aria-label="불러오는 중" className="flex justify-center py-20">
+      <Spinner />
+    </div>
+  )
+}
+
+function Reload({ message, onReload }: { message: string; onReload: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-20 text-center">
+      <p className="text-(--color-muted)">{message}</p>
+      <Button variant="secondary" onClick={onReload}>
+        다시 불러오기
+      </Button>
     </div>
   )
 }
 
 function OrderListSection() {
-  const { data, isLoading, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
-    useOrderHistory()
+  const history = useOrderHistory()
   const { cancel, isSending } = useCancelOrder()
 
-  if (isLoading) {
-    return (
-      <div className="flex justify-center py-20">
-        <Spinner />
-      </div>
-    )
-  }
+  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
+  if (history.isOther || history.rejectedCode === 'UNAUTHORIZED') throw history.error
 
-  if (!data) {
-    return <div className="py-20 text-center text-(--color-muted)">주문 내역을 불러오지 못했습니다.</div>
-  }
+  const { data, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = history
+  // 더 보기만 실패했으면 받은 주문을 그대로 둔다.
+  const loadFailed = history.isError && !isFetchNextPageError
+  const reload = () => void history.refetch()
+
+  if (history.isPending || (loadFailed && isFetching)) return <Loading />
+  if (history.rejectedCode === 'INVALID_REQUEST') return <Reload message="요청이 잘못됐습니다." onReload={reload} />
+  if (loadFailed || !data) return <Reload message="주문 내역을 불러오지 못했습니다." onReload={reload} />
 
   const orders = data.pages.flatMap((page) => page.orders)
 
@@ -96,7 +100,7 @@ function OrderListSection() {
       <EmptyState
         title="주문 내역이 없습니다"
         description="아직 주문하신 상품이 없어요."
-        action={{ label: '쇼핑하러 가기', href: '/' }}
+        action={{ label: '상품 목록', href: '/' }}
       />
     )
   }
