@@ -8,9 +8,9 @@ import {
   type CreateOrderRequest,
   type CreatedOrder,
   type InProgressOrder,
-  type OrderList,
+  type OrderHistoryPage,
 } from '../api/orders'
-import { abandonMockOrder, createMockOrder, getMockInProgressOrder, getMockOrders } from '../mocks/orders'
+import { abandonMockOrder, createMockOrder, getMockInProgressOrder, getMockOrderHistory } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { renderHookWithProviders } from '../test/render'
 import {
@@ -25,7 +25,7 @@ import {
 vi.mock('../mocks/orders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../mocks/orders')>()),
   getMockInProgressOrder: vi.fn(),
-  getMockOrders: vi.fn(),
+  getMockOrderHistory: vi.fn(),
   createMockOrder: vi.fn(),
   abandonMockOrder: vi.fn(),
 }))
@@ -34,7 +34,7 @@ vi.mock('../mocks/orders', async (importOriginal) => ({
 notifyManager.setScheduler(queueMicrotask)
 
 const getInProgressOrder = vi.mocked(getMockInProgressOrder)
-const getOrders = vi.mocked(getMockOrders)
+const getOrders = vi.mocked(getMockOrderHistory)
 const createOrder = vi.mocked(createMockOrder)
 const abandonOrder = vi.mocked(abandonMockOrder)
 
@@ -47,7 +47,7 @@ const ORDER: InProgressOrder = {
   items: [{ productId: 1, productName: '상품', unitPrice: 15000, quantity: 1 }],
 }
 const OTHER_ORDER: InProgressOrder = { ...ORDER, orderId: 8 }
-const EMPTY_LIST: OrderList = { orders: [], nextCursor: null }
+const EMPTY_LIST: OrderHistoryPage = { orders: [], nextCursor: null }
 const NO_RESPONSE = new Error('응답을 받지 못했습니다')
 const CREATE_BODY: CreateOrderRequest = {
   items: [{ productId: 1, quantity: 2 }],

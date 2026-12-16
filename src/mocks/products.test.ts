@@ -46,11 +46,23 @@ describe('상품 목록', () => {
 })
 
 describe('상품 상태 바꾸기', () => {
-  it('재고 수량·판매 상태·가격을 바꾸고 재고 정보를 없앨 수 있으며, 처음 상태로 되돌릴 수 있다', async () => {
-    changeMockProduct(1, { price: 30000, status: 'SOLD_OUT', stockQuantity: undefined })
-    expect(await getMockProduct(1)).toMatchObject({ price: 30000, status: 'SOLD_OUT', stockQuantity: undefined })
+  it('이름·재고 수량·판매 상태·가격을 바꾸고 재고 정보를 없앨 수 있으며, 처음 상태로 되돌릴 수 있다', async () => {
+    changeMockProduct(1, { name: '바뀐 티셔츠', price: 30000, status: 'SOLD_OUT', stockQuantity: undefined })
+    expect(await getMockProduct(1)).toMatchObject({
+      name: '바뀐 티셔츠',
+      price: 30000,
+      status: 'SOLD_OUT',
+      stockQuantity: undefined,
+    })
 
     resetMockProducts()
-    expect(await getMockProduct(1)).toMatchObject({ price: 29000, status: 'ON_SALE', stockQuantity: 50 })
+    expect(await getMockProduct(1)).toMatchObject({ name: '오버핏 코튼 티셔츠', price: 29000, status: 'ON_SALE', stockQuantity: 50 })
+  })
+
+  it('삭제된 상품의 이름도 바꿀 수 있다', () => {
+    changeMockProduct(3, { deleted: true })
+    changeMockProduct(3, { name: '바뀐 팬츠' })
+
+    expect(findMockProduct(3)).toMatchObject({ name: '바뀐 팬츠', deleted: true })
   })
 })
