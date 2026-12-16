@@ -1,9 +1,16 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { type RouteObject } from 'react-router-dom'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type OrderHistoryEntry, type OrderHistoryPage } from '../../api/orders'
-import { createMockOrder, getMockOrderHistory, resetMockOrders } from '../../mocks/orders'
+import {
+  cancelMockOrder,
+  createMockOrder,
+  findMockOrder,
+  getMockOrderHistory,
+  resetMockOrders,
+} from '../../mocks/orders'
 import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
@@ -12,18 +19,28 @@ import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import OrdersPage from './OrdersPage'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
+
+const actualMocks = vi.hoisted(() => ({
+  cancel: null as null | typeof import('../../mocks/orders')['cancelMockOrder'],
+}))
 
 // 기본은 mock 그대로 돌고, 테스트마다 응답을 바꾸거나 불린 인자를 본다.
 vi.mock('../../mocks/orders', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/orders')>()
-  return { ...actual, getMockOrderHistory: vi.fn(actual.getMockOrderHistory) }
+  actualMocks.cancel = actual.cancelMockOrder
+  return {
+    ...actual,
+    getMockOrderHistory: vi.fn(actual.getMockOrderHistory),
+    cancelMockOrder: vi.fn(actual.cancelMockOrder),
+  }
 })
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
 const getOrders = vi.mocked(getMockOrderHistory)
+const cancelOrder = vi.mocked(cancelMockOrder)
 
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
@@ -45,6 +62,7 @@ const ROUTES: RouteObject[] = [
       { element: <PrivateRoute />, children: [{ path: '/orders', element: <OrdersPage /> }] },
       { path: '/orders/:orderId', element: <p>주문 상세 화면</p> },
       { path: '/', element: <p>상품 목록 화면</p> },
+      { path: '/login', element: <p>로그인 화면</p> },
     ],
   },
 ]
@@ -108,7 +126,7 @@ const click = (element: HTMLElement) =>
     await vi.advanceTimersByTimeAsync(0)
   })
 
-/** 결제한 레더 첼시 부츠 1개, 139,000원의 주문이다. */
+/** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만들고 그 주문 번호를 돌려준다. */
 async function payForBoots(email: string) {
   const { orderId } = await createMockOrder(
     email,
@@ -117,12 +135,18 @@ async function payForBoots(email: string) {
   )
   const start = await startMockPayment(email, { orderId, provider: 'TOSSPAYMENTS' }, 'payment-key')
   await approveMockPayment(email, start.paymentNumber, { paymentKey: createMockPaymentKey('SUCCEEDED'), amount: start.amount })
+  return orderId
 }
 
 beforeEach(() => {
   resetMockOrders()
   resetMockProducts()
   getOrders.mockReset()
+  cancelOrder.mockReset()
+  cancelOrder.mockImplementation(actualMocks.cancel!)
+  vi.mocked(toast.success).mockReset()
+  vi.mocked(toast.error).mockReset()
+  vi.mocked(toast.warning).mockReset()
   signIn(BUYER)
 })
 
@@ -388,10 +412,240 @@ describe('mock 주문', () => {
     const [latest] = cancelButtons()
 
     await click(latest)
+    await click(screen.getByRole('button', { name: '취소하기' }))
 
     expect(screen.getAllByText('전부 취소')).toHaveLength(2)
     expect(screen.getAllByText('결제 완료')).toHaveLength(2)
     expect(stockOf(4)).toBe(35)
     expect(stockOf(6)).toBe(25)
+  })
+})
+
+describe('주문 취소', () => {
+  const CONFIRM_TEXT = '이 주문을 취소할까요? 남은 상품이 모두 취소됩니다.'
+  const UNKNOWN_TEXT = '취소됐는지 확인하지 못했습니다. 주문 내역을 다시 확인해 주세요.'
+
+  const confirmCancel = async (card: HTMLElement) => {
+    await click(within(card).getByRole('button', { name: '주문 취소' }))
+    await click(within(card).getByRole('button', { name: '취소하기' }))
+  }
+
+  const buttonIn = (card: HTMLElement, name: string) => within(card).getByRole('button', { name }) as HTMLButtonElement
+
+  /** 마지막으로 띄운 toast에 단 버튼이다. */
+  const toastActionOf = (show: typeof toast.warning) =>
+    vi.mocked(show).mock.lastCall?.[1]?.action as { label: string; onClick: (event: unknown) => void }
+
+  const sentKeys = () => cancelOrder.mock.calls.map(([, , key]) => key)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  it('결제 완료 주문을 취소하면 다시 조회한 목록에 전부 취소와 취소 환불이 보이고 결과를 알린다', async () => {
+    await payForBoots(BUYER)
+    await renderOrders()
+
+    await confirmCancel(cardOf('레더 첼시 부츠'))
+
+    const card = within(cardOf('레더 첼시 부츠'))
+    expect(card.getByText('전부 취소')).toBeTruthy()
+    expect(card.getByText('취소 환불 139,000원 · 환불 진행 중')).toBeTruthy()
+    expect(card.queryByRole('button', { name: '주문 취소' })).toBeNull()
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledWith('주문을 취소했습니다. 환불이 진행 중입니다.')
+  })
+
+  it('주문 취소를 누르면 확인이 열리고, 돌아가기는 요청 없이 닫으며, 취소하기를 눌러야 요청이 나간다', async () => {
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    await renderOrders()
+    const card = cardOf('결제 완료 상품')
+
+    await click(buttonIn(card, '주문 취소'))
+    expect(within(card).getByText(CONFIRM_TEXT)).toBeTruthy()
+
+    await click(buttonIn(card, '돌아가기'))
+    expect(screen.queryByText(CONFIRM_TEXT)).toBeNull()
+    expect(cancelOrder).not.toHaveBeenCalled()
+
+    await confirmCancel(cardOf('결제 완료 상품'))
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(cancelOrder).toHaveBeenCalledWith(BUYER, 14, expect.any(String))
+  })
+
+  it('보내는 동안 그 페이지의 모든 취소가 눌리지 않고, 연달아 눌러도 요청은 한 번이며 결과 안내도 하나다', async () => {
+    getOrders.mockResolvedValue(page([entry(14, { productName: '주문 A' }), entry(13, { productName: '주문 B' })]))
+    cancelOrder.mockRejectedValue(LOST())
+    await renderOrders()
+
+    await click(buttonIn(cardOf('주문 A'), '주문 취소'))
+    const confirmA = buttonIn(cardOf('주문 A'), '취소하기')
+    await act(async () => {
+      fireEvent.click(confirmA)
+      fireEvent.click(confirmA)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+
+    // 주문 A를 다시 보내는 중이다.
+    await advance(3000)
+    expect(cancelOrder).toHaveBeenCalledTimes(2)
+    expect(buttonIn(cardOf('주문 A'), '취소하기').disabled).toBe(true)
+    expect(buttonIn(cardOf('주문 A'), '돌아가기').disabled).toBe(true)
+    expect(buttonIn(cardOf('주문 B'), '주문 취소').disabled).toBe(true)
+
+    await click(buttonIn(cardOf('주문 A'), '취소하기'))
+    await advance(6000)
+
+    expect(cancelOrder).toHaveBeenCalledTimes(4)
+    expect(toast.warning).toHaveBeenCalledTimes(1)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(buttonIn(cardOf('주문 B'), '주문 취소').disabled).toBe(false)
+  })
+
+  it('결과를 모르면 안내하고 오류 화면으로 가지 않으며, 다시 조회가 실패해 다시 불러오기를 거친 뒤 다시 누르면 같은 취소 멱등 키로 보내 처음 취소의 결과를 받는다', async () => {
+    const stockBefore = stockOf(8)
+    const orderId = await payForBoots(BUYER)
+    // 아직 결제 완료로 보이는 목록이다.
+    const paidView = page([entry(orderId, { productName: '레더 첼시 부츠', totalPrice: 139000 })])
+    getOrders.mockResolvedValueOnce(paidView).mockRejectedValue(LOST())
+    // mock은 취소를 처리하고 앞의 4번은 응답만 버린다.
+    let lost = 0
+    cancelOrder.mockImplementation(async (...args) => {
+      const result = await actualMocks.cancel!(...args)
+      if (lost++ < 4) throw LOST()
+      return result
+    })
+    await renderOrders()
+
+    await confirmCancel(cardOf('레더 첼시 부츠'))
+    await advance(9000)
+
+    expect(cancelOrder).toHaveBeenCalledTimes(4)
+    expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toBe(UNKNOWN_TEXT)
+    expect(toastActionOf(toast.warning).label).toBe('주문 내역')
+
+    await advance(9000)
+    expect(screen.getByText('주문 내역을 불러오지 못했습니다.')).toBeTruthy()
+    expect(screen.queryByText('문제가 생겼습니다')).toBeNull()
+
+    getOrders.mockResolvedValue(paidView)
+    await click(reloadButton() as HTMLElement)
+    await confirmCancel(cardOf('레더 첼시 부츠'))
+
+    expect(cancelOrder).toHaveBeenCalledTimes(5)
+    expect(new Set(sentKeys()).size).toBe(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds)).toHaveLength(1)
+    expect(stockOf(8)).toBe(stockBefore)
+  })
+
+  it.each([
+    ['ORDER_NOT_CANCELLABLE', '이미 취소됐거나 취소할 수 없는 주문입니다.'],
+    ['ORDER_NOT_FOUND', '주문을 찾을 수 없습니다.'],
+    ['CANCEL_QUANTITY_EXCEEDED', '남은 수량이 바뀌었습니다.'],
+    ['CANCEL_IDEMPOTENCY_KEY_CONFLICT', '주문을 취소하지 못했습니다.'],
+    ['INVALID_REQUEST', '요청을 처리할 수 없습니다.'],
+    ['CANCEL_ITEMS_INVALID', '요청을 처리할 수 없습니다.'],
+  ])('취소가 %s로 거절되면 "%s"와 주문 내역 버튼이 보이고 목록을 다시 조회하며 오류 화면으로 가지 않는다', async (code, message) => {
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    cancelOrder.mockRejectedValue(new OrderError(code))
+    await renderOrders()
+    const queried = getOrders.mock.calls.length
+
+    await confirmCancel(cardOf('결제 완료 상품'))
+
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.error).mock.lastCall?.[0]).toBe(message)
+    expect(toastActionOf(toast.error).label).toBe('주문 내역')
+    expect(getOrders.mock.calls.length).toBeGreaterThan(queried)
+    expect(screen.queryByText('문제가 생겼습니다')).toBeNull()
+    expect(screen.queryByText(CONFIRM_TEXT)).toBeNull()
+  })
+
+  it('취소 멱등 키가 충돌해 거절된 뒤 다시 누르면 새 취소 멱등 키로 보낸다', async () => {
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    cancelOrder.mockRejectedValue(new OrderError('CANCEL_IDEMPOTENCY_KEY_CONFLICT'))
+    await renderOrders()
+
+    await confirmCancel(cardOf('결제 완료 상품'))
+    await confirmCancel(cardOf('결제 완료 상품'))
+
+    expect(cancelOrder).toHaveBeenCalledTimes(2)
+    expect(new Set(sentKeys()).size).toBe(2)
+  })
+
+  it('취소가 로그인 필요 응답을 받으면 toast 없이 오류 화면으로 넘긴다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    cancelOrder.mockRejectedValue(new OrderError('UNAUTHORIZED'))
+    await renderOrders()
+
+    await confirmCancel(cardOf('결제 완료 상품'))
+
+    expect(screen.getByText('문제가 생겼습니다')).toBeTruthy()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER)],
+    ['로그아웃하면', () => useAuthStore.setState({ user: null })],
+  ])('앞 회원이 보낸 취소의 결과를 모르게 된 뒤 %s 그 안내가 뜨지 않는다', async (_, switchMember) => {
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    cancelOrder.mockRejectedValue(LOST())
+    await renderOrders()
+
+    await confirmCancel(cardOf('결제 완료 상품'))
+    await act(async () => {
+      switchMember()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await advance(9000)
+
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('다시 보내는 중에 화면을 떠나도 주문 내역 버튼이 달린 안내가 뜨고, 누르면 페이지를 새로 불러오지 않고 주문 내역으로 간다', async () => {
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    cancelOrder.mockRejectedValue(LOST())
+    const { router } = await renderOrders()
+
+    await confirmCancel(cardOf('결제 완료 상품'))
+    await act(async () => {
+      await router.navigate('/')
+    })
+    expect(screen.getByText('상품 목록 화면')).toBeTruthy()
+    await advance(3000)
+
+    // 화면이 사라져 남은 재시도는 보내지 않는다.
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toBe(UNKNOWN_TEXT)
+    const action = toastActionOf(toast.warning)
+    expect(action.label).toBe('주문 내역')
+
+    await act(async () => {
+      action.onClick({})
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(router.state.location.pathname).toBe('/orders')
+    expect(screen.getByText('결제 완료 상품')).toBeTruthy()
+  })
+
+  it('취소 확인을 연 채 새로고침하면 확인이 닫힌 채 주문 취소가 보인다', async () => {
+    getOrders.mockResolvedValue(ALL_STATUSES)
+    const first = await renderOrders()
+    await click(buttonIn(cardOf('결제 완료 상품'), '주문 취소'))
+    expect(screen.getByText(CONFIRM_TEXT)).toBeTruthy()
+
+    first.unmount()
+    await renderOrders()
+
+    expect(screen.queryByText(CONFIRM_TEXT)).toBeNull()
+    expect(cancelButtons()).toHaveLength(1)
+    expect(cancelOrder).not.toHaveBeenCalled()
   })
 })
