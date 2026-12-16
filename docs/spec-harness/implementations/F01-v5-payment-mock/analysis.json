@@ -1,0 +1,562 @@
+{
+  "generated_at": "2026-12-17T02:41:33+09:00",
+  "round": 3,
+  "round_kind": "닫기 전",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "가져온 요구 13개의 시나리오가 모두 verification.md에 있다",
+      "대응 시나리오·step이 0개인 요구 없음",
+      "서버·결제 서버 연결 몫 시나리오는 step 대응 불필요",
+      "검증 대상 절이 없는 step 없음",
+      "어떤 시나리오에도 걸리지 않는 AC·step 없음",
+      "AC 없는 불변 시나리오 없음",
+      "서버가 확인하는 완료 기준은 제외",
+      "앞 회차 처리분은 다시 올리지 않음"
+    ],
+    "domain": [
+      "'확정되지 않음'의 들어가는 길·나오는 길(새로고침)·막는 전이가 닫혀 있고 orders.ts가 이미 그대로 동작한다",
+      "settlePending else 분기로 REJECTED가 되는 길은 step1이 타이머를 막아 생기지 않는다",
+      "되돌릴 수 없는 전이와 revealApproval 조건을 건드리지 않는다",
+      "결제 시작 계약 밖 응답은 같은 키로만 다시 보내 시도가 늘지 않는다",
+      "결제 상태 조회 '그 밖' 값으로 화면 상태를 바꾸지 않고 승인 요청 기록을 지우지 않는다",
+      "식별 규칙은 바뀌지 않는다",
+      "유동 시나리오는 화면 문구만, 위험영역 P-SCN-001~005는 불변",
+      "장바구니 요구는 범위 밖"
+    ],
+    "concurrency": [
+      "결제 시작 다시 보내기는 결제 시작 멱등 안",
+      "조회 이어 가기는 겹치지 않고 '그 밖'은 다시 부르지 않음",
+      "연타는 busyRef·mutation 검사",
+      "두 탭은 서버 규칙·공유 기록",
+      "떠난 뒤 온 응답은 StartAbandonedError, observer 없으면 조회 안 함",
+      "응답 순서는 data-layer 응답 분류가 하나로 정함",
+      "외부 호출 성공 뒤 계약 밖 응답은 같은 키 재전송, '그 밖'으로 기록을 지우지 않음",
+      "DB 트랜잭션 없음",
+      "순서가 갈리는 경우가 step3 검증 대상에 있고 fake timer로 재현",
+      "mock 타이머 겹침 없음"
+    ],
+    "access": [
+      "환경 전제 절이 없어 기본 전제 1~4를 적용했고 그 아래에서 발견이 없다",
+      "호출 주체·신원 확인을 step1~4·data-layer·verification이 바꾸지 않는다",
+      "식별자만 알면 남의 데이터가 보이는 경로 없음, 계정을 바꿔 앞 회원 화면을 열어도 PAYMENT_NOT_FOUND",
+      "목록·검색 엔드포인트 없음",
+      "상태를 바꾸는 요청의 소유 확인이 앞쪽, 같은 키 재전송은 회원 안에서만",
+      "console 기록에 결제 키·회원 정보 없음, 기기 저장은 기준 버전 그대로",
+      "관리자 기능 없음",
+      "UNAUTHORIZED 화면은 결제 서버 연결 구현이 맡는다",
+      "활성 방법론 없음"
+    ],
+    "rules": [
+      "레이어·의존 방향 위반 없음, 테스트 아닌 파일 중 src/mocks를 가져오는 곳은 src/hooks뿐",
+      "플랫폼 독립 레이어에서 window·document·localStorage를 새로 쓰는 계획 없음",
+      "예외 처리 유형 우선순위가 common-handling.md와 맞다",
+      "보이던 화면을 두는 예외는 계약 우선과 사용자가 정한 것",
+      "공통 처리는 P-FR-003 하나, 유형마다 확인 시나리오 하나, P-FR-004",
+      "step1~4가 common-handling-checks.md 지시를 담는다",
+      "step1~4에 내부 ID 금지",
+      "금전 안전 원칙",
+      "새 테스트 파일 위치가 규칙과 맞다",
+      "step 문서에 줄 번호 참조 없음",
+      "설계 검사 R4는 미뤄 둔 LOW",
+      "활성 방법론 없음"
+    ],
+    "clarity": [
+      "문서 사이 규칙 충돌 없음: P-FR-003, P-SCN-005, data-layer 응답 분류, screens, step3 지시 5가 같은 세 갈래로 읽힌다",
+      "결제 시작 계약 밖 응답 처리는 spec·data-layer·screens·P-SCN-004·step2가 같다",
+      "AC가 spec과 다른 것을 확인하는 곳 없음",
+      "step 지시가 설계와 다른 곳 없음",
+      "측정 기준 없는 보안·성능 형용사 없음",
+      "거의 같은 요구 중복 없음",
+      "미해소 표시 없음",
+      "문장 길이와 용어 표기는 doc-polisher 영역"
+    ]
+  },
+  "coverage": [
+    {
+      "requirement": "F01-FR-001",
+      "scenarios": "SCN-001, 079, P-SCN-004",
+      "steps": "step2, step3"
+    },
+    {
+      "requirement": "F01-FR-003",
+      "scenarios": "SCN-087, 079",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-FR-005",
+      "scenarios": "SCN-083, P-SCN-002",
+      "steps": "step2, step1"
+    },
+    {
+      "requirement": "F01-FR-006",
+      "scenarios": "SCN-086",
+      "steps": "step2"
+    },
+    {
+      "requirement": "F01-FR-008",
+      "scenarios": "SCN-025, P-SCN-001, P-SCN-006",
+      "steps": "step4, step1"
+    },
+    {
+      "requirement": "F01-FR-009",
+      "scenarios": "SCN-029, 055, P-SCN-001·003·005",
+      "steps": "step1, 3, 4"
+    },
+    {
+      "requirement": "F01-FR-010",
+      "scenarios": "SCN-082",
+      "steps": "step2"
+    },
+    {
+      "requirement": "F01-FR-011",
+      "scenarios": "SCN-084, 088",
+      "steps": "step1, 2, 3"
+    },
+    {
+      "requirement": "F01-FR-012",
+      "scenarios": "SCN-085",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-FR-013",
+      "scenarios": "SCN-007, 061",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-FR-016",
+      "scenarios": "SCN-055",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-FR-018",
+      "scenarios": "SCN-080, 081",
+      "steps": "step2, step3"
+    },
+    {
+      "requirement": "F01-FR-022",
+      "scenarios": "SCN-072, 073, 075, 076, 078",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-SC-001",
+      "scenarios": "SCN-001",
+      "steps": "step2"
+    },
+    {
+      "requirement": "F01-SC-002",
+      "scenarios": "SCN-025, 029, P-SCN-001",
+      "steps": "step4, step1"
+    },
+    {
+      "requirement": "F01-SC-006",
+      "scenarios": "SCN-061",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-SC-010",
+      "scenarios": "SCN-055",
+      "steps": "step3"
+    },
+    {
+      "requirement": "F01-SC-012",
+      "scenarios": "SCN-072, 073, 075, 076",
+      "steps": "step3"
+    }
+  ],
+  "clarify_decisions": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "T2",
+          "category": "시나리오 일부가 step에 없음",
+          "severity": "MEDIUM",
+          "location": "verification.md(SCN-079·SCN-084 행), phases/1-main/step2.md·step3.md#검증 대상",
+          "summary": "SCN-079·SCN-084의 승인 요청 쪽 화면 확인이 어느 step의 검증 대상에도 없다",
+          "scenario": "결제 결과 화면의 승인 요청이 ORDER_NOT_PAYABLE이나 INVALID_REQUEST를 받는 분기가 step3 변경으로 깨져도 어느 step이 확인하는지 알 수 없다",
+          "conditions": 2,
+          "evidence": "step2 검증 대상은 결제 시작 쪽만, step3에는 SCN-079·084 없음",
+          "same_kind": [
+            "SCN-079",
+            "SCN-084"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step3 검증 대상에 SCN-079·084 승인 요청 쪽을 기존 동작 유지로 더한다",
+          "external": null,
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step3 검증 대상에 F01-SCN-079·084·085의 승인 요청 쪽을 더했다(사용자가 같이 고친다를 고름)"
+          }
+        },
+        {
+          "id": "K1",
+          "category": "응답 순서·결과 하나로 정하기",
+          "severity": "HIGH",
+          "location": "phases/1-main/step3.md#구현 지시 5, data-layer.md#응답 분류, screens.md#화면별 상태, verification.md P-SCN-005",
+          "summary": "승인 요청이 거절된 뒤 나간 결제 상태 조회가 계약 밖 응답을 받으면, 거절 안내를 둘지 오류 화면으로 바꿀지 정해지지 않았다",
+          "scenario": "승인 요청이 PAYMENT_ATTEMPT_CLOSED나 ORDER_NOT_PAYABLE로 거절돼 안내를 보임 → 결제 상태 조회가 나가 계약 밖 응답을 받음 → step3 지시 5를 글자대로 따르면 ErrorPage로 바뀌어 F01-SCN-084·085의 안내와 다시 결제하는 길이 사라지고, 거절을 먼저 보는 구현은 안내가 남아 구현마다 갈린다",
+          "conditions": 2,
+          "evidence": "step3 지시 5에 승인 요청 거절이 조건에 없다. data-layer.md·screens.md 예외는 결과를 모름·결제사 장애뿐. selectView는 rejectedCode를 먼저 본다",
+          "same_kind": [
+            "resend 거절 뒤 조회",
+            "INVALID_REQUEST 거절 뒤 조회",
+            "P-SCN-005·step3 AC가 이 순서를 재현하지 않음"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "승인 요청의 답을 이미 보인 화면은 조회 '그 밖'으로 오류 화면이 되지 않는다고 data-layer.md와 step3에 적고 P-SCN-005에 경우를 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "승인 요청의 답(거절·결제사 장애·받은 상태)을 이미 보인 결제 결과 화면은 결제 상태 조회가 계약 밖 응답을 받아도 오류 화면으로 바꾸지 않고 그 답을 두며 console에 남긴다. data-layer.md '응답 분류', screens.md 오류 화면·보이던 상태 그대로 줄, step3에 반영했다",
+            "reason": "가져온 시나리오가 그 거절에서 더 결제할 수 없음·끝난 결제를 보이라고 약속했고, 오류 화면은 아직 아무 답도 보이지 못한 화면에만 쓰기로 확인받았다. 지금 코드도 거절을 먼저 본다",
+            "evidence": [
+              {
+                "source": "upstream/scenarios.md:93",
+                "quote": "결제할 수 없는 주문이라 결제 시작이나 승인 요청이 다시 주문해야 한다는 거부를 받으면 이 주문은 더 결제할 수 없다고 보인다"
+              },
+              {
+                "source": "upstream/scenarios.md:94",
+                "quote": "중단인 시도로 승인을 요청해 끝난 결제라는 거부를 받으면 이 결제는 끝났다고 보인다"
+              }
+            ],
+            "relies_on": [
+              "PaymentResultPage.tsx의 selectView가 승인 요청의 거절을 결제 상태 조회 결과보다 먼저 본다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-17T02:37:17+09:00",
+            "rechecked_at": "2026-12-17T02:46:40+09:00",
+            "confirmed_at": "2026-12-17T02:46:59.829820+09:00"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "CLAUDE.md/문서 작성(줄 번호 참조)",
+          "severity": "CRITICAL",
+          "location": "phases/1-main/step2.md#관련 문서·구현 지시 2, phases/1-main/step3.md#관련 문서·구현 지시 2",
+          "summary": "step이 verification.md 표를 '첫 줄', '둘째·셋째 줄' 같은 줄 순서로 가리킨다",
+          "scenario": "verification.md 표에 줄을 더하거나 순서를 바꾸고 step은 그대로 두면 developer가 엉뚱한 기준 버전 테스트를 고친다",
+          "conditions": 2,
+          "evidence": "CLAUDE.md '문서 작성' 줄·장 번호 금지. step2 '첫 줄대로 고친다', step3 '둘째·셋째 줄대로 고친다'",
+          "same_kind": [
+            "spec.md#Clarifications '`## 기준 버전 뒤로 바뀐 것`의 마지막 줄'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "표 줄은 내용으로 가리킨다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "step2·step3가 verification.md '기준 버전 플랫폼 시나리오 가운데 바뀌는 것' 표의 줄을 순서가 아니라 그 줄이 적은 기준 버전 동작으로 가리키게 고쳤다. spec.md Clarifications의 '마지막 줄'은 같은 문서 안의 절을 가리키는 결정 기록이라 규칙 대상이 아니어서 두었다",
+            "reason": "저장소 규칙이 다른 문서를 줄 번호로 가리키지 말라고 정해 두었고 내용으로 가리키는 것 말고 다른 안이 없다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md:66",
+                "quote": "다른 문서는 파일이나 절 이름으로 가리킨다. 줄·장 번호는 문서가 조금만 바뀌어도 어긋나므로 쓰지 않는다"
+              }
+            ],
+            "relies_on": [
+              "step 문서는 구현하는 agent가 읽고, spec.md Clarifications는 구현 지시로 쓰이지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-17T02:37:17+09:00",
+            "rechecked_at": "2026-12-17T02:46:40+09:00",
+            "confirmed_at": "2026-12-17T02:46:59.829820+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "plan 밖 파일 변경·예외 처리 경로",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step4.md#구현 지시 2",
+          "summary": "step4가 갇힘이 드러나면 '원인 화면을 고친다'고만 해 plan 밖 화면을 공통 처리 표·기록 없이 고칠 수 있다",
+          "scenario": "주문 내역에서 뒤로 가기 갇힘이 드러나면 developer가 plan에 없는 화면을 제각각 고치고 기록이 남지 않는다",
+          "conditions": 2,
+          "evidence": "step4 지시 2, plan.md 구조 결정",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "'코드를 쓰다 만난 예외' 표대로 처리, 공통 처리를 따르면 기록, plan 밖 파일이면 blocked",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step4 지시 2를 '코드를 쓰다 만난 예외' 표대로 처리하고 plan 밖 파일이면 blocked로 멈추게 바꿨다(사용자가 같이 고친다를 고름)"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "step이 plan에 없는 파일 참조",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step1.md#구현 지시 1, plan.md#구조 결정",
+          "summary": "step1은 새 테스트 파일을 만들게 하는데 plan은 '새 파일은 없다'고 한다",
+          "scenario": "developer마다 테스트 위치가 갈리고 reviewer가 어긋남을 지적한다",
+          "conditions": 1,
+          "evidence": "step1 지시 1, plan.md '새 파일과 새 ADR은 없다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "plan을 소스 파일로 좁히거나 step1에 테스트 파일 이름을 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "plan.md를 '새 소스 파일 없음, 테스트 파일은 step이 정한 곳'으로 좁히고 step1에 새 테스트 파일 이름을 적었다(사용자가 같이 고친다를 고름)"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "common-handling/코드를 쓰다 만난 예외 요약",
+          "severity": "LOW",
+          "location": "phases/1-main/step1.md~step4.md#주의사항",
+          "summary": "멈출 조건 요약에서 '정하지 않아 다른 플랫폼과 함께 정해야 한다'가 빠졌다",
+          "scenario": null,
+          "conditions": 1,
+          "evidence": "step 주의사항 요약과 common-handling.md 표 첫 줄",
+          "same_kind": [],
+          "recommendation_kind": "remove",
+          "recommendation": "요약을 없애고 표만 가리키거나 빠진 조건을 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step 주의사항의 멈출 조건 요약을 지우고 표를 가리키게 했다(사용자가 같이 고친다를 고름)"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "같은 용어를 다른 뜻으로 사용",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#구현 지시 5",
+          "summary": "step3 지시 5의 '그 밖은 지금 화면을 두고'가 분류 이름 '그 밖'과 일반어로 모두 읽힌다",
+          "scenario": "분류 이름으로 읽은 구현자는 '그 밖' 분류면 화면을 두고 console에만 남겨, 상태를 아직 보이지 못한 화면도 오류 화면이 되지 않아 P-SCN-005 첫 줄이 깨진다",
+          "conditions": 1,
+          "evidence": "step3.md 지시 5 '그 밖은 지금 화면을 두고 console에 오류를 남긴다'",
+          "same_kind": [
+            "step3.md 목표"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "지시 5를 두 경우로 나눠 쓰고 '그 밖'을 일반어로 쓰지 않는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step3 구현 지시 5를 오류를 던지는 경우와 화면을 두는 경우로 나눠 쓰고 '그 밖'을 일반어로 쓰지 않았다(사용자가 같이 고친다를 고름)"
+          }
+        },
+        {
+          "id": "CL2",
+          "category": "범위 표현 과장",
+          "severity": "LOW",
+          "location": "phases/1-main/step3.md#목표",
+          "summary": "목표가 완료를 보이던 화면까지 이어 조회하는 것처럼 읽힌다",
+          "scenario": "목표만 읽은 구현자가 완료 화면도 이어 조회할지 헷갈린다. 지시 4가 한정해 갈릴 가능성은 낮다",
+          "conditions": 1,
+          "evidence": "step3.md 목표 '지금 화면을 두고 조회를 이어 간다'",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "목표를 끝나지 않은 상태나 결과를 모르는 화면으로 한정한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step3 목표를 끝나지 않은 상태나 결과를 모르는 화면만 이어 조회한다고 좁혔다(사용자가 같이 고친다를 고름)"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "resolved": [
+        "T2",
+        "CL1",
+        "CL2",
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "K1"
+      ],
+      "findings": [
+        {
+          "id": "T3",
+          "category": "요구 키 표기 오류",
+          "severity": "LOW",
+          "location": "phases/1-main/step3.md#검증 대상(F01-SCN-079 줄)",
+          "summary": "step3의 SCN-079 줄 괄호가 F01-FR-006이나 가져온 시나리오의 요구는 F01-FR-001·F01-FR-003이다",
+          "scenario": "구현자가 괄호를 따라 요구를 거슬러 가면 결제 멱등 키 요구로 가서 시나리오와 맞지 않는다. 테스트와 AC는 같아 구현이 갈라지지 않는다",
+          "conditions": 1,
+          "evidence": "step3 SCN-079 줄 '(F01-FR-006)', upstream/scenarios.md SCN-079 요구 'F01-FR-001, F01-FR-003'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "괄호를 F01-FR-001, F01-FR-003으로 정정한다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step3 F01-SCN-079 줄의 요구를 F01-FR-001, F01-FR-003으로 고쳤다(사용자가 A를 고름)"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "문서 사이 규칙 어긋남",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-003, verification.md#P-SCN-005 와 data-layer.md#응답 분류, screens.md, phases/1-main/step3.md",
+          "summary": "승인 요청의 답을 이미 보인 화면이 결제 상태 조회 '그 밖'을 받을 때, spec.md P-FR-003·verification.md P-SCN-005는 오류 화면 쪽으로 읽히고 data-layer.md·screens.md·step3은 안내를 그대로 둔다",
+          "scenario": "승인 요청 거절을 보이던 화면에서 조회가 계약 밖 응답을 받으면 P-FR-003·P-SCN-005를 따르는 구현은 오류 화면, data-layer·step3을 따르는 구현은 안내를 둔다",
+          "conditions": 2,
+          "evidence": "spec.md P-FR-003 예외 열거, P-SCN-005 첫 문장, data-layer.md 응답 분류",
+          "same_kind": [
+            "plan.md Summary '이미 결제 상태를 보이던 화면은 조회를 이어 간다'"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "예외를 승인 요청의 답까지 넓힌다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "spec.md P-FR-003 예외와 verification.md P-SCN-005, plan.md 요약에 승인 요청의 답을 보이던 화면을 더했다. 설계 검사는 사용자 확인 뒤 --edited로 다시 닫았다(사용자가 A를 고름)"
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "같은 용어를 다른 뜻으로 사용",
+          "severity": "LOW",
+          "location": "phases/1-main/step3.md#목표",
+          "summary": "목표의 '그 밖의 화면은'이 분류 이름 '그 밖'과 겹쳐 읽힌다",
+          "scenario": "목표만 읽은 구현자가 '그 밖' 분류를 받은 화면은 모두 둔다고 읽을 수 있다",
+          "conditions": 1,
+          "evidence": "step3 목표",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "'나머지 화면은'으로 바꾼다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "step3 목표의 '그 밖의 화면은'을 '나머지 화면은'으로 바꿨다(사용자가 A를 고름)"
+          }
+        }
+      ]
+    }
+  ],
+  "closed_at": "2026-12-17T02:47:12.426810+09:00",
+  "fingerprint": {
+    "spec.md": "9ff03c2e43f9",
+    "verification.md": "3aefd498d141",
+    "plan.md": "7e3bac35a550",
+    "screens.md": "6b19d823b326",
+    "data-layer.md": "623e068c8459",
+    "phases/1-main/step1.md": "2f4bece40233",
+    "phases/1-main/step2.md": "6d486156e599",
+    "phases/1-main/step3.md": "a7dbe336d9a9",
+    "phases/1-main/step4.md": "5e5d0ab1d02c",
+    "upstream/contract.md": "7bb52fb1af4a",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "5ec556db76c1",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "58df67bf540e",
+    "upstream/spec.md": "97dad1cc0522"
+  },
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "plan.md",
+      "screens.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-17T02:47:12.413052+09:00"
+  }
+}
