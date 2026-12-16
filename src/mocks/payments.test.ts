@@ -437,7 +437,7 @@ describe('주문 내역', () => {
   it('결제 완료된 주문을 취소하면 전부 취소로 보인다', async () => {
     const { orderId, paymentNumber, amount } = await startOrder()
     await approve(paymentNumber, amount, 'SUCCEEDED').request
-    await orders.cancelMockOrder(BUYER, orderId)
+    await orders.cancelMockOrder(BUYER, orderId, newIdempotencyKey())
 
     expect(await historyOf(orderId)).toMatchObject({ historyStatus: 'CANCELED' })
   })
@@ -650,7 +650,7 @@ describe('주문 멱등 키로 본 결제 뒤 상태', () => {
     await approveAs(BUYER, start.paymentNumber, start.amount, 'SUCCEEDED')
     expect(await statusNow()).toBe('PAID')
 
-    await orders.cancelMockOrder(BUYER, orderId)
+    await orders.cancelMockOrder(BUYER, orderId, newIdempotencyKey())
 
     expect(await statusNow()).toBe('CANCELED')
   })
@@ -687,7 +687,7 @@ describe('회원', () => {
     await approveAs(OTHER_BUYER, start.paymentNumber, start.amount, 'SUCCEEDED')
 
     await expectCode(startFor(orderId), 'ORDER_NOT_FOUND')
-    await expectOrderCode(orders.cancelMockOrder(BUYER, orderId), 'ORDER_NOT_FOUND')
+    await expectOrderCode(orders.cancelMockOrder(BUYER, orderId, newIdempotencyKey()), 'ORDER_NOT_FOUND')
     expect((await orders.getMockOrderHistory(OTHER_BUYER)).orders[0]).toMatchObject({ orderId, historyStatus: 'PAID' })
   })
 
@@ -716,16 +716,16 @@ describe('회원', () => {
     expect(theirStart.amount).toBe(89000)
   })
 
-  it('주문 내역에서 결제 완료 주문을 취소하면 취소로 보이고 재고는 바뀌지 않는다', async () => {
+  it('주문 내역에서 결제 완료 주문을 취소하면 취소로 보이고 재고가 돌아온다', async () => {
     const { orderId } = await placeOrder()
     const start = await startFor(orderId)
     await approveAs(BUYER, start.paymentNumber, start.amount, 'SUCCEEDED')
 
-    await orders.cancelMockOrder(BUYER, orderId)
+    await orders.cancelMockOrder(BUYER, orderId, newIdempotencyKey())
     await orders.getMockInProgressOrder(BUYER)
 
     expect(await historyOf(orderId)).toMatchObject({ historyStatus: 'CANCELED' })
-    expect(stockOf(1)).toBe(48)
+    expect(stockOf(1)).toBe(50)
   })
 })
 

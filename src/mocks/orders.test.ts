@@ -5,6 +5,7 @@ import {
   MOCK_PAYMENT_DEADLINES,
   MOCK_REFUND_MS,
   abandonMockOrder,
+  cancelMockOrder,
   createMockOrder,
   findMockOrder,
   getMockInProgressOrder,
@@ -1013,5 +1014,255 @@ describe('주문 내역 조회', () => {
     changeMockProduct(1, { deleted: true })
     expect(await historyOf(orderId)).toMatchObject({ productName: '바뀐 티셔츠', historyStatus: 'PAID' })
     expect((await getMockOrderDetail(BUYER, orderId)).items[0].productName).toBe('바뀐 티셔츠')
+  })
+})
+
+const cancelKey = () => `cancel-${++keySeq}`
+
+/** 그 주문과 상품 재고를 본떠 둔다. 거부된 취소 뒤 그대로인지 비교한다. */
+const snapshotOf = (orderId: number, email = BUYER) => structuredClone({ order: findMockOrder(email, orderId), stocks: stocks() })
+
+describe('주문 취소', () => {
+  it('일부 취소한 처음부터 있는 주문을 취소하면 전부 취소가 되고, 불성립 환불은 그대로이며 재고를 돌려주지 않는다', async () => {
+    await getMockOrderHistory(BUYER)
+
+    const result = await cancelMockOrder(BUYER, 3, cancelKey())
+
+    expect(result).toEqual({ orderId: 3, status: 'CANCELED', refundStatus: 'PENDING', refundedAmount: 188000, remainingAmount: 0 })
+    const detail = await getMockOrderDetail(BUYER, 3)
+    expect(detail.items.map((i) => [i.quantity, i.cancelledQuantity])).toEqual([
+      [2, 2],
+      [1, 1],
+    ])
+    expect(await shownAs(3)).toEqual({
+      historyStatus: 'CANCELED',
+      cancelRefund: { amount: 257000, status: 'PENDING' },
+      rejectedRefund: { amount: 257000, status: 'SUCCEEDED' },
+    })
+    expect(stocks()).toEqual(INITIAL_STOCKS)
+  })
+
+  it('같은 취소 멱등 키로 다시 보내면 처음 환불 금액과 그 환불의 지금 상태를 받고 아무것도 더 바뀌지 않는다', async () => {
+    const key = cancelKey()
+    await cancelMockOrder(BUYER, 3, key)
+    const before = snapshotOf(3)
+
+    expect(await cancelMockOrder(BUYER, 3, key)).toEqual({
+      orderId: 3,
+      status: 'CANCELED',
+      refundStatus: 'PENDING',
+      refundedAmount: 188000,
+      remainingAmount: 0,
+    })
+    await vi.advanceTimersByTimeAsync(MOCK_REFUND_MS)
+    expect(await cancelMockOrder(BUYER, 3, key)).toMatchObject({ refundStatus: 'SUCCEEDED', refundedAmount: 188000 })
+
+    expect(snapshotOf(3)).toEqual(before)
+  })
+
+  it('취소 환불은 받아들인 취소마다의 환불 금액의 합이고, 하나라도 진행 중이면 진행 중, 모두 완료면 완료다', async () => {
+    const { orderId, totalPrice } = await placePaid([[1, 2]])
+    expect((await shownAs(orderId)).cancelRefund).toBeNull()
+
+    await cancelMockOrder(BUYER, orderId, cancelKey())
+
+    expect((await shownAs(orderId)).cancelRefund).toEqual({ amount: totalPrice, status: 'PENDING' })
+    await vi.advanceTimersByTimeAsync(MOCK_REFUND_MS - 1)
+    expect((await shownAs(orderId)).cancelRefund).toEqual({ amount: totalPrice, status: 'PENDING' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await shownAs(orderId)).cancelRefund).toEqual({ amount: totalPrice, status: 'SUCCEEDED' })
+    expect((await shownAs(3)).cancelRefund).toEqual({ amount: 69000, status: 'SUCCEEDED' })
+  })
+
+  it('취소 응답 뒤 조회한 목록과 주문 상세에 전부 취소와 취소 환불, 취소된 수량이 들어 있다', async () => {
+    const { orderId, totalPrice } = await placePaid([
+      [1, 2],
+      [2, 1],
+    ])
+
+    const result = await cancelMockOrder(BUYER, orderId, cancelKey())
+
+    expect(result).toEqual({ orderId, status: 'CANCELED', refundStatus: 'PENDING', refundedAmount: totalPrice, remainingAmount: 0 })
+    expect(await historyOf(orderId)).toMatchObject({ historyStatus: 'CANCELED', cancelRefund: { amount: totalPrice, status: 'PENDING' } })
+    const detail = await getMockOrderDetail(BUYER, orderId)
+    expect(detail).toMatchObject({ historyStatus: 'CANCELED', cancelRefund: { amount: totalPrice, status: 'PENDING' } })
+    expect(detail.items.map((i) => i.cancelledQuantity)).toEqual([2, 1])
+  })
+
+  it('취소한 주문의 주문 상세마다 취소 환불이 단가 × 취소된 수량의 합이고, 전부 취소인 것과 모든 품목을 다 취소한 것이 같다', async () => {
+    const { orderId } = await placePaid([
+      [1, 1],
+      [2, 2],
+    ])
+    for (const id of [1, 2, 3, orderId]) await cancelMockOrder(BUYER, id, cancelKey())
+
+    const { orders } = await getMockOrderHistory(BUYER)
+    expect(orders).toHaveLength(6)
+    for (const entry of orders) {
+      const detail = await getMockOrderDetail(BUYER, entry.orderId)
+      const cancelled = detail.items.reduce((sum, i) => sum + i.unitPrice * i.cancelledQuantity, 0)
+      expect(detail.cancelRefund?.amount ?? 0).toBe(cancelled)
+      expect(detail.cancelRefund === null).toBe(detail.items.every((i) => i.cancelledQuantity === 0))
+      expect(detail.historyStatus === 'CANCELED').toBe(detail.items.every((i) => i.cancelledQuantity === i.quantity))
+      expect(entry.historyStatus === 'CANCELED').toBe(entry.cancelRefund?.amount === entry.totalPrice)
+    }
+  })
+
+  it('결제 완료 주문의 취소를 받아들이면 취소한 수량만큼 재고가 돌아오고, 같은 키의 재시도와 만료 처리는 재고를 더 바꾸지 않는다', async () => {
+    const { orderId } = await placePaid([
+      [1, 2],
+      [2, 1],
+    ])
+    expect(stocks()).not.toEqual(INITIAL_STOCKS)
+    const key = cancelKey()
+
+    await cancelMockOrder(BUYER, orderId, key)
+    expect(stocks()).toEqual(INITIAL_STOCKS)
+
+    await cancelMockOrder(BUYER, orderId, key)
+    await vi.advanceTimersByTimeAsync(DAY)
+    await getMockProducts()
+    expect(stocks()).toEqual(INITIAL_STOCKS)
+  })
+
+  it('삭제된 상품도 취소한 수량만큼 재고가 돌아온다', async () => {
+    const { orderId } = await placePaid([[1, 2]])
+    changeMockProduct(1, { deleted: true })
+
+    await cancelMockOrder(BUYER, orderId, cancelKey())
+
+    expect(findMockProduct(1)?.stockQuantity).toBe(INITIAL_STOCKS[0])
+  })
+
+  it('처음부터 있는 주문을 취소하면 재고를 돌려주지 않는다', async () => {
+    await cancelMockOrder(BUYER, 1, cancelKey())
+    await cancelMockOrder(BUYER, 2, cancelKey())
+
+    expect(stocks()).toEqual(INITIAL_STOCKS)
+    expect((await shownAs(1)).historyStatus).toBe('CANCELED')
+  })
+
+  it('이미 취소를 받아들인 주문에 다른 취소 멱등 키로 보내면 취소할 수 없는 주문이고 환불과 재고가 그대로다', async () => {
+    const { orderId } = await placePaid([[1, 2]])
+    await cancelMockOrder(BUYER, orderId, cancelKey())
+    const before = snapshotOf(orderId)
+
+    expect(await codeOf(cancelMockOrder(BUYER, orderId, cancelKey()))).toBe('ORDER_NOT_CANCELLABLE')
+
+    expect(snapshotOf(orderId)).toEqual(before)
+  })
+
+  it('결제 완료가 아닌 주문은 확인 중·전부 취소·결제 불성립·보이지 않는 주문 모두 취소할 수 없는 주문이고 그대로다', async () => {
+    const pending = await createMockOrder(BUYER, bodyOf([[1, 1]]), newKey())
+    await pay(pending.orderId, 'PENDING')
+    // 확인 중인 주문이 진행 중이라 결제를 시작하지 않은 주문은 다른 회원으로 만든다
+    const hidden = await createMockOrder(OTHER_BUYER, bodyOf([[2, 1]]), newKey())
+
+    for (const orderId of [pending.orderId, 4, 5]) {
+      const before = snapshotOf(orderId)
+      expect(await codeOf(cancelMockOrder(BUYER, orderId, cancelKey()))).toBe('ORDER_NOT_CANCELLABLE')
+      expect(snapshotOf(orderId)).toEqual(before)
+    }
+    const before = snapshotOf(hidden.orderId, OTHER_BUYER)
+    expect(await codeOf(cancelMockOrder(OTHER_BUYER, hidden.orderId, cancelKey()))).toBe('ORDER_NOT_CANCELLABLE')
+    expect(snapshotOf(hidden.orderId, OTHER_BUYER)).toEqual(before)
+  })
+
+  it('취소 멱등 키가 1~64자가 아니거나 주문 번호가 양의 정수가 아니면 주문이 있는지보다 먼저 잘못된 요청이다', async () => {
+    const { orderId } = await placePaid([[1, 1]], OTHER_BUYER)
+    const before = snapshotOf(orderId, OTHER_BUYER)
+
+    expect(await codeOf(cancelMockOrder(BUYER, orderId, ''))).toBe('INVALID_REQUEST')
+    expect(await codeOf(cancelMockOrder(BUYER, orderId, 'k'.repeat(65)))).toBe('INVALID_REQUEST')
+    for (const badId of [0, -1, 1.5, Number.NaN]) {
+      expect(await codeOf(cancelMockOrder(BUYER, badId, cancelKey()))).toBe('INVALID_REQUEST')
+    }
+    expect(snapshotOf(orderId, OTHER_BUYER)).toEqual(before)
+  })
+
+  it('64자 취소 멱등 키는 받는다', async () => {
+    expect(await cancelMockOrder(BUYER, 1, 'k'.repeat(64))).toMatchObject({ orderId: 1, status: 'CANCELED' })
+  })
+
+  it('다른 회원의 결제 완료 주문과 없는 주문은 찾을 수 없고, 그 주문의 취소된 수량·환불·재고가 그대로다', async () => {
+    const { orderId } = await placePaid([[1, 2]], OTHER_BUYER)
+    const before = snapshotOf(orderId, OTHER_BUYER)
+
+    expect(await codeOf(cancelMockOrder(BUYER, orderId, cancelKey()))).toBe('ORDER_NOT_FOUND')
+    expect(await codeOf(cancelMockOrder(BUYER, 9999, cancelKey()))).toBe('ORDER_NOT_FOUND')
+
+    expect(snapshotOf(orderId, OTHER_BUYER)).toEqual(before)
+    expect((await shownAs(orderId, OTHER_BUYER)).historyStatus).toBe('PAID')
+  })
+
+  it('자기 다른 주문의 취소에 묶인 키로 보내면 키가 다른 주문에 쓰였다는 거부이고, 그 판정은 주문을 찾는 것보다 뒤다', async () => {
+    const key = cancelKey()
+    await cancelMockOrder(BUYER, 1, key)
+    const before = snapshotOf(2)
+
+    expect(await codeOf(cancelMockOrder(BUYER, 2, key))).toBe('CANCEL_IDEMPOTENCY_KEY_CONFLICT')
+    expect(await codeOf(cancelMockOrder(BUYER, 4, key))).toBe('CANCEL_IDEMPOTENCY_KEY_CONFLICT')
+    expect(snapshotOf(2)).toEqual(before)
+
+    const theirs = await placePaid([[1, 1]], OTHER_BUYER)
+    expect(await codeOf(cancelMockOrder(BUYER, theirs.orderId, key))).toBe('ORDER_NOT_FOUND')
+  })
+
+  it('다른 회원의 환불에 묶인 취소 멱등 키로 자기 주문을 취소하면 그 회원의 결과가 아닌 자기 취소를 받는다', async () => {
+    const theirs = await placePaid([[2, 1]], OTHER_BUYER)
+    const key = cancelKey()
+    const theirResult = await cancelMockOrder(OTHER_BUYER, theirs.orderId, key)
+    const { orderId, totalPrice } = await placePaid([[1, 2]])
+
+    const mine = await cancelMockOrder(BUYER, orderId, key)
+
+    expect(mine).toEqual({ orderId, status: 'CANCELED', refundStatus: 'PENDING', refundedAmount: totalPrice, remainingAmount: 0 })
+    expect(mine).not.toEqual(theirResult)
+    expect(await cancelMockOrder(OTHER_BUYER, theirs.orderId, key)).toEqual(theirResult)
+  })
+
+  it('같은 키의 두 취소를 함께 보내면 둘 다 같은 결과이고 환불과 재고가 한 번만 바뀐다', async () => {
+    const { orderId, totalPrice } = await placePaid([[1, 2]])
+    const key = cancelKey()
+
+    const [first, second] = await Promise.all([cancelMockOrder(BUYER, orderId, key), cancelMockOrder(BUYER, orderId, key)])
+
+    expect(first).toEqual(second)
+    expect(first.refundedAmount).toBe(totalPrice)
+    expect(attemptsOf(orderId)[0].refunds).toHaveLength(1)
+    expect(stocks()).toEqual(INITIAL_STOCKS)
+  })
+
+  it('다른 키의 두 취소를 함께 보내면 하나만 받아들여지고 나머지는 취소할 수 없는 주문이며 환불과 재고가 한 번만 바뀐다', async () => {
+    const { orderId, totalPrice } = await placePaid([[1, 2]])
+
+    const results = await Promise.allSettled([
+      cancelMockOrder(BUYER, orderId, cancelKey()),
+      cancelMockOrder(BUYER, orderId, cancelKey()),
+    ])
+
+    const accepted = results.filter((r) => r.status === 'fulfilled')
+    const rejected = results.filter((r) => r.status === 'rejected')
+    expect(accepted).toHaveLength(1)
+    expect(rejected.map((r) => (r.reason as OrderError).code)).toEqual(['ORDER_NOT_CANCELLABLE'])
+    expect(attemptsOf(orderId)[0].refunds.map((r) => r.amount)).toEqual([totalPrice])
+    expect(stocks()).toEqual(INITIAL_STOCKS)
+  })
+
+  it('전부 취소한 주문의 앞 실패 시도에서 승인이 늦게 드러나면 그 시도는 받아들이지 않음이 되고 불성립 환불이 그 승인 금액으로 생긴다', async () => {
+    const { orderId, totalPrice } = await createMockOrder(BUYER, bodyOf([[1, 2]]), newKey())
+    await pay(orderId, 'FAILED_WITH_REASON')
+    await pay(orderId, 'SUCCEEDED')
+    await cancelMockOrder(BUYER, orderId, cancelKey())
+
+    rejectMockPaymentAttempt(attemptsOf(orderId)[0])
+
+    expect(attemptsOf(orderId)[0].payment.status).toBe('REJECTED')
+    expect(await shownAs(orderId)).toEqual({
+      historyStatus: 'CANCELED',
+      cancelRefund: { amount: totalPrice, status: 'PENDING' },
+      rejectedRefund: { amount: totalPrice, status: 'PENDING' },
+    })
+    expect((await getMockOrderDetail(BUYER, orderId)).items.every((i) => i.cancelledQuantity === i.quantity)).toBe(true)
   })
 })
