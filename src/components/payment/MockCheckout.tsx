@@ -53,7 +53,7 @@ export default function MockCheckout({ orderName, amount, onAuthenticated, onAut
 
         <div className="mt-4 flex flex-col gap-1.5">
           <label htmlFor={selectId} className="text-xs text-(--color-muted)">
-            확인 중을 고르면 10초 뒤 확정될 결과
+            확인 중을 고른 뒤의 결과
           </label>
           <select
             id={selectId}
