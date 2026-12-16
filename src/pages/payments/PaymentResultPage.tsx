@@ -25,6 +25,7 @@ const REJECTION_VIEWS = {
 /**
  * 승인 요청과 결제 상태 조회의 답으로 보일 상태를 고른다.
  * `READY`면 기록이 결제사 장애인지, 결과를 모르는 결제인지 순서로 본다.
+ * 조회가 계약에 없는 값을 받으면 그 값으로 상태를 바꾸지 않는다. 보일 것이 아무것도 없을 때만 오류를 던져 오류 화면을 보인다.
  */
 function selectView(approval: Approval, openedAt: number): PaymentResultView {
   const { payment, isSending, record, rejectedCode, isResultUnknown } = approval
@@ -54,7 +55,9 @@ function selectView(approval: Approval, openedAt: number): PaymentResultView {
   if (!payment.isFetchedAfterMount || !payment.isError) return { kind: 'confirming' }
   const failure = classifyPaymentQueryError(payment.error)
   if (failure.kind === 'rejected' && failure.code === 'PAYMENT_NOT_FOUND') return { kind: 'notFound' }
-  return isResultUnknown || isPgUnavailable ? { kind: 'unconfirmed' } : { kind: 'loadFailed' }
+  if (isResultUnknown || isPgUnavailable) return { kind: 'unconfirmed' }
+  if (failure.kind === 'other') throw payment.error
+  return { kind: 'loadFailed' }
 }
 
 /** 주소의 결제 키와 결제창 금액. 둘 중 하나라도 없으면 `null`이다. */

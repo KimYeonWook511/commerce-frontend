@@ -63,6 +63,14 @@ export class PaymentError extends Error {
   }
 }
 
+/** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
+export class MalformedResponseError extends Error {
+  constructor() {
+    super('응답의 모양이 계약과 다릅니다')
+    this.name = 'MalformedResponseError'
+  }
+}
+
 /** 다른 요청에만 있는 `code`도 그 요청에는 계약에 없는 `code`다. */
 export const isContractErrorCode = <R extends PaymentRequestKind>(
   request: R,
@@ -77,7 +85,7 @@ export const parsePaymentStart = (data: unknown): PaymentStart | null => {
   return payment && { ...payment, amount: data.amount as number }
 }
 
-/** 결제 상태 조회의 성공 응답이다. 모양이 어긋나거나 결제 번호가 요청한 것과 다르면 `null`이고 조회가 실패한 것으로 본다. */
+/** 결제 상태 조회의 성공 응답이다. 모양이 어긋나거나 결제 번호가 요청한 것과 다르면 `null`이다. */
 export const parsePayment = (data: unknown, paymentNumber: string): Payment | null => {
   if (!isRecord(data) || data.paymentNumber !== paymentNumber) return null
   return toPayment(data)
@@ -101,13 +109,19 @@ export const classifyStartError = (error: unknown): StartFailure => {
 
 export type PaymentQueryFailure =
   | { kind: 'failed' }
+  | { kind: 'other' }
   | { kind: 'rejected'; code: Exclude<PaymentErrorCode<'get'>, 'INTERNAL_ERROR'> }
 
-/** 응답을 못 받은 것, `INTERNAL_ERROR`, 계약에 없는 `code`는 조회 실패다. */
+/**
+ * 응답을 못 받은 것과 `INTERNAL_ERROR`는 조회 실패다.
+ * 계약에 없는 `code`와 모양이 어긋난 성공 응답은 받은 값을 짐작하지 않도록 그 밖(`other`)이다.
+ */
 export const classifyPaymentQueryError = (error: unknown): PaymentQueryFailure => {
+  if (error instanceof MalformedResponseError) return { kind: 'other' }
   if (!(error instanceof PaymentError)) return { kind: 'failed' }
   const { code } = error
-  if (!isContractErrorCode('get', code) || code === 'INTERNAL_ERROR') return { kind: 'failed' }
+  if (!isContractErrorCode('get', code)) return { kind: 'other' }
+  if (code === 'INTERNAL_ERROR') return { kind: 'failed' }
   return { kind: 'rejected', code }
 }
 
