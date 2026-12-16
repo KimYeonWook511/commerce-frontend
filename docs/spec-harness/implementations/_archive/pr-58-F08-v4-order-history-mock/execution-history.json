@@ -1,0 +1,219 @@
+{
+  "spec": "F08-v4-order-history-mock",
+  "exported_at": "2026-12-16T23:03:05.197756+09:00",
+  "phases": [
+    {
+      "phase": "1-data",
+      "completed_at": "2026-12-16T18:22:36.521489+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-history-contract",
+          "status": "completed",
+          "summary": "src/api/orders.ts에 주문 내역 계약 타입(OrderHistoryStatus·RefundStatus·RefundSummary·OrderHistoryEntry·OrderHistoryPage·OrderHistoryItem·OrderHistoryDetail·OrderCancelResult), 요청별 계약 오류 목록 history·detail·cancel, 성공 응답 검사 parseOrderHistoryPage·parseOrderHistoryDetail(data, orderId)·parseOrderCancelResult(data, orderId)를 더하고, toCancelFailure(OrderFailure<'cancel'>)로 취소의 그 밖(계약에 없는 code·모양이 어긋난 응답)을 { kind: 'retryable', outsideContract: true }로 바꿔 hook이 다시 보내고 logError를 남길 수 있게 한다. 옛 타입과 cancelOrder는 그대로 둔다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:02:50.329232+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "이 step이 정한 범위 밖의 설계 판단 세 가지를 적는다. (1) 취소 오류 분류를 classifyOrderError 안에서 바꾸지 않았다. 대신 toCancelFailure를 따로 두어 이미 나눈 결과(OrderFailure<’cancel’>)를 받게 했다. 이렇게 하면 hook에서 모양이 어긋난 응답을 MalformedResponseError → orderFailureOf → ’other’로 보내는 지금 경로를 그대로 쓰면서, 그 밖을 다시 보낼 수 있음과 같은 갈래로 합칠 수 있다. outsideContract 표시는 ste…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "order-history-mock",
+          "status": "completed",
+          "summary": "주문 mock에 주문 품목 번호·취소된 수량, 결제 시도별 환불 목록(MockRefund, 10초 뒤 완료, 사람이 처리해야 하는 환불은 계속 진행 중), 재고를 줄였는지 표시(stockReserved)를 더하고 canceledAfterPayment를 없앤다. 받아들이지 않음으로 두는 rejectMockPaymentAttempt(확인 중·실패·중단만 받음)를 만들어 결제 mock이 쓰게 하고, getMockOrders를 getMockOrderHistory(email, cursor=null, size=20)·getMockOrderDetail(email, orderId)로 바꿔 구분·환불 요약·나눠 조회하기·입력 제약을 계약대로 돌려준다. 처음부터 있는 주문 다섯 건(주문 번호 1~5, 7일 전부터 하루씩)을 만들고, changeMockProduct가 이름도 바꾸며, cancelMockOrder(email, orderId)는 품목의 취소된 수량을 주문 수량으로 두기만 한다(환불·재고는 step3). useOrders·OrdersPage는 새 응답 모양에 맞추는 만큼만 고쳤다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:11:50.620682+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "data-layer.md는 받아들이지 않음으로 두는 함수가 ’확인 중·실패·중단인 시도만 받는다’고 정한다. 결제 대기(READY)인 시도도 받지 않고 던지도록 했다. 목록 mock의 인자는 문서에 정해져 있지 않아 (email, cursor=null, size=20)으로 두었다. 그래서 hook이 쓰는 호출 [email, null]이 그대로 유지된다. 처음부터 있는 주문이 다섯 건이 되면서 기대가 새 계약과 어긋난 기존 테스트(payments.test·orders.test의 옛 주문 내역 필드, OrdersPage.test의 ’결…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "order-cancel-mock",
+          "status": "completed",
+          "summary": "cancelMockOrder(email, orderId, cancelIdempotencyKey)가 주문 취소의 판정 순서(입력 제약, 회원의 주문, 그 회원의 환불에 묶인 키면 같은 주문은 그 결과·다른 주문은 CANCEL_IDEMPOTENCY_KEY_CONFLICT, PAID가 아니면 ORDER_NOT_CANCELLABLE)대로 기다림 없이 판정해 남은 수량 전부를 취소하고, 완료 시도에 취소 멱등 키를 묶은 mock 환불을 열며, 재고를 줄였던 주문이면 재고를 돌려주고 OrderCancelResult(환불 금액·그 환불의 지금 상태·더 취소할 수 있는 금액)를 돌려준다. useCancelOrder는 부를 때마다 uuid 키를 실어 보내는 만큼만 맞췄고(새 취소 hook은 step4), payments.test.ts는 새 인자와 재고 반환에 맞췄다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:15:07.131716+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "payments.test.ts에 ’취소해도 재고는 바뀌지 않는다’는 예전 기대가 있었다. 이번 step의 설계(취소하면 재고를 돌려준다)에 맞춰 테스트 이름과 기대값(48에서 50)을 바꿨다. 설계에 없는 예외는 만나지 않아 common-handling-checks.md는 그대로 두었다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "order-history-hooks",
+          "status": "completed",
+          "summary": "Replaces useOrders with useOrderHistory (key [...ordersQueryKey(email),'history']) and adds useOrderDetail(orderId) (key [...ordersQueryKey(email),'detail',orderId]). Both check the response shape, retry only on no response or INTERNAL_ERROR (3 times, 3s apart, networkMode always), and expose rejectedCode/isOther. Rebuilds useCancelOrder to return { cancel, isSending, result, rejectedCode, isResultUnknown }. cancel(orderId) returns a promise of CancelOrderOutcome: notSent, or succeeded/rejected/unknown with bySignedInMember. A ref allows one cancel at a time, and the hook remembers each order's cancel idempotency key in a ref until success or a rejection other than UNAUTHORIZED. It resends with the same key on no response, INTERNAL_ERROR or an out-of-contract response, which goes to logError (stack only), and invalidates ordersQueryKey(sender) when done. Removes the old order history types and cancelOrder from src/api/orders.ts. OrdersPage calls useOrderHistory and useCancelOrder once and passes cancel/isSending to each card.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:22:31.677947+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "Did not use common handling for anything the spec leaves undefined, so common-handling-checks.md is unchanged. Choices made: (1) networkMode 'always' for history/detail because data-layer.md says offline counts as no response. (2) Keys are remembered per order number only, as data-layer.md says; ord…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "2-screens",
+      "completed_at": "2026-12-16T18:38:43.731991+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-history-list",
+          "status": "completed",
+          "summary": "주문 내역 목록을 구분 배지·구분 안내·환불 한 줄(src/components/order/OrderHistoryBadge·OrderHistoryNotice·RefundLine, 표기 함수 orderHistoryFormat)로 다시 만들고, 카드의 주문 정보 부분을 /orders/<주문 번호> 링크로, 주문 취소는 링크 밖에 두며, 불러오는 중·주문 없음(상품 목록 링크)·불러오지 못함/요청이 잘못됨(다시 불러오기)·더 불러오기 실패를 보이고 계약에 없는 응답과 로그인 필요 응답은 오류 화면으로 넘긴다. 주문 취소 버튼은 기존처럼 바로 보내는 동작이라 확인·toast는 step3가 붙인다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:27:43.016545+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "설계에 없는 예외는 만나지 않아 common-handling-checks.md는 고치지 않았다. 더 보기가 INVALID_REQUEST를 받은 경우도 screens.md의 ’목록 INVALID_REQUEST → 요청이 잘못됨’을 따라 목록 전체를 그 상태로 보인다. 주문 상세(step2)가 함께 쓰도록 주문한 때·금액 표기를 src/components/order/orderHistoryFormat.ts에 두었다(금액은 locale에 따라 달라지지 않게 toLocaleString(’ko-KR’)). 기존 취소 테스트와 회원 전환 테스트…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "order-detail-page",
+          "status": "completed",
+          "summary": "주문 상세 화면 src/pages/orders/OrderDetailPage.tsx를 PrivateRoute 아래 /orders/:orderId에 둔다. 주문 번호, 주문한 때, 구분 배지와 안내, 품목 표(상품 이름·단가·주문 수량·취소된 수량), 주문 금액, 받은 환불 줄 모두, 주문 내역 링크를 보이고, 결제 완료 주문에만 주문 취소를 둔다. 주문 취소는 목록처럼 바로 보내며 useCancelOrder는 섹션 단에서 부르고, 확인과 toast는 step3가 붙인다. 주소의 번호 칸은 /^[1-9][0-9]*$/일 때만 수로 읽고 아니면 NaN으로 넘긴다. 상태별 화면: 찾을 수 없음·요청이 잘못됨(주문 내역 링크), 불러오지 못함(다시 불러오기·주문 내역 링크·취소 없음). 계약에 없는 응답과 로그인 필요 응답은 오류 화면으로 넘긴다. 테스트는 OrderDetailPage.test.tsx에 두고, router 테스트에 목록과 상세 사이 뒤로·앞으로 가기·새로고침, 결제 결과에서 주문 내역으로 간 뒤 뒤로 가기, 결제 주소와 겹치지 않음을 더한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:31:30.353449+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "주문 취소 자리는 step1 목록과 같은 바로 보내는 버튼으로 두었다. useCancelOrder는 OrderDetailSection에서 부른다. 다시 조회에 실패해 주문 부분이 내려가도 결과를 모르는 취소의 멱등 키를 잃지 않게 하려는 것이다. common-handling-checks.md에 새로 적을 공통 처리는 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "order-cancel-screens",
+          "status": "completed",
+          "summary": "src/components/order/CancelOrderControl.tsx를 더해 목록 카드와 주문 상세의 주문 취소에 확인(취소하기·돌아가기)·보내는 중 막기·결과 toast(성공 문구 둘, 거절 코드별 문구, 결과 모름 경고, 성공이 아니면 페이지가 사라진 뒤에도 앱 안에서 /orders로 가는 '주문 내역' 버튼)를 붙이고, 보낸 회원이 바뀌었거나 보내지 않은 취소면 알리지 않으며, 페이지는 useCancelOrder를 한 번 불러 cancel·isSending만 내려주고 취소의 UNAUTHORIZED만 오류 화면으로 넘긴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-16T18:38:39.302778+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "toast는 라우터 밖 Toaster가 그리므로 component의 useNavigate를 toast action에 넘겼다. react-router 7.15의 data router navigate는 unmount 뒤에도 동작하는 것을 소스로 확인했다. 결과 모름 toast는 실패로 단정하지 않도록 toast.warning, 거절은 toast.error를 썼다. 취소 UNAUTHORIZED는 hook의 rejectedCode를 보고 페이지 render에서 OrderError를 던진다. 같은 tick에 다른 카드 취소하기가 눌려 not…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
