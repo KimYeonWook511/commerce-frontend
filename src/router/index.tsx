@@ -6,6 +6,7 @@ import ProductDetailPage from '../pages/products/ProductDetailPage'
 import LoginPage from '../pages/auth/LoginPage'
 import SignupPage from '../pages/auth/SignupPage'
 import OrdersPage from '../pages/orders/OrdersPage'
+import OrderDetailPage from '../pages/orders/OrderDetailPage'
 import OrderSheetPage from '../pages/orders/OrderSheetPage'
 import PaymentPage from '../pages/payments/PaymentPage'
 import PaymentResultPage from '../pages/payments/PaymentResultPage'
@@ -28,6 +29,7 @@ export const routes: RouteObject[] = [
         element: <PrivateRoute />,
         children: [
           { path: '/orders', element: <OrdersPage /> },
+          { path: '/orders/:orderId', element: <OrderDetailPage /> },
           { path: ORDER_SHEET_PATH, element: <OrderSheetPage /> },
           { path: '/orders/:orderId/payment', element: <PaymentPage /> },
           { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },

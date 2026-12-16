@@ -1,0 +1,18 @@
+{
+  "feature": "F08",
+  "version": "F08-v4",
+  "folder": "features/F08-order-history",
+  "source": {
+    "commit": "417ecf4d5714da33c8dc82afa800c45bdc627e95",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "ca195090e429",
+    "glossary.md": "51596a90495a",
+    "interview.md": "a9d08b589464",
+    "openapi.yaml": "f813ce3aceb6",
+    "scenarios.md": "01566e93d81d",
+    "spec.md": "8afacf068c67"
+  },
+  "imported_at": "2026-12-16T03:10:19.029778+09:00"
+}

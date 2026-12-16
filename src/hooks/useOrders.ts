@@ -1,4 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   OrderError,
@@ -6,10 +7,17 @@ import {
   parseAbandonedOrder,
   parseCreatedOrder,
   parseInProgressOrder,
+  parseOrderCancelResult,
+  parseOrderHistoryDetail,
+  parseOrderHistoryPage,
+  toCancelFailure,
+  type CancelFailure,
   type CreateOrderRequest,
+  type OrderCancelResult,
   type OrderFailure,
   type OrderRequestKind,
 } from '../api/orders'
+import { logError } from '../logError'
 import {
   MOCK_ORDER_OUTCOMES,
   MOCK_PAYMENT_DEADLINES,
@@ -17,8 +25,9 @@ import {
   cancelMockOrder,
   createMockOrder,
   getMockInProgressOrder,
+  getMockOrderDetail,
+  getMockOrderHistory,
   getMockOrderOptions,
-  getMockOrders,
   setMockOrderOptions,
   subscribeMockOrderOptions,
 } from '../mocks/orders'
@@ -36,18 +45,6 @@ const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 const signedIn = (email: string | null): string => {
   if (email === null) throw new OrderError('UNAUTHORIZED')
   return email
-}
-
-export function useOrders() {
-  const email = useMemberEmail()
-
-  return useInfiniteQuery({
-    queryKey: [...ordersQueryKey(email), 'list'],
-    queryFn: ({ pageParam }) => getMockOrders(signedIn(email), pageParam),
-    initialPageParam: null as number | null,
-    getNextPageParam: (lastPage) => lastPage.nextCursor,
-    enabled: email !== null,
-  })
 }
 
 /** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
@@ -145,6 +142,54 @@ const outcomeOf = <R extends OrderRequestKind>(request: R, error: Error | null) 
   }
 }
 
+/** 목록과 주문 상세는 응답을 못 받았거나 `INTERNAL_ERROR`일 때만 3초 간격으로 3번 다시 부르고, 오프라인이어도 미루지 않는다. */
+const requeryOptions = (request: 'history' | 'detail') => ({
+  retry: (failureCount: number, error: Error) =>
+    failureCount < RETRY_LIMIT && orderFailureOf(request, error).kind === 'retryable',
+  retryDelay: RETRY_DELAY_MS,
+  networkMode: 'always' as const,
+})
+
+/** 늦게 만든 주문부터 나눠 받는다. 이어 볼 위치는 앞 응답의 값만 싣고 개수는 싣지 않는다. */
+export function useOrderHistory() {
+  const email = useMemberEmail()
+
+  const query = useInfiniteQuery({
+    queryKey: [...ordersQueryKey(email), 'history'],
+    queryFn: async ({ pageParam }) => {
+      const page = parseOrderHistoryPage(await getMockOrderHistory(signedIn(email), pageParam))
+      if (!page) throw new MalformedResponseError()
+      return page
+    },
+    initialPageParam: null as number | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    enabled: email !== null,
+    ...requeryOptions('history'),
+  })
+
+  const { rejectedCode, isOther } = outcomeOf('history', query.error)
+  return { ...query, rejectedCode, isOther }
+}
+
+/** `orderId`가 양의 정수가 아니면 mock이 `INVALID_REQUEST`로 거절한다. */
+export function useOrderDetail(orderId: number) {
+  const email = useMemberEmail()
+
+  const query = useQuery({
+    queryKey: [...ordersQueryKey(email), 'detail', orderId],
+    queryFn: async () => {
+      const detail = parseOrderHistoryDetail(await getMockOrderDetail(signedIn(email), orderId), orderId)
+      if (!detail) throw new MalformedResponseError()
+      return detail
+    },
+    enabled: email !== null,
+    ...requeryOptions('detail'),
+  })
+
+  const { rejectedCode, isOther } = outcomeOf('detail', query.error)
+  return { ...query, rejectedCode, isOther }
+}
+
 export interface CreateOrderVariables {
   body: CreateOrderRequest
   idempotencyKey: string
@@ -203,14 +248,106 @@ export function useAbandonOrder() {
   return { ...mutation, ...outcomeOf('abandon', mutation.error) }
 }
 
+interface CancelVariables {
+  sender: string | null
+  orderId: number
+  cancelIdempotencyKey: string
+}
+
+export type CancelRejectedCode = Extract<CancelFailure, { kind: 'rejected' }>['code']
+
+type CancelResponse =
+  | { kind: 'succeeded'; result: OrderCancelResult }
+  | { kind: 'rejected'; code: CancelRejectedCode }
+  | { kind: 'unknown' }
+
+/** `cancel`의 결과다. 보내는 중에 부른 취소는 보내지 않고 `notSent`로 끝난다. */
+export type CancelOrderOutcome =
+  | { kind: 'notSent' }
+  | (CancelResponse & {
+      /** 보낸 회원이 지금도 로그인해 있는지다. 로그아웃했거나 다른 회원이면 화면이 결과를 알리지 않는다 */
+      bySignedInMember: boolean
+    })
+
+const cancelFailureOf = (error: unknown) => toCancelFailure(orderFailureOf('cancel', error))
+
+/**
+ * 품목을 싣지 않아 남은 수량 전부를 취소한다. 한 번에 한 취소만 보낸다.
+ * 응답을 못 받았거나 `INTERNAL_ERROR`나 계약에 없는 응답이면 같은 취소 멱등 키로 3초 간격으로 최대 3번 다시 보내고,
+ * 그래도 모르면 그 키를 기억해 다음 `cancel`이 다시 쓴다. 키는 이 hook을 부른 페이지가 떠 있는 동안만 기억한다.
+ * 오프라인이어도 미루지 않고, 페이지가 사라지면 남은 재시도를 보내지 않는다.
+ */
 export function useCancelOrder() {
   const queryClient = useQueryClient()
   const email = useMemberEmail()
+  const mountedRef = useMountedRef()
+  const sendingRef = useRef(false)
+  /** 주문 번호마다 아직 결과를 모르는 취소의 취소 멱등 키 */
+  const keysRef = useRef(new Map<number, string>())
 
-  return useMutation({
-    mutationFn: (orderId: number) => cancelMockOrder(signedIn(email), orderId),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) }),
+  const mutation = useMutation({
+    mutationFn: async ({ sender, orderId, cancelIdempotencyKey }: CancelVariables) => {
+      if (!mountedRef.current) throw new RequestAbandonedError()
+      try {
+        const result = parseOrderCancelResult(
+          await cancelMockOrder(signedIn(sender), orderId, cancelIdempotencyKey),
+          orderId,
+        )
+        if (!result) throw new MalformedResponseError()
+        return result
+      } catch (error) {
+        if (orderFailureOf('cancel', error).kind === 'other') logError(error)
+        throw error
+      }
+    },
+    retry: (failureCount, error) =>
+      mountedRef.current && failureCount < RETRY_LIMIT && cancelFailureOf(error).kind === 'retryable',
+    retryDelay: RETRY_DELAY_MS,
+    networkMode: 'always',
   })
+
+  const { mutateAsync } = mutation
+  const cancel = useCallback(
+    async (orderId: number): Promise<CancelOrderOutcome> => {
+      // 렌더된 값은 응답 전에 다시 부른 것을 막지 못한다.
+      if (sendingRef.current) return { kind: 'notSent' }
+      sendingRef.current = true
+      const sender = email
+      const keys = keysRef.current
+      const cancelIdempotencyKey = keys.get(orderId) ?? uuidv4()
+      keys.set(orderId, cancelIdempotencyKey)
+
+      let outcome: CancelResponse
+      try {
+        const result = await mutateAsync({ sender, orderId, cancelIdempotencyKey })
+        keys.delete(orderId)
+        outcome = { kind: 'succeeded', result }
+      } catch (error) {
+        const failure = cancelFailureOf(error)
+        if (failure.kind === 'rejected') {
+          // 로그인 필요 응답은 서버가 취소를 따지기 전에 거절한 것이라 키를 남긴다.
+          if (failure.code !== 'UNAUTHORIZED') keys.delete(orderId)
+          outcome = { kind: 'rejected', code: failure.code }
+        } else {
+          outcome = { kind: 'unknown' }
+        }
+      } finally {
+        sendingRef.current = false
+      }
+      void queryClient.invalidateQueries({ queryKey: ordersQueryKey(sender) })
+      return { ...outcome, bySignedInMember: sender !== null && useAuthStore.getState().user?.email === sender }
+    },
+    [email, mutateAsync, queryClient],
+  )
+
+  const failure = mutation.error ? cancelFailureOf(mutation.error) : null
+  return {
+    cancel,
+    isSending: mutation.isPending,
+    result: mutation.data,
+    rejectedCode: failure?.kind === 'rejected' ? failure.code : null,
+    isResultUnknown: failure?.kind === 'retryable',
+  }
 }
 
 /** 주문서의 mock 결제 기한과 mock 주문 결과의 목록, 지금 고른 값, 고르기다. 서버를 연결할 때 지운다. */

@@ -89,7 +89,7 @@ export interface MockProduct extends Product {
   deleted: boolean
 }
 
-export type MockProductChange = Partial<Pick<MockProduct, 'price' | 'status' | 'stockQuantity' | 'deleted'>>
+export type MockProductChange = Partial<Pick<MockProduct, 'name' | 'price' | 'status' | 'stockQuantity' | 'deleted'>>
 
 let products: MockProduct[] = []
 
@@ -111,7 +111,7 @@ resetMockProducts()
 export const findMockProduct = (productId: number): MockProduct | undefined =>
   products.find((p) => p.productId === productId)
 
-/** 상품의 재고 수량·판매 상태·가격·삭제됨 표시를 바꾼다. `stockQuantity: undefined`는 재고 정보가 없는 상품이다. */
+/** 상품의 이름·재고 수량·판매 상태·가격·삭제됨 표시를 바꾼다. `stockQuantity: undefined`는 재고 정보가 없는 상품이다. */
 export function changeMockProduct(productId: number, change: MockProductChange): void {
   const product = findMockProduct(productId)
   if (!product) throw new Error('상품을 찾을 수 없습니다')

@@ -1,92 +1,92 @@
 import { motion } from 'framer-motion'
-import { toast } from 'sonner'
-import { type OrderStatus, type OrderSummary } from '../../api/orders'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { OrderError, type OrderHistoryEntry } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
-import Badge from '../../components/ui/Badge'
+import CancelOrderControl from '../../components/order/CancelOrderControl'
+import OrderHistoryBadge from '../../components/order/OrderHistoryBadge'
+import OrderHistoryNotice from '../../components/order/OrderHistoryNotice'
+import RefundLine from '../../components/order/RefundLine'
+import { formatOrderedAt, formatWon } from '../../components/order/orderHistoryFormat'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Spinner from '../../components/ui/Spinner'
-import { useCancelOrder, useOrders } from '../../hooks/useOrders'
+import { useCancelOrder, useOrderHistory, type CancelOrderOutcome } from '../../hooks/useOrders'
 
-interface StatusBadge {
-  label: string
-  variant: 'default' | 'success' | 'danger'
+interface OrderCardProps {
+  order: OrderHistoryEntry
+  cancel: (orderId: number) => Promise<CancelOrderOutcome>
+  isCancelling: boolean
 }
 
-const STATUS_BADGES: Record<OrderStatus, StatusBadge> = {
-  INIT: { label: '결제 전', variant: 'default' },
-  RECEIVED: { label: '주문접수', variant: 'default' },
-  PAID: { label: '결제완료', variant: 'success' },
-  COMPLETED: { label: '처리완료', variant: 'success' },
-  CANCELED: { label: '취소됨', variant: 'danger' },
-}
-
-function getBadge({ status, paymentStatus }: OrderSummary): StatusBadge {
-  if (status === 'INIT' && paymentStatus === 'PENDING') return { label: '결제 확인 중', variant: 'default' }
-  return STATUS_BADGES[status]
-}
-
-function formatDate(isoString: string): string {
-  const d = new Date(isoString)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}.${m}.${day}`
-}
-
-function OrderCard({ order }: { order: OrderSummary }) {
-  const { mutateAsync: cancelOrder, isPending } = useCancelOrder()
-  const badge = getBadge(order)
-
-  const handleCancel = () => {
-    // mutate의 callback은 화면을 떠나면 불리지 않아 promise로 알린다
-    cancelOrder(order.orderId).then(
-      () => toast.success('주문이 취소되었습니다'),
-      () => toast.error('주문을 취소하지 못했습니다'),
-    )
-  }
-
+/** 주문 정보 부분만 주문 상세 링크이고, 주문 취소는 링크 밖에 둔다. */
+function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
   return (
-    <div className="border border-(--color-border) rounded-(--radius-lg) p-5">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm text-(--color-muted)">{formatDate(order.orderedAt)}</span>
-        <Badge variant={badge.variant}>{badge.label}</Badge>
+    <article className="flex flex-col gap-3 border border-(--color-border) rounded-(--radius-lg) p-5">
+      <div className="flex items-start justify-between gap-3">
+        <Link to={`/orders/${order.orderId}`} className="flex flex-1 flex-col gap-1 hover:opacity-80">
+          <span className="text-sm text-(--color-muted)">{formatOrderedAt(order.orderedAt)}</span>
+          <span className="text-sm text-(--color-primary)">
+            {order.productName}
+            {order.itemCount > 1 && <span className="text-(--color-muted) ml-2">외 {order.itemCount - 1}건</span>}
+          </span>
+          <span className="text-sm font-semibold">{formatWon(order.totalPrice)}</span>
+        </Link>
+        <OrderHistoryBadge status={order.historyStatus} />
       </div>
+      <OrderHistoryNotice status={order.historyStatus} />
+      {order.historyStatus === 'CANCELED' && order.cancelRefund && (
+        <RefundLine kind="cancel" refund={order.cancelRefund} />
+      )}
+      {order.rejectedRefund && <RefundLine kind="rejected" refund={order.rejectedRefund} />}
+      {order.historyStatus === 'PAID' && (
+        <div className="flex justify-end border-t border-(--color-border) pt-3">
+          <CancelOrderControl orderId={order.orderId} cancel={cancel} isSending={isCancelling} />
+        </div>
+      )}
+    </article>
+  )
+}
 
-      <p className="text-sm text-(--color-primary) mb-4">
-        {order.productName}
-        {order.itemCount > 1 && (
-          <span className="text-(--color-muted) ml-2">외 {order.itemCount - 1}건</span>
-        )}
-      </p>
+function Loading() {
+  return (
+    <div role="status" aria-label="불러오는 중" className="flex justify-center py-20">
+      <Spinner />
+    </div>
+  )
+}
 
-      <div className="flex items-center justify-between border-t border-(--color-border) pt-3">
-        <span className="text-sm font-semibold">총 {order.totalPrice.toLocaleString()}원</span>
-        {order.status === 'PAID' && (
-          <Button variant="secondary" size="sm" loading={isPending} onClick={handleCancel}>
-            주문 취소
-          </Button>
-        )}
-      </div>
+function Reload({ message, onReload }: { message: string; onReload: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-20 text-center">
+      <p className="text-(--color-muted)">{message}</p>
+      <Button variant="secondary" onClick={onReload}>
+        다시 불러오기
+      </Button>
     </div>
   )
 }
 
 function OrderListSection() {
-  const { data, isLoading, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
-    useOrders()
+  const history = useOrderHistory()
+  const { cancel, isSending, rejectedCode: cancelRejectedCode } = useCancelOrder()
+  // 다시 조회하는 동안에는 isFetchNextPageError가 풀리므로, 마지막 실패가 더 보기였는지 기억해 둔다.
+  const [moreFailed, setMoreFailed] = useState(false)
 
-  if (isLoading) {
-    return (
-      <div className="flex justify-center py-20">
-        <Spinner />
-      </div>
-    )
-  }
+  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
+  if (history.isOther || history.rejectedCode === 'UNAUTHORIZED') throw history.error
+  // 취소의 다른 거절은 toast로 알리고, 로그인 필요 응답만 오류 화면으로 넘긴다.
+  if (cancelRejectedCode === 'UNAUTHORIZED') throw new OrderError('UNAUTHORIZED')
 
-  if (!data) {
-    return <div className="py-20 text-center text-(--color-muted)">주문 내역을 불러오지 못했습니다.</div>
-  }
+  const { data, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = history
+  if (!isFetching && moreFailed !== isFetchNextPageError) setMoreFailed(isFetchNextPageError)
+  // 더 보기만 실패했으면 받은 주문을 그대로 둔다.
+  const loadFailed = history.isError && !(isFetching ? moreFailed : isFetchNextPageError)
+  const reload = () => void history.refetch()
+
+  if (history.isPending || (loadFailed && isFetching)) return <Loading />
+  if (loadFailed && history.rejectedCode === 'INVALID_REQUEST') return <Reload message="요청이 잘못됐습니다." onReload={reload} />
+  if (loadFailed || !data) return <Reload message="주문 내역을 불러오지 못했습니다." onReload={reload} />
 
   const orders = data.pages.flatMap((page) => page.orders)
 
@@ -95,7 +95,7 @@ function OrderListSection() {
       <EmptyState
         title="주문 내역이 없습니다"
         description="아직 주문하신 상품이 없어요."
-        action={{ label: '쇼핑하러 가기', href: '/' }}
+        action={{ label: '상품 목록', href: '/' }}
       />
     )
   }
@@ -103,7 +103,7 @@ function OrderListSection() {
   return (
     <div className="flex flex-col gap-4">
       {orders.map((order) => (
-        <OrderCard key={order.orderId} order={order} />
+        <OrderCard key={order.orderId} order={order} cancel={cancel} isCancelling={isSending} />
       ))}
       {isFetchNextPageError && (
         <p className="text-center text-sm text-(--color-muted)">주문을 더 불러오지 못했습니다.</p>
