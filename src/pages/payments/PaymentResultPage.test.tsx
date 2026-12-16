@@ -832,6 +832,27 @@ describe('결과별 화면', () => {
     expect(shown('돌려드릴 금액 29,000원')).toBe(true)
   })
 
+  it('mock 결제창에서 확인 중과 확정되지 않음을 고르면 1시간이 넘게 지나도 확인 중과 주문 내역 링크를 보이고 3초 간격으로 조회를 이어 간다', async () => {
+    runMocksAsIs()
+    const { buyer, paymentNumber, withKey } = await startRealPayment()
+    renderResult({ route: withKey('PENDING', 'UNSETTLED') })
+    await advance(0)
+    expect(shown(TEXT.pendingDetail)).toBe(true)
+
+    await advance(60 * 60 * 1000 + 60_000)
+    expect(shown(TEXT.pendingDetail)).toBe(true)
+    expect(ordersLinks().length).toBeGreaterThan(0)
+    expect(repayButton()).toBeNull()
+    const calls = getPayment.mock.calls.length
+    expect(calls).toBeGreaterThan(1_200)
+
+    await advance(3_000)
+    expect(getPayment).toHaveBeenCalledTimes(calls + 1)
+    expect(getPayment).toHaveBeenLastCalledWith(buyer, paymentNumber)
+    expect(shown(TEXT.pendingDetail)).toBe(true)
+    expect(approve).toHaveBeenCalledTimes(1)
+  })
+
   it('받아들이지 않음은 실패와 구분되는 안내와 돌려줄 금액, 다시 결제하는 부분과 주문 내역 링크를 보인다', async () => {
     getPayment.mockResolvedValue(REJECTED)
     renderResult()
