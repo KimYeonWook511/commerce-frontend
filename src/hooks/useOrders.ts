@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   OrderError,
@@ -208,7 +209,7 @@ export function useCancelOrder() {
   const email = useMemberEmail()
 
   return useMutation({
-    mutationFn: (orderId: number) => cancelMockOrder(signedIn(email), orderId),
+    mutationFn: (orderId: number) => cancelMockOrder(signedIn(email), orderId, uuidv4()),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ordersQueryKey(email) }),
   })
 }

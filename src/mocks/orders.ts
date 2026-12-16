@@ -2,12 +2,12 @@ import {
   ORDER_SOURCES,
   OrderError,
   type AbandonedOrder,
-  type CancelOrderResult,
   type CreateOrderRequest,
   type CreatedOrder,
   type CreatedOrderStatus,
   type InProgressOrder,
   type InProgressOrderItem,
+  type OrderCancelResult,
   type OrderHistoryDetail,
   type OrderHistoryEntry,
   type OrderHistoryPage,
@@ -576,19 +576,67 @@ export async function abandonMockOrder(email: string, orderId: number): Promise<
   return { orderId, status: 'CANCELED' }
 }
 
-/** 주문 내역의 결제 완료 주문 취소다. 품목마다 남은 수량을 모두 취소된 것으로 두고, 환불과 재고는 바꾸지 않는다. */
-export async function cancelMockOrder(email: string, orderId: number): Promise<CancelOrderResult> {
+interface MockCancelOf {
+  order: MockOrder
+  attempt: MockPaymentAttempt
+  refund: MockRefund
+}
+
+/** 요청한 회원의 환불 가운데 그 취소 멱등 키가 묶인 것이다. 남의 환불에 묶인 키는 없는 것과 같다. */
+const findMockCancel = (email: string, cancelIdempotencyKey: string): MockCancelOf | undefined => {
+  for (const order of ordersOf(email)) {
+    for (const attempt of order.attempts) {
+      const refund = attempt.refunds.find((r) => r.cancelIdempotencyKey === cancelIdempotencyKey)
+      if (refund) return { order, attempt, refund }
+    }
+  }
+  return undefined
+}
+
+/** 환불 금액은 그 취소로 연 환불의 금액이고, 나머지는 지금 값이다. 더 취소할 수 있는 금액은 승인 금액에서 그 시도의 환불 합을 뺀다. */
+const toCancelResult = ({ order, attempt, refund }: MockCancelOf, now: number): OrderCancelResult => ({
+  orderId: order.orderId,
+  status: mockOrderStatus(order, now) === 'PAID' ? 'PAID' : 'CANCELED',
+  refundStatus: isRefundPending(refund, now) ? 'PENDING' : 'SUCCEEDED',
+  refundedAmount: refund.amount,
+  remainingAmount: attempt.amount - attempt.refunds.reduce((sum, r) => sum + r.amount, 0),
+})
+
+/**
+ * 주문 취소를 받을 때의 판정 순서로 따진다. 품목을 고르지 않아 남은 수량 전부를 취소한다. 로그인 확인은 mock에서 하지 않는다.
+ * 같은 취소 멱등 키가 판정과 반영 사이에 끼어 환불이 두 번 열리지 않도록 기다림 없이 한 번에 끝낸다.
+ */
+export async function cancelMockOrder(
+  email: string,
+  orderId: number,
+  cancelIdempotencyKey: string,
+): Promise<OrderCancelResult> {
   settleMockOrders()
+  const validKey =
+    typeof cancelIdempotencyKey === 'string' && cancelIdempotencyKey.length >= 1 && cancelIdempotencyKey.length <= 64
+  if (!validKey || !isPositiveInteger(orderId)) throw new OrderError('INVALID_REQUEST')
   const order = findMockOrder(email, orderId)
   if (!order) throw new OrderError('ORDER_NOT_FOUND')
-  if (mockOrderStatus(order) !== 'PAID') throw new Error('주문을 취소할 수 없습니다')
 
-  for (const item of order.items) item.cancelledQuantity = item.quantity
-  return {
-    orderId,
-    status: 'CANCELED',
-    refundStatus: 'SUCCEEDED',
-    refundedAmount: order.totalPrice,
-    remainingAmount: 0,
+  const now = Date.now()
+  const bound = findMockCancel(email, cancelIdempotencyKey)
+  if (bound) {
+    if (bound.order !== order) throw new OrderError('CANCEL_IDEMPOTENCY_KEY_CONFLICT')
+    return toCancelResult(bound, now)
   }
+  const attempt = order.attempts.find((a) => a.payment.status === 'SUCCEEDED')
+  if (!attempt || mockOrderStatus(order, now) !== 'PAID') throw new OrderError('ORDER_NOT_CANCELLABLE')
+
+  let amount = 0
+  for (const item of order.items) {
+    const quantity = item.quantity - item.cancelledQuantity
+    item.cancelledQuantity = item.quantity
+    amount += item.unitPrice * quantity
+    if (!order.stockReserved || quantity === 0) continue
+    const product = findMockProduct(item.productId)
+    if (product) changeMockProduct(item.productId, { stockQuantity: (product.stockQuantity ?? 0) + quantity })
+  }
+  const refund: MockRefund = { amount, openedAt: now, manual: false, cancelIdempotencyKey }
+  attempt.refunds.push(refund)
+  return toCancelResult({ order, attempt, refund }, now)
 }
