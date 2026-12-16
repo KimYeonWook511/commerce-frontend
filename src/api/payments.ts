@@ -69,7 +69,7 @@ export const isContractErrorCode = <R extends PaymentRequestKind>(
   code: string,
 ): code is PaymentErrorCode<R> => (PAYMENT_ERROR_CODES[request] as readonly string[]).includes(code)
 
-/** 모양이 어긋나면 `null`이다. 결제창을 열지 않고 같은 결제 멱등 키로 다시 보내지도 않는다. */
+/** 모양이 어긋나면 `null`이다. 결제창을 열지 않고 응답을 못 받은 것과 같이 같은 결제 멱등 키로 다시 보낸다. */
 export const parsePaymentStart = (data: unknown): PaymentStart | null => {
   if (!isRecord(data) || typeof data.paymentNumber !== 'string' || data.paymentNumber === '') return null
   if (!Number.isSafeInteger(data.amount) || (data.amount as number) <= 0) return null
@@ -89,14 +89,14 @@ export type StartFailure =
   | { kind: 'rejected'; code: Exclude<PaymentErrorCode<'start'>, 'INTERNAL_ERROR'> }
 
 /**
- * 응답을 못 받았거나 `INTERNAL_ERROR`면 같은 결제 멱등 키로 다시 보낼 수 있다(`retryable`).
- * 계약에 없는 `code`는 다시 보내지 않는다(`unknown`).
+ * 응답을 못 받았거나 `INTERNAL_ERROR`이거나 계약에 없는 `code`면 같은 결제 멱등 키로 다시 보낼 수 있다(`retryable`).
+ * 계약에 없는 `code`도 서버에 결제 시도가 생겼을 수 있어 응답을 못 받은 것과 같이 다룬다.
  */
 export const classifyStartError = (error: unknown): StartFailure => {
   if (!(error instanceof PaymentError)) return { kind: 'retryable' }
   const { code } = error
-  if (!isContractErrorCode('start', code)) return { kind: 'unknown' }
-  return code === 'INTERNAL_ERROR' ? { kind: 'retryable' } : { kind: 'rejected', code }
+  if (!isContractErrorCode('start', code) || code === 'INTERNAL_ERROR') return { kind: 'retryable' }
+  return { kind: 'rejected', code }
 }
 
 export type PaymentQueryFailure =

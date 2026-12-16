@@ -75,13 +75,15 @@ class StartAbandonedError extends Error {
 
 export type StartPaymentVariables = PaymentStartRequest & { idempotencyKey: string }
 
-const toStartFailure = (error: unknown): StartFailure =>
-  error instanceof MalformedResponseError || error instanceof StartAbandonedError
-    ? { kind: 'unknown' }
-    : classifyStartError(error)
+/** 모양이 어긋난 성공 응답은 응답을 못 받은 것과 같이 다시 보낼 수 있다. */
+const toStartFailure = (error: unknown): StartFailure => {
+  if (error instanceof StartAbandonedError) return { kind: 'unknown' }
+  if (error instanceof MalformedResponseError) return { kind: 'retryable' }
+  return classifyStartError(error)
+}
 
 /**
- * 응답을 못 받았거나 `INTERNAL_ERROR`면 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보낸다.
+ * 응답을 못 받았거나 `INTERNAL_ERROR`, 계약에 없는 `code`, 모양이 어긋난 성공 응답을 받으면 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보낸다.
  * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 남은 재시도를 보내지 않는다.
  */
 export function useStartPayment() {
