@@ -1,0 +1,693 @@
+{
+  "generated_at": "2026-12-16T17:37:07+09:00",
+  "round": 3,
+  "round_kind": "닫기 전",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "SCN-018·029는 주문 서버 연결 구현 spec 몫",
+      "서버가 확인하는 부분 제외",
+      "P-FR-007은 작업 규칙",
+      "P-SCN-011과 브라우저 확인은 Execution 뒤 사람 확인",
+      "출시 후 지표 완료 기준 없음",
+      "시나리오 없는 확인 세 줄은 plan.md 근거 있음",
+      "활성 방법론 없음"
+    ],
+    "domain": [
+      "mock 주문 상태 기계 닫힘",
+      "결제 시도 상태 기계 닫힘",
+      "mock 환불 상태 기계 닫힘",
+      "취소 뒤 만료 재고 이중 반환 막힘",
+      "식별·유일성 정해짐",
+      "위험영역 유동 표시 없음",
+      "불변 시나리오 step대로 만족 가능",
+      "키 기억 범위는 P-FR-005에서 정함"
+    ],
+    "concurrency": [
+      "로컬 커밋 없음",
+      "외부 호출 트랜잭션 해당 없음",
+      "재시도가 F02 요청 규칙 안",
+      "환불 두 번 열림 없음",
+      "연달아 누름 막힘(ref, 보내지 않음 값)",
+      "경합 재현 테스트 있음(1-data step3·4, 2-screens step3)",
+      "회원 전환 중 키 문제 없음",
+      "조회 재시도 정책 있음",
+      "MEDIUM 이하 참고: 취소 성공 직후 다시 조회 전 다시 누르면 ORDER_NOT_CANCELLABLE 안내가 하나 더 뜸, 취소용이 아닌 F02 코드를 결과 모름으로 다룸(해 없음)"
+    ],
+    "access": [
+      "호출 주체 정해짐(PrivateRoute, signedIn)",
+      "신원: mock은 auth store 이메일, 토큰은 주문 서버 연결 spec",
+      "식별자만 알면 보이는 경로 없음(SCN-019·031)",
+      "목록 소유자로 걸러짐",
+      "취소 소유 확인 있음(1-data step3)",
+      "앞 회원 결과 넘어가지 않음(P-SCN-012)",
+      "toast 버튼은 /orders로만",
+      "운영자 엔드포인트 범위 밖"
+    ],
+    "rules": [
+      "레이어·의존 방향 위반 없음",
+      "기기 저장 위반 없음",
+      "금전 안전 지킴",
+      "공통 처리 위반 없음",
+      "가져온 요구 약화 없음",
+      "plan 밖 파일 참조 없음",
+      "계약 밖 상대 동작 의존 없음",
+      "MEDIUM 이하 참고: 2-screens step3가 toast 방식 예로 OrderSheetPage.tsx를 가리키지만 그 파일은 toast를 쓰지 않는다",
+      "활성 방법론 없음"
+    ],
+    "clarity": [
+      "거의 같은·충돌 요구 없음, 재시도·키·연달아 누름·주문 번호 규칙 일치",
+      "보안·성능 형용사 없음",
+      "미해소 표시 없음",
+      "AC와 지시 일치",
+      "step 순서 모순 없음",
+      "닫기 전 회차라 MEDIUM 이하 올리지 않음"
+    ]
+  },
+  "coverage": "F08-FR-001~010, SC-001~006, P-FR-001~006 모두 시나리오와 step이 있다. P-FR-007은 작업 규칙, SCN-018·029는 주문 서버 연결 구현 spec 몫",
+  "resolved": [
+    "D3",
+    "C3",
+    "C4",
+    "CC2",
+    "D3"
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "R1",
+          "category": "공통 처리 규약",
+          "severity": "CRITICAL",
+          "location": "spec.md#공통 처리로 정한 상황, screens.md#주문 취소, screens.md#계약 오류 → 화면 반응",
+          "summary": "화면을 떠난 뒤에도 뜨는 취소 결과 toast(결과를 모름·ORDER_NOT_FOUND·ORDER_NOT_CANCELLABLE)에 공통 처리 유형이 요구하는 링크·안내가 없다",
+          "scenario": "취소하기를 누르고 응답 대기 중 상품 목록으로 가면 남은 재시도가 나가지 않아 결과를 모름으로 끝나고, 상품 목록에 '확인하지 못했습니다' toast만 링크 없이 뜬다",
+          "evidence": "common-handling.md 유형 표; screens.md 주문 취소 promise 알림; data-layer.md 화면이 사라지면 재시도 중단; OrderSheetPage CREATE_UNKNOWN_NOTICE는 링크를 단다",
+          "same_kind": [
+            "ORDER_NOT_FOUND toast 돌아갈 링크 없음",
+            "ORDER_NOT_CANCELLABLE 등 toast 할 수 있는 일 안내 없음"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "페이지 밖에서도 뜰 수 있는 취소 toast에 주문 내역 또는 주문 상세 링크를 달고 화면 테스트로 확인한다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"toast에 주문 내역 버튼\"을 골랐다. 성공이 아닌 취소 toast에 누르면 /orders로 가는 버튼을 단다. spec.md는 설계 검사 뒤 고정이라 screens.md '주문 취소'와 2-screens step3에 적었다"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "검증 대상 누락(불변 시나리오 일부)",
+          "severity": "HIGH",
+          "location": "phases/1-data/step2.md#검증 대상, phases/1-data/step3.md#검증 대상",
+          "summary": "SCN-010의 '모두 취소해도 불성립 환불이 그대로'가 어느 step의 검증 대상에도 없다. SCN-019·002·003의 일부 확인 문장도 step 줄에서 빠졌다.",
+          "scenario": "받아들이지 않음 시도가 있는 시드 주문을 취소할 때 환불을 합치거나 덮어쓰는 버그가 있어도 그 경우를 시험하는 테스트가 만들어지지 않아 AC가 통과한다.",
+          "evidence": "verification.md F08-SCN-010; 1-data/step2 SCN-010 줄; 1-data/step3 검증 대상에 SCN-010 없음",
+          "same_kind": [
+            "F08-SCN-019 서버가 준 적 없는 이어 볼 위치",
+            "F08-SCN-002 만료·포기 뒤에도 같다",
+            "F08-SCN-003 앞 시도·만료 시점이 지나도 PENDING"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "1-data/step3 검증 대상에 SCN-010을 더하고 나머지 step 줄도 verification.md 확인 문장을 빠짐없이 담게 맞춘다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"step 줄을 다 옮김\"을 골랐다. step 검증 대상을 verification.md 확인 문장대로 옮기고 1-data step3에 SCN-010을 더했다"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "step이 plan 밖 파일을 참조",
+          "severity": "HIGH",
+          "location": "phases/1-data/step4.md#Acceptance Criteria",
+          "summary": "옛 타입 제거 grep이 무관한 결제 component OrderSummary에 걸려 늘 실패한다",
+          "scenario": "옛 타입을 지워도 src/components/payment/OrderSummary.tsx에 grep이 걸려 AC 실패 → blocked이거나 plan 밖 결제 component 이름을 바꾼다",
+          "evidence": "step4 AC grep; src/components/payment/OrderSummary.tsx",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "grep을 지우려는 정의만 겨냥하게 좁힌다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"정의만 찾게 좁힘\"을 골랐다. src/api/orders.ts와 src/hooks/useOrders.ts의 옛 정의만 찾는다"
+          }
+        },
+        {
+          "id": "T2",
+          "category": "step 대응 없는 플랫폼 시나리오",
+          "severity": "MEDIUM",
+          "location": "verification.md#P-SCN-011",
+          "summary": "브라우저 확인만 있는 P-SCN-011이 어느 step 검증 대상에도 없다",
+          "scenario": "브라우저 확인 목록을 만들 때 P-SCN-011이 빠진다",
+          "evidence": "어느 step에도 P-SCN-011 없음",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "2-screens/step3 검증 대상에 'Execution 뒤 사람이 하는 브라우저 확인'으로 적는다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 2-screens step3에 Execution 뒤 브라우저 확인 줄"
+          }
+        },
+        {
+          "id": "CC1",
+          "category": "연달아 누름/동시 호출 검증",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step4.md#구현 지시·검증 대상, phases/1-data/step3.md#검증 대상, data-layer.md#요청 규칙 지키기",
+          "summary": "'한 번에 한 취소만 보낸다'를 무엇으로 지키는지 정해지지 않았고, 같은 순간 두 번 부르는 경우를 hook·mock 테스트가 재현하지 않아 확인이 화면 테스트뿐이다",
+          "scenario": "렌더된 isPending만으로 막으면 pending 알림이 setTimeout(0)으로 미뤄져 빠른 두 번 누름이 cancel을 두 번 부를 수 있다. 키를 결과를 모를 때만 저장하면 두 번째는 새 키라 성공과 '취소할 수 없는 주문' 안내가 함께 뜬다. 환불은 하나지만 '요청은 한 번'이 깨지고 userEvent 화면 테스트는 통과할 수 있다",
+          "evidence": "step4 지시 3; data-layer.md 'hook'; '요청 규칙 지키기' 키 저장 시점 미정; step3 주의사항의 await 금지가 테스트로 확인되지 않음",
+          "same_kind": [
+            "step3: mock 취소 두 호출 동시 테스트 없음",
+            "data-layer.md: 키 저장 시점 미정"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step4에 같은 순간 두 번 부르면 mock 취소가 한 번 불리는 hook 테스트, step3에 같은 주문 두 취소를 함께 보내면 하나만 받아들여지는 mock 테스트를 더하고, hook은 ref로 막는다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 보내는 중을 ref로, 키는 보낼 때 기억, hook·mock 동시 호출 테스트"
+          }
+        },
+        {
+          "id": "A1",
+          "category": "상태 변경 요청의 소유 확인 검증 누락",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step3.md#검증 대상, verification.md#P-SCN-010",
+          "summary": "mock 취소의 '요청한 회원의 주문이 아니면 ORDER_NOT_FOUND'와 '그 회원의 환불에 묶인 키만 본다'가 설계에만 있고 어느 step도 검증하지 않는다",
+          "scenario": "step3에서 키→환불 색인을 회원 구분 없이 둔다 → 회원 B가 A의 키로 보낸 취소에 A의 결과가 돌아가거나 남의 주문 취소가 거부되지 않아도 AC가 통과한다",
+          "evidence": "data-layer.md '취소' 2·3번; step3 검증 대상과 P-SCN-010에 해당 항목 없음",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step3 검증 대상에 다른 회원 주문 취소 ORDER_NOT_FOUND와 무변경, 다른 회원 키로 보낸 취소가 그 회원 결과·CONFLICT를 받지 않음을 넣는다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 1-data step3에 다른 회원 주문 취소와 다른 회원 키 확인"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "step 순서",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step2.md, phases/1-data/step3.md",
+          "summary": "step2는 canceledAfterPayment를 없애라는 AC를 갖지만 그것을 쓰는 cancelMockOrder의 중간 상태는 정해지지 않았고, 취소 mock은 step3에서야 바뀐다",
+          "scenario": "step2 구현자가 grep AC를 통과하려고 cancelMockOrder를 임시로 고치거나 새 취소로 통째로 바꾸거나 지우고 payments.test.ts의 두 인자 호출 네 곳을 고친다 → 선택마다 step3이 가정한 '지금의 cancelMockOrder'가 달라 결과가 갈린다",
+          "evidence": "step2 구현 지시 2와 AC grep(expect 1); src/mocks/orders.ts cancelMockOrder가 canceledAfterPayment = true; payments.test.ts가 cancelMockOrder(BUYER, orderId); step3 지시 2·4",
+          "same_kind": [
+            "step2 지시 7은 useOrders·OrdersPage 중간 상태만 적음"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "표시를 지우는 step이 그 함수와 테스트의 중간 상태를 적거나, cancelMockOrder의 새 시그니처와 판정을 step2로 옮긴다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 1-data step2에 cancelMockOrder 중간 모양"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "문서 간 어긋남",
+          "severity": "MEDIUM",
+          "location": "screens.md#보이는 값",
+          "summary": "목록의 '외 N건'에서 N이 전체 품목 수인지 나머지 품목 수인지 정해지지 않았다",
+          "scenario": "품목 3개 주문을 한쪽은 '외 3건', 다른 쪽은 '외 2건'으로 만든다",
+          "evidence": "screens.md '품목이 둘 이상이면 \"외 N건\"' vs verification.md F08-SCN-001 '나머지 품목 수'; itemCount는 전체 개수",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "screens.md 상품 줄에 N이 itemCount - 1임을 쓰고 예시를 더한다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 외 N건의 N = itemCount - 1"
+          }
+        },
+        {
+          "id": "D1",
+          "category": "응답 값 규칙 누락",
+          "severity": "LOW",
+          "location": "data-layer.md#mock 취소",
+          "summary": "mock 취소 응답의 remainingAmount와 refundStatus를 어떻게 만드는지 정해지지 않았다",
+          "scenario": "시드 주문 3을 취소할 때 remainingAmount를 '주문 금액 − 이번 환불 금액'으로 계산하면 CANCELED인데 0이 아닌 값이 나온다. 같은 키 재전송의 refundStatus도 갈린다",
+          "evidence": "data-layer.md '취소' 3·5번",
+          "same_kind": [
+            "같은 키 재전송의 refundStatus"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "remainingAmount는 완료 시도 승인 금액 − 그 시도 환불 금액 합, refundStatus는 그 키에 묶인 환불의 지금 상태라고 적고 step3 mock 테스트로 확인한다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. data-layer.md '취소'에 응답 값 공식"
+          }
+        },
+        {
+          "id": "D2",
+          "category": "규칙 충돌",
+          "severity": "LOW",
+          "location": "data-layer.md#mock 주문, #처음부터 있는 주문",
+          "summary": "'받아들이지 않음은 환불 여는 함수 하나로만'과 '환불 완료' 시드가 걸린다",
+          "scenario": "시드 주문 3·5를 그 함수로 만들면 처음 10초 동안 불성립 환불이 진행 중으로 보여 P-SCN-008 테스트가 실패한다",
+          "evidence": "data-layer.md 'mock 주문'과 '처음부터 있는 주문' 표; 시드 환불을 연 시각 없음",
+          "same_kind": [
+            "시드 주문 3·4 취소 환불을 연 시각"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "시드는 시도와 환불을 직접 만들고 환불을 연 시각을 주문한 때로 두며, '하나로만'은 그 뒤 상태 변화로 좁힌다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 시드 시도·환불은 직접 만들고 환불 연 시각은 주문한 때"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "문서 참조 방식",
+          "severity": "LOW",
+          "location": "phases/2-screens/step3.md#관련 문서",
+          "summary": "'정상 흐름' 3처럼 목록 번호로 가리킨다",
+          "scenario": "정상 흐름에 항목이 끼면 다른 흐름을 가리킨다",
+          "evidence": "CLAUDE.md 문서 작성",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "절 이름과 내용으로 가리킨다",
+          "external": null,
+          "origin": "첫 회차",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "중간·낮음 전부 고친다. 절 이름으로 가리킴"
+          }
+        }
+      ],
+      "not_applicable": {
+        "traceability": [
+          "SCN-018·029: 서버와 주문 서버 연결 구현 spec이 맡는다",
+          "출시 후 지표로 제외한 완료 기준 없음",
+          "P-FR-007: 작업 규칙이라 시나리오 없음",
+          "브라우저 확인 부분은 AC 대응에서 제외"
+        ],
+        "domain": [
+          "mock 주문 상태 기계 닫힘",
+          "결제 시도 상태 기계 닫힘",
+          "mock 환불 상태 기계 닫힘",
+          "도달할 수 없는 구분·환불 상태 없음",
+          "엔티티·속성 일치",
+          "식별·유일성 규칙 있음",
+          "위험영역 유동 시나리오 없음",
+          "가져온 약속을 설계가 지킨다"
+        ],
+        "concurrency": [
+          "로컬 커밋 없음",
+          "mock 동시 갱신 없음(탭별 메모리, 판정·반영 한 호출)",
+          "페이지 이동 뒤 새 키 겹침은 서버 몫(F02-SCN-030·007)",
+          "재시도가 계약 요청 값 규칙 안",
+          "mock 환불 10초는 요청 때 계산",
+          "조회는 읽기 전용, 재시도 정책 있음",
+          "DB 트랜잭션 없음",
+          "재시도 정책 모두 있음",
+          "설계 검사에서 정한 것은 다시 열지 않음"
+        ],
+        "access": [
+          "호출 주체 정해짐(PrivateRoute, signedIn)",
+          "신원 확인: mock 이메일, 토큰은 주문 서버 연결 spec",
+          "식별자만 알면 보이는 경로 없음(SCN-019·031)",
+          "목록 소유자 걸러짐",
+          "존재 여부 누출 없음",
+          "불필요 필드 없음(SCN-025)",
+          "앞 회원 결과 노출 없음(email query key, gcTime 0, toast 회원 확인)",
+          "운영자 기능 범위 밖"
+        ],
+        "rules": [
+          "레이어·의존 방향 위반 없음",
+          "기기 저장 위반 없음",
+          "금전 안전 지킴",
+          "가져온 요구 약화 없음",
+          "계약 밖 상대 동작 의존 없음",
+          "UNAUTHORIZED 오류 화면은 기존 방식",
+          "공통 처리 적기·기록 지킴",
+          "spec ID 금지 step에 있음",
+          "upstream 사본은 spec-harness 절이 허용",
+          "활성 방법론 없음"
+        ],
+        "clarity": [
+          "미해소 표시 없음",
+          "거의 같은 요구·충돌 요구 없음, 재시도 값 일치",
+          "측정 기준 없는 형용사 없음",
+          "plan·spec 엔티티 일치",
+          "AC와 spec 불일치 없음",
+          "나머지 step 순서 모순 없음"
+        ]
+      },
+      "coverage": "traceability 리포트의 커버리지 표: 가져온 요구 F08-FR-001~010·SC-001~006과 P-FR-001~006 모두 시나리오와 step이 있다. SCN-018·029는 서버와 주문 서버 연결 구현 spec 몫. P-FR-007은 작업 규칙이라 시나리오 없음. P-SCN-011만 step 대응 없음(T2)"
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "T3",
+          "category": "step 검증 대상에 시나리오 근거 없음",
+          "severity": "MEDIUM",
+          "location": "phases/2-screens/step3.md#검증 대상, phases/1-data/step3.md#검증 대상",
+          "summary": "새로 들어간 검증 대상 줄(취소 toast 주문 내역 버튼, 다른 회원 주문 취소, 더 취소할 수 있는 금액)에 대응하는 verification.md 시나리오가 없다",
+          "scenario": "archive 뒤 verification.md에서 toast 버튼 테스트의 근거를 찾지 못해 요구인지 덧붙임인지 가리지 못하고 걷어낼 수 있다",
+          "evidence": "2-screens/step3, 1-data/step3 새 줄; verification.md에 대응 행 없음",
+          "same_kind": [
+            "다른 회원 주문 취소 줄",
+            "더 취소할 수 있는 금액 줄"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "verification.md가 고정이면 step 줄에 '시나리오 없는 확인'과 근거를 밝힌다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"전부 고치고 마지막 검사로\"를 골랐다. plan.md '설계 검사 뒤 정한 것' 절에 근거와 함께 적고 step 줄에 시나리오 없는 확인이라 밝혔다"
+          }
+        },
+        {
+          "id": "D3",
+          "category": "가져온 약속과 부딪히는 검증 문장",
+          "severity": "MEDIUM",
+          "location": "phases/1-data/step3.md#검증 대상",
+          "summary": "'두 취소를 함께 보내면 하나만 받아들여진다'가 같은 키인지 다른 키인지 정하지 않아 F02 같은 키 동시 전송 규칙과 부딪히는 테스트를 낳을 수 있다",
+          "scenario": "같은 키로 두 번 보내고 두 번째가 거부된다고 테스트하면 올바른 mock이 떨어지고, mock을 고치면 F02-SCN-007을 어긴다",
+          "evidence": "step3 P-SCN-005 줄; F02-SCN-007·030",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "같은 키는 둘 다 같은 결과, 다른 키는 하나만 받아들여지고 나머지 ORDER_NOT_CANCELLABLE, 어느 쪽이든 환불·재고 한 번으로 갈라 적는다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"전부 고치고 마지막 검사로\"를 골랐다. 같은 키는 둘 다 같은 결과, 다른 키는 하나만 받아들여지고 나머지는 ORDER_NOT_CANCELLABLE로 갈라 적었다"
+          }
+        },
+        {
+          "id": "CC2",
+          "category": "연달아 누름/무시한 호출의 결과",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#hook, screens.md#주문 취소, phases/1-data/step4.md#검증 대상",
+          "summary": "응답 전에 다시 부른 cancel을 요청 없이 끝낸다고만 정해 그 호출이 화면에 무엇을 돌려주는지 정해지지 않았다",
+          "scenario": "두 번째 cancel을 오류로 거부하면 화면이 결과를 모름 toast를 바로 띄우고 첫 요청 성공 toast가 또 떠 어긋난 안내가 나간다",
+          "evidence": "data-layer.md 'hook' 반환 값 없음; step4 P-SCN-005; screens.md 표에 해당 줄 없음",
+          "same_kind": [
+            "목록에서 A 보내는 중 B의 cancel"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "요청 없이 끝난 cancel은 결과로 알리지 않는 값으로 끝내고 화면은 toast·다시 조회를 하지 않는다고 적고 hook·화면 테스트로 확인한다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"전부 고치고 마지막 검사로\"를 골랐다. 보내지 않고 끝난 cancel은 보내지 않았음을 뜻하는 값을 돌려주고 화면은 알리지도 다시 조회하지도 않는다"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "공통 처리 기록 위치",
+          "severity": "MEDIUM",
+          "location": "spec.md#공통 처리로 정한 상황",
+          "summary": "R1을 고치며 더한 취소 toast 주문 내역 버튼이 screens.md와 step3에만 있고 구현 spec 플랫폼 요구 표에 없어 common-handling.md '적기'와 어긋난다",
+          "scenario": "Root Sync나 PR 리뷰가 spec.md 표를 확정된 공통 처리로 읽으면 버튼이 결정 기록에서 빠지고 reviewer가 spec에 없는 처리로 지적할 수 있다",
+          "evidence": "common-handling.md 적기; spec.md 결과를 모름 줄 그대로",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "플랫폼 요구 표에도 적거나, spec 고정 때문에 못 적으면 사용자에게 기록 위치를 정하게 한다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"전부 고치고 마지막 검사로\"를 골랐다. plan.md '설계 검사 뒤 정한 것' 절에 적고 루트 문서 반영과 PR 리뷰가 그 절도 보게 했다"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "두 해석 가능",
+          "severity": "MEDIUM",
+          "location": "screens.md#주문 취소, phases/2-screens/step3.md",
+          "summary": "라우터 밖 Toaster의 주문 내역 버튼이 어떻게 이동하는지 정해지지 않았다",
+          "scenario": "한 구현은 window.location.assign으로 전체 새로고침, 다른 구현은 router navigate → 결과가 갈려도 검증은 둘 다 통과",
+          "evidence": "screens.md 새 줄; step3 지시 3",
+          "same_kind": [
+            "이미 /orders에 있을 때 버튼 동작"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "앱 안 이동(router navigate)이며 전체 새로고침이 아님과 /orders에 있을 때 동작을 적고 화면 테스트 기대에 더한다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"전부 고치고 마지막 검사로\"를 골랐다. 앱 안 이동이고 이미 주문 내역이면 그대로"
+          }
+        },
+        {
+          "id": "C4",
+          "category": "AC가 지시와 다름",
+          "severity": "LOW",
+          "location": "phases/1-data/step4.md#Acceptance Criteria",
+          "summary": "새 부재 AC가 OrderStatus·OrderPaymentStatus 삭제와 function 선언 cancelOrder를 확인하지 못한다",
+          "scenario": "옛 export type이 남아도 AC 통과",
+          "evidence": "step4 지시 5와 AC 정규식",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "선언 형태에 기대지 않는 정규식으로 맞춘다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 \"전부 고치고 마지막 검사로\"를 골랐다. 선언 형태와 상관없는 정규식으로 고쳤다"
+          }
+        }
+      ],
+      "not_applicable": {
+        "traceability": [
+          "SCN-018·029 판단 그대로",
+          "spec.md·verification.md 바뀌지 않음"
+        ],
+        "domain": [
+          "step2 중간 cancelMockOrder는 PR 안 일시 상태",
+          "키 보낼 때 기억은 F02 취소 멱등과 맞음",
+          "다른 회원 검증 줄은 F02와 맞음",
+          "시드 환불 시각 처리 맞음",
+          "외 N건·toast 버튼은 무관"
+        ],
+        "concurrency": [
+          "키 보낼 때 기억과 지우는 조건·재시도 어긋나지 않음",
+          "toast 버튼과 실패 흐름 맞음",
+          "mock 응답 공식에 경합 없음"
+        ],
+        "access": [
+          "toast 주문 내역 버튼은 /orders로만 가고 지금 회원 주문만 조회, 문구에 주문 번호·금액 없음",
+          "보낼 때 기억하는 키는 페이지가 떠 있는 동안만",
+          "step2 중간 cancelMockOrder는 회원별 조회 유지",
+          "환불 상태 공식은 그 회원 환불로 좁힌 키에만",
+          "나머지 변경은 접근 제어와 무관"
+        ],
+        "rules": [
+          "레이어·기기 저장 맞음",
+          "계약 근거 맞음",
+          "plan 밖 파일 없음",
+          "좁힌 grep 의도대로",
+          "활성 방법론 없음"
+        ],
+        "clarity": [
+          "새 검증 대상이 verification.md 문장과 맞음",
+          "다른 관점은 다른 검사관 몫"
+        ]
+      },
+      "resolved": [
+        "T1",
+        "T2",
+        "D1",
+        "D2",
+        "CC1",
+        "A1",
+        "R1",
+        "R2",
+        "R3",
+        "C1",
+        "C2"
+      ]
+    }
+  ],
+  "polish": {
+    "applied": 11,
+    "note": "doc-polisher의 11건을 사용자가 모두 골랐다. 뜻이 바뀌는 줄 없음",
+    "extra": "2-screens step3 관련 문서에서 OrderSheetPage.tsx를 promise toast 예로 가리키던 줄을 지웠다(닫기 전 회차 rules의 MEDIUM 이하 참고, 사용자 선택)"
+  },
+  "closed_at": "2026-12-16T17:55:50.454618+09:00",
+  "fingerprint": {
+    "spec.md": "d7934a5c2994",
+    "verification.md": "36e83b4d2757",
+    "plan.md": "b1e5ad7d5706",
+    "screens.md": "749c16fcfd5f",
+    "data-layer.md": "6ccef46caa5a",
+    "phases/1-data/step1.md": "9a224111933e",
+    "phases/1-data/step2.md": "090fa0690004",
+    "phases/1-data/step3.md": "ac69295c05a2",
+    "phases/1-data/step4.md": "5be9184087a2",
+    "phases/2-screens/step1.md": "9c455329baee",
+    "phases/2-screens/step2.md": "02ebd8a27768",
+    "phases/2-screens/step3.md": "caa1c4fe7849",
+    "upstream/contract.md": "ca195090e429",
+    "upstream/glossary.md": "51596a90495a",
+    "upstream/interview.md": "a9d08b589464",
+    "upstream/openapi.yaml": "f813ce3aceb6",
+    "upstream/scenarios.md": "01566e93d81d",
+    "upstream/spec.md": "8afacf068c67"
+  },
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "phases/1-data/step2.md",
+      "phases/1-data/step3.md",
+      "phases/1-data/step4.md",
+      "phases/2-screens/step2.md",
+      "phases/2-screens/step3.md",
+      "screens.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-16T17:55:50.445768+09:00"
+  }
+}
