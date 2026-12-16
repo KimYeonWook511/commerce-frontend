@@ -1527,6 +1527,27 @@ describe('결제 상태 조회의 계약에 없는 응답', () => {
     },
   )
 
+  it.each(OUTSIDE_CONTRACT)(
+    '아직 확인하지 못함을 보이던 화면은 조회 응답이 %s이면, 다른 탭이 기록을 지운 뒤 돌아와도 오류 화면으로 바뀌지 않고 다시 조회한 완료를 보인다',
+    async (_, respond) => {
+      writeRecord(PAYMENT, unknownRecord())
+      const refetch = deferred<Payment>()
+      getPayment.mockImplementationOnce(respond).mockReturnValueOnce(refetch.promise)
+      renderInApp()
+      await advance(0)
+      expect(shown(TEXT.unconfirmed)).toBe(true)
+
+      writeRecord(PAYMENT, null)
+      await refocus()
+      expect(getPayment).toHaveBeenCalledTimes(2)
+      expect(errorShown()).toBe(false)
+
+      await act(async () => refetch.resolve(SUCCEEDED))
+      expect(errorShown()).toBe(false)
+      expect(shown(TEXT.succeeded)).toBe(true)
+    },
+  )
+
   it.each([
     ['더 결제할 수 없는 주문', 'ORDER_NOT_PAYABLE', TEXT.notPayable],
     ['끝난 결제', 'PAYMENT_ATTEMPT_CLOSED', TEXT.closed],
