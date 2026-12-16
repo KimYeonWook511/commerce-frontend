@@ -300,3 +300,77 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     expectSucceeded(app)
   })
 })
+
+describe('주문 내역과 주문 상세 오가기', () => {
+  /** 처음부터 있는 주문 가운데 가장 먼저 만든 결제 완료 주문이 1번이다. */
+  const FIRST_ORDER_PATH = '/orders/1'
+
+  const expectOrderList = (app: Rendered) => {
+    expect(pathOf(app)).toBe('/orders')
+    expectSettled()
+    expect(screen.getByRole('heading', { name: '주문 내역' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: '주문 취소' }).length).toBeGreaterThan(0)
+  }
+
+  const expectFirstOrderDetail = (app: Rendered) => {
+    expect(pathOf(app)).toBe(FIRST_ORDER_PATH)
+    expectSettled()
+    expect(screen.getByText('주문 번호 1')).toBeTruthy()
+    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
+    expect(button('주문 취소')).toBeTruthy()
+    expect(link('주문 내역').getAttribute('href')).toBe('/orders')
+  }
+
+  it('목록에서 주문 상세를 연 뒤 뒤로 가기·앞으로 가기·새로고침을 하면 로딩이 끝나고 받은 목록이나 주문 상세와 할 수 있는 동작이 보인다', async () => {
+    let app = renderApp('/orders')
+    await advance(0)
+    expectOrderList(app)
+
+    await click(screen.getByText('오버핏 코튼 티셔츠').closest('a') as HTMLElement)
+    expectFirstOrderDetail(app)
+
+    await go(app.router, -1)
+    expectOrderList(app)
+
+    await go(app.router, 1)
+    expectFirstOrderDetail(app)
+
+    app = await refresh(app)
+    expectFirstOrderDetail(app)
+
+    await click(link('주문 내역'))
+    expectOrderList(app)
+
+    app = await refresh(app)
+    expectOrderList(app)
+  })
+
+  it('결제 결과 화면에서 주문 내역으로 간 뒤 뒤로 가기를 하면 로딩이 끝나고 같은 결과가 보인다', async () => {
+    const app = await openCheckout()
+    await choose('완료')
+    expectSucceeded(app)
+
+    await click(link('주문 내역'))
+    expectOrderList(app)
+
+    await go(app.router, -1)
+    expectSucceeded(app)
+    expect(approve).toHaveBeenCalledTimes(1)
+  })
+
+  it('주문 상세의 주소는 결제 화면과 결제 결과 화면의 주소와 겹치지 않는다', async () => {
+    renderApp('/orders/1/payment')
+    await advance(0)
+    expect(screen.getByRole('heading', { name: '결제' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '주문 상세' })).toBeNull()
+  })
+
+  it('로그인하지 않고 주문 상세 주소를 열면 주문 상세를 보이지 않는다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp(FIRST_ORDER_PATH)
+    await advance(0)
+
+    expect(pathOf(app)).toBe('/login')
+    expect(screen.queryByRole('heading', { name: '주문 상세' })).toBeNull()
+  })
+})
