@@ -15,6 +15,7 @@ import {
   isMockOrderPayable,
   mockOrderStatus,
   pendingAttemptOf,
+  rejectMockPaymentAttempt,
   settleMockOrders,
 } from './orders'
 
@@ -106,6 +107,7 @@ const startOn = (email: string, order: MockOrder, idempotencyKey: string): MockP
     orderId: order.orderId,
     amount: order.totalPrice,
     payment: { paymentNumber: `pay_${uuidv4()}`, status: 'READY' },
+    refunds: [],
   }
   order.attempts.push(attempt)
   boundAttemptsOf(email).set(idempotencyKey, attempt.payment.paymentNumber)
@@ -143,7 +145,7 @@ export async function startMockPayment(
   return judgeStart(email, body, idempotencyKey)
 }
 
-/** 결제사 승인이 드러났을 때다. 받아들일 수 없으면 승인 금액 전부를 돌려줄 금액으로 하는 받아들이지 않음이다. */
+/** 결제사 승인이 드러났을 때다. 받아들일 수 없으면 승인 금액 전부를 돌려주는 받아들이지 않음이다. */
 const revealApproval = (order: MockOrder, attempt: MockPaymentAttempt, acceptable: boolean) => {
   const { paymentNumber, status } = attempt.payment
   const canSucceed =
@@ -151,10 +153,8 @@ const revealApproval = (order: MockOrder, attempt: MockPaymentAttempt, acceptabl
     status === 'PENDING' &&
     mockOrderStatus(order) === 'INIT' &&
     !order.attempts.some((a) => a !== attempt && a.payment.status === 'SUCCEEDED')
-  setPayment(
-    attempt,
-    canSucceed ? { paymentNumber, status: 'SUCCEEDED' } : { paymentNumber, status: 'REJECTED', refundAmount: attempt.amount },
-  )
+  if (canSucceed) setPayment(attempt, { paymentNumber, status: 'SUCCEEDED' })
+  else rejectMockPaymentAttempt(attempt)
 }
 
 const settlePending = (order: MockOrder, attempt: MockPaymentAttempt, outcome: MockPendingOutcome) => {

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
-import { type OrderStatus, type OrderSummary } from '../../api/orders'
+import { type OrderHistoryEntry, type OrderHistoryStatus } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
@@ -13,17 +13,11 @@ interface StatusBadge {
   variant: 'default' | 'success' | 'danger'
 }
 
-const STATUS_BADGES: Record<OrderStatus, StatusBadge> = {
-  INIT: { label: '결제 전', variant: 'default' },
-  RECEIVED: { label: '주문접수', variant: 'default' },
-  PAID: { label: '결제완료', variant: 'success' },
-  COMPLETED: { label: '처리완료', variant: 'success' },
-  CANCELED: { label: '취소됨', variant: 'danger' },
-}
-
-function getBadge({ status, paymentStatus }: OrderSummary): StatusBadge {
-  if (status === 'INIT' && paymentStatus === 'PENDING') return { label: '결제 확인 중', variant: 'default' }
-  return STATUS_BADGES[status]
+const STATUS_BADGES: Record<OrderHistoryStatus, StatusBadge> = {
+  PENDING: { label: '확인 중', variant: 'default' },
+  PAID: { label: '결제 완료', variant: 'success' },
+  CANCELED: { label: '전부 취소', variant: 'danger' },
+  REJECTED: { label: '결제 불성립', variant: 'danger' },
 }
 
 function formatDate(isoString: string): string {
@@ -34,9 +28,9 @@ function formatDate(isoString: string): string {
   return `${y}.${m}.${day}`
 }
 
-function OrderCard({ order }: { order: OrderSummary }) {
+function OrderCard({ order }: { order: OrderHistoryEntry }) {
   const { mutateAsync: cancelOrder, isPending } = useCancelOrder()
-  const badge = getBadge(order)
+  const badge = STATUS_BADGES[order.historyStatus]
 
   const handleCancel = () => {
     // mutate의 callback은 화면을 떠나면 불리지 않아 promise로 알린다
@@ -62,7 +56,7 @@ function OrderCard({ order }: { order: OrderSummary }) {
 
       <div className="flex items-center justify-between border-t border-(--color-border) pt-3">
         <span className="text-sm font-semibold">총 {order.totalPrice.toLocaleString()}원</span>
-        {order.status === 'PAID' && (
+        {order.historyStatus === 'PAID' && (
           <Button variant="secondary" size="sm" loading={isPending} onClick={handleCancel}>
             주문 취소
           </Button>

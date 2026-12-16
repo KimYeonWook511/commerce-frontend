@@ -17,8 +17,8 @@ import {
   cancelMockOrder,
   createMockOrder,
   getMockInProgressOrder,
+  getMockOrderHistory,
   getMockOrderOptions,
-  getMockOrders,
   setMockOrderOptions,
   subscribeMockOrderOptions,
 } from '../mocks/orders'
@@ -43,7 +43,7 @@ export function useOrders() {
 
   return useInfiniteQuery({
     queryKey: [...ordersQueryKey(email), 'list'],
-    queryFn: ({ pageParam }) => getMockOrders(signedIn(email), pageParam),
+    queryFn: ({ pageParam }) => getMockOrderHistory(signedIn(email), pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: email !== null,
