@@ -1,8 +1,8 @@
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { toast } from 'sonner'
-import { type OrderHistoryEntry } from '../../api/orders'
+import { OrderError, type OrderHistoryEntry } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
+import CancelOrderControl from '../../components/order/CancelOrderControl'
 import OrderHistoryBadge from '../../components/order/OrderHistoryBadge'
 import OrderHistoryNotice from '../../components/order/OrderHistoryNotice'
 import RefundLine from '../../components/order/RefundLine'
@@ -20,15 +20,6 @@ interface OrderCardProps {
 
 /** 주문 정보 부분만 주문 상세 링크이고, 주문 취소는 링크 밖에 둔다. */
 function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
-  const handleCancel = () => {
-    // 화면을 떠나도 알리도록 promise로 받는다
-    void cancel(order.orderId).then((outcome) => {
-      if (outcome.kind === 'notSent' || !outcome.bySignedInMember) return
-      if (outcome.kind === 'succeeded') toast.success('주문이 취소되었습니다')
-      else toast.error('주문을 취소하지 못했습니다')
-    })
-  }
-
   return (
     <article className="flex flex-col gap-3 border border-(--color-border) rounded-(--radius-lg) p-5">
       <div className="flex items-start justify-between gap-3">
@@ -49,9 +40,7 @@ function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
       {order.rejectedRefund && <RefundLine kind="rejected" refund={order.rejectedRefund} />}
       {order.historyStatus === 'PAID' && (
         <div className="flex justify-end border-t border-(--color-border) pt-3">
-          <Button variant="secondary" size="sm" loading={isCancelling} onClick={handleCancel}>
-            주문 취소
-          </Button>
+          <CancelOrderControl orderId={order.orderId} cancel={cancel} isSending={isCancelling} />
         </div>
       )}
     </article>
@@ -79,10 +68,12 @@ function Reload({ message, onReload }: { message: string; onReload: () => void }
 
 function OrderListSection() {
   const history = useOrderHistory()
-  const { cancel, isSending } = useCancelOrder()
+  const { cancel, isSending, rejectedCode: cancelRejectedCode } = useCancelOrder()
 
   // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
   if (history.isOther || history.rejectedCode === 'UNAUTHORIZED') throw history.error
+  // 취소의 다른 거절은 toast로 알리고, 로그인 필요 응답만 오류 화면으로 넘긴다.
+  if (cancelRejectedCode === 'UNAUTHORIZED') throw new OrderError('UNAUTHORIZED')
 
   const { data, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = history
   // 더 보기만 실패했으면 받은 주문을 그대로 둔다.

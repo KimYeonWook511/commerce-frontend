@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
-import { toast } from 'sonner'
-import { type OrderHistoryDetail } from '../../api/orders'
+import { OrderError, type OrderHistoryDetail } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
+import CancelOrderControl from '../../components/order/CancelOrderControl'
 import OrderHistoryBadge from '../../components/order/OrderHistoryBadge'
 import OrderHistoryNotice from '../../components/order/OrderHistoryNotice'
 import RefundLine from '../../components/order/RefundLine'
@@ -45,15 +45,6 @@ interface OrderDetailProps {
 }
 
 function OrderDetail({ order, cancel, isCancelling }: OrderDetailProps) {
-  const handleCancel = () => {
-    // 화면을 떠나도 알리도록 promise로 받는다
-    void cancel(order.orderId).then((outcome) => {
-      if (outcome.kind === 'notSent' || !outcome.bySignedInMember) return
-      if (outcome.kind === 'succeeded') toast.success('주문이 취소되었습니다')
-      else toast.error('주문을 취소하지 못했습니다')
-    })
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
@@ -100,9 +91,7 @@ function OrderDetail({ order, cancel, isCancelling }: OrderDetailProps) {
       <div className="flex items-center justify-between border-t border-(--color-border) pt-4">
         <OrdersLink />
         {order.historyStatus === 'PAID' && (
-          <Button variant="secondary" size="sm" loading={isCancelling} onClick={handleCancel}>
-            주문 취소
-          </Button>
+          <CancelOrderControl orderId={order.orderId} cancel={cancel} isSending={isCancelling} />
         )}
       </div>
     </div>
@@ -112,10 +101,12 @@ function OrderDetail({ order, cancel, isCancelling }: OrderDetailProps) {
 function OrderDetailSection({ orderId }: { orderId: number }) {
   const detail = useOrderDetail(orderId)
   // 다시 조회가 실패해 주문이 내려가도 결과를 모르는 취소의 취소 멱등 키를 잃지 않게 여기서 부른다.
-  const { cancel, isSending } = useCancelOrder()
+  const { cancel, isSending, rejectedCode: cancelRejectedCode } = useCancelOrder()
 
   // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
   if (detail.isOther || detail.rejectedCode === 'UNAUTHORIZED') throw detail.error
+  // 취소의 다른 거절은 toast로 알리고, 로그인 필요 응답만 오류 화면으로 넘긴다.
+  if (cancelRejectedCode === 'UNAUTHORIZED') throw new OrderError('UNAUTHORIZED')
 
   if (detail.isPending || (detail.isError && detail.isFetching)) {
     return (
