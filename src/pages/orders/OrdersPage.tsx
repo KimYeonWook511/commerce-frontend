@@ -85,7 +85,7 @@ function OrderListSection() {
   const reload = () => void history.refetch()
 
   if (history.isPending || (loadFailed && isFetching)) return <Loading />
-  if (history.rejectedCode === 'INVALID_REQUEST') return <Reload message="요청이 잘못됐습니다." onReload={reload} />
+  if (loadFailed && history.rejectedCode === 'INVALID_REQUEST') return <Reload message="요청이 잘못됐습니다." onReload={reload} />
   if (loadFailed || !data) return <Reload message="주문 내역을 불러오지 못했습니다." onReload={reload} />
 
   const orders = data.pages.flatMap((page) => page.orders)

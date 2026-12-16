@@ -371,6 +371,17 @@ describe('불러오지 못함', () => {
     expect(screen.getByText('요청이 잘못됐습니다.')).toBeTruthy()
     expect(reloadButton()).toBeTruthy()
   })
+  it('더 보기가 INVALID_REQUEST를 받으면 보이던 주문을 두고 더 불러오지 못했다는 안내를 보인다', async () => {
+    getOrders.mockResolvedValueOnce(page([entry(30), entry(29)], 29)).mockRejectedValue(new OrderError('INVALID_REQUEST'))
+    await renderOrders()
+
+    await click(moreButton() as HTMLElement)
+
+    expect(screen.getByText('주문을 더 불러오지 못했습니다.')).toBeTruthy()
+    expect(screen.getByText('상품 30')).toBeTruthy()
+    expect(screen.getByText('상품 29')).toBeTruthy()
+    expect(screen.queryByText('요청이 잘못됐습니다.')).toBeNull()
+  })
 })
 
 describe('계약에 없는 응답', () => {
