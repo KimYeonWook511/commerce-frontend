@@ -36,6 +36,7 @@ src/
 | 인증 상태 | Zustand (`authStore.ts`) |
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
 | 주문서의 상품·수량·주문 경로 | 브라우저 방문 기록의 state. `pages/`·`components/`에서만 읽고 쓴다 |
+| 결과를 모르는 주문 취소의 취소 멱등 키 | `useCancelOrder`의 ref, 주문 번호별. 그 hook을 부른 페이지가 사라지면 함께 사라진다 |
 | 폼 상태 | React Hook Form |
 
 조회 결과는 cache로 다시 쓰지 않는다. `queryClient.ts`의 기본값(`staleTime: 0`, `gcTime: 0`)대로 화면을 열 때마다 서버에 새로 묻고, 화면이 닫히면 받은 값을 지운다.
@@ -55,7 +56,7 @@ src/
 | 경로 | 접근 제어 |
 |---|---|
 | `/`, `/products/:id`, `/login`, `/signup` | 공개 |
-| `/orders`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
+| `/orders`, `/orders/:orderId`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |
 
