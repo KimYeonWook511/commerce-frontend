@@ -17,6 +17,7 @@ import {
 import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
+import { routes } from '../../router'
 import { renderWithProviders } from '../../test/render'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
@@ -950,8 +951,8 @@ describe('결과별 화면', () => {
     expect(approve).toHaveBeenCalledTimes(1)
   })
 
-  it('결과를 모르는 결제가 아닌 화면의 첫 조회가 3번 다시 불러도 실패하거나 다른 요청에만 있는 오류를 받으면 불러오지 못했다고 보인다', async () => {
-    for (const error of [LOST(), new PaymentError('ORDER_ALREADY_PAID')]) {
+  it('결과를 모르는 결제가 아닌 화면의 첫 조회가 응답을 못 받거나 서버 오류를 받아 3번 다시 불러도 실패하면 불러오지 못했다고 보인다', async () => {
+    for (const error of [LOST(), new PaymentError('INTERNAL_ERROR')]) {
       getPayment.mockReset()
       getPayment.mockRejectedValue(error)
       const { unmount } = renderResult()
@@ -1364,4 +1365,169 @@ describe('회원이 바뀜', () => {
     expect(shown(TEXT.succeeded)).toBe(false)
     expect(ordersLinks().length).toBeGreaterThan(0)
   })
+})
+
+describe('결제 상태 조회의 계약에 없는 응답', () => {
+  const OUTSIDE_CONTRACT: [string, () => Promise<Payment>][] = [
+    ['계약에 없는 오류 code', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
+    ['다른 요청에만 있는 오류 code', () => Promise.reject(new PaymentError('ORDER_ALREADY_PAID'))],
+    ['계약에 없는 상태값', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'DONE' } as unknown as Payment)],
+    ['돌려줄 금액이 없는 받아들이지 않음', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'REJECTED' } as Payment)],
+    ['결제 번호가 다른 응답', () => Promise.resolve({ ...SUCCEEDED, paymentNumber: 'pay_other' })],
+  ]
+
+  let consoleError: MockInstance<typeof console.error>
+
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    consoleError.mockRestore()
+  })
+
+  /** 그리다 던진 오류를 받는 앱의 오류 화면까지 함께 그린다. */
+  const renderInApp = (route = RESULT_PATH) =>
+    renderWithProviders(<p>쓰지 않는 화면</p>, { route, path: '/unused', routes })
+
+  const errorShown = () => shown('문제가 생겼습니다')
+
+  const refocus = async () => {
+    await act(() => {
+      focusManager.setFocused(false)
+    })
+    await act(() => {
+      focusManager.setFocused(true)
+    })
+    await advance(0)
+  }
+
+  it.each(OUTSIDE_CONTRACT)(
+    '결제 상태도 승인 요청의 답도 보이지 못한 화면의 조회 응답이 %s이면 다시 부르지 않고 오류 화면과 홈 링크를 보이며 console에 남긴다',
+    async (_, respond) => {
+      getPayment.mockImplementation(respond)
+      renderInApp()
+      await advance(60_000)
+
+      expect(errorShown()).toBe(true)
+      expect(screen.getByRole('link', { name: '홈으로 가기' }).getAttribute('href')).toBe('/')
+      expect(consoleError).toHaveBeenCalled()
+      expect(getPayment).toHaveBeenCalledTimes(1)
+      expect(approve).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(OUTSIDE_CONTRACT)(
+    '확인 중을 보이던 화면의 다음 조회 응답이 %s이면 확인 중을 그대로 보이고 console에 남기며, 다음 조회가 완료면 완료로 바뀐다',
+    async (_, respond) => {
+      getPayment.mockResolvedValueOnce(PENDING).mockImplementationOnce(respond).mockResolvedValue(SUCCEEDED)
+      renderInApp()
+      await advance(0)
+      expect(shown(TEXT.pendingDetail)).toBe(true)
+
+      await advance(3_000)
+      expect(getPayment).toHaveBeenCalledTimes(2)
+      expect(shown(TEXT.pendingDetail)).toBe(true)
+      expect(errorShown()).toBe(false)
+      expect(consoleError).toHaveBeenCalled()
+
+      await advance(3_000)
+      expect(getPayment).toHaveBeenCalledTimes(3)
+      expect(shown(TEXT.succeeded)).toBe(true)
+    },
+  )
+
+  it.each(OUTSIDE_CONTRACT)(
+    '완료나 결제 대기를 보이던 화면의 다시 조회한 응답이 %s이면 그 상태를 그대로 보이고 console에 남긴다',
+    async (_, respond) => {
+      for (const [payment, text] of [
+        [SUCCEEDED, TEXT.succeeded],
+        [READY, TEXT.ready],
+      ] as const) {
+        consoleError.mockClear()
+        getPayment.mockReset()
+        getPayment.mockResolvedValueOnce(payment).mockImplementation(respond)
+        const { unmount } = renderInApp()
+        await advance(0)
+        expect(shown(text)).toBe(true)
+
+        await refocus()
+        expect(getPayment).toHaveBeenCalledTimes(2)
+        expect(shown(text)).toBe(true)
+        expect(errorShown()).toBe(false)
+        expect(consoleError).toHaveBeenCalled()
+        unmount()
+      }
+    },
+  )
+
+  it.each(OUTSIDE_CONTRACT)(
+    '승인 요청의 결과를 모르는 화면의 조회 응답이 %s이면 아직 확인하지 못함과 다시 보내기를 보이고 이어 조회해, 다음 조회가 완료면 완료로 바뀐다',
+    async (_, respond) => {
+      markToSend()
+      approve.mockRejectedValue(LOST())
+      getPayment.mockImplementationOnce(respond).mockResolvedValueOnce(READY).mockResolvedValue(SUCCEEDED)
+      const { router } = renderInApp(RESULT_WITH_KEY)
+      await advance(0)
+
+      expect(errorShown()).toBe(false)
+      expect(shown(TEXT.unconfirmed)).toBe(true)
+      expect(resendButton()).toBeTruthy()
+      expect(consoleError).toHaveBeenCalled()
+      expect(recordOf()?.state).toBe('UNKNOWN')
+      expect(searchOf(router).get('paymentKey')).toBe(KEY)
+
+      await advance(3_000)
+      expect(shown(TEXT.unconfirmed)).toBe(true)
+
+      await advance(3_000)
+      expect(shown(TEXT.succeeded)).toBe(true)
+      expect(approve).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each(OUTSIDE_CONTRACT)(
+    '승인 요청 기록이 결제사 장애인 화면의 조회 응답이 %s이면 아직 확인하지 못함과 다시 보내기를 보이고, 다음 조회가 완료면 완료로 바뀐다',
+    async (_, respond) => {
+      writeRecord(PAYMENT, { ...unknownRecord(), state: 'PG_UNAVAILABLE' })
+      getPayment.mockImplementationOnce(respond).mockResolvedValue(SUCCEEDED)
+      renderInApp()
+      await advance(0)
+
+      expect(errorShown()).toBe(false)
+      expect(shown(TEXT.unconfirmed)).toBe(true)
+      expect(resendButton()).toBeTruthy()
+      expect(consoleError).toHaveBeenCalled()
+      expect(recordOf()?.state).toBe('PG_UNAVAILABLE')
+
+      await refocus()
+      expect(shown(TEXT.succeeded)).toBe(true)
+      expect(approve).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['더 결제할 수 없는 주문', 'ORDER_NOT_PAYABLE', TEXT.notPayable],
+    ['끝난 결제', 'PAYMENT_ATTEMPT_CLOSED', TEXT.closed],
+  ])(
+    '승인 요청이 %s라는 거절을 받은 뒤 결제 상태 조회가 계약에 없는 응답을 받아도 그 안내가 그대로다',
+    async (_, code, text) => {
+      for (const [, respond] of OUTSIDE_CONTRACT) {
+        localStorage.clear()
+        consoleError.mockClear()
+        getPayment.mockReset()
+        markToSend()
+        approve.mockRejectedValueOnce(new PaymentError(code))
+        getPayment.mockImplementation(respond)
+        const { unmount } = renderInApp(RESULT_WITH_KEY)
+        await advance(0)
+
+        expect(getPayment).toHaveBeenCalled()
+        expect(shown(text)).toBe(true)
+        expect(errorShown()).toBe(false)
+        expect(consoleError).toHaveBeenCalled()
+        unmount()
+      }
+    },
+  )
 })
