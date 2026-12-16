@@ -1,9 +1,3 @@
-import apiClient from './client'
-
-export type OrderStatus = 'INIT' | 'CANCELED' | 'RECEIVED' | 'PAID' | 'COMPLETED'
-
-export type OrderPaymentStatus = 'READY' | 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REJECTED' | 'EXPIRED'
-
 export interface OrderItem {
   productId: number
   quantity: number
@@ -20,7 +14,7 @@ export interface CreateOrderRequest {
   orderSource: OrderSource
 }
 
-/** 주문 생성이 돌려주는 주문 상태다. 주문 내역의 상태는 `OrderStatus`다. */
+/** 주문 생성이 돌려주는 주문 상태다. 주문 내역의 구분은 `OrderHistoryStatus`다. */
 export const CREATED_ORDER_STATUSES = ['INIT', 'PAID', 'CANCELED'] as const
 
 export type CreatedOrderStatus = (typeof CREATED_ORDER_STATUSES)[number]
@@ -35,25 +29,6 @@ export interface CreatedOrder {
 export interface AbandonedOrder {
   orderId: number
   status: 'CANCELED'
-}
-
-export interface OrderSummary {
-  orderId: number
-  status: OrderStatus
-  totalPrice: number
-  /** 시간대 없는 `yyyy-MM-ddTHH:mm` */
-  orderedAt: string
-  /** 첫 품목의 상품 이름 */
-  productName: string
-  itemCount: number
-  /** 주문 내역에 보일 결제 구분(확인 중, 결제 완료·전부 취소, 결제 불성립)이 없으면 null */
-  paymentStatus: OrderPaymentStatus | null
-}
-
-export interface OrderList {
-  orders: OrderSummary[]
-  /** 다음 페이지를 요청할 때 보낼 값. 더 없으면 null */
-  nextCursor: number | null
 }
 
 export interface InProgressOrderItem {
@@ -72,19 +47,6 @@ export interface InProgressOrder {
   /** 결제를 확인 중일 때만 있다 */
   pendingPaymentNumber?: string
   items: InProgressOrderItem[]
-}
-
-export interface CancelOrderResult {
-  orderId: number
-  status: OrderStatus
-  refundStatus: 'PENDING' | 'SUCCEEDED'
-  refundedAmount: number
-  remainingAmount: number
-}
-
-export const cancelOrder = async (orderId: number): Promise<CancelOrderResult> => {
-  const res = await apiClient.post(`/orders/${orderId}/cancel`)
-  return res.data.data
 }
 
 export const ORDER_HISTORY_STATUSES = ['PENDING', 'PAID', 'CANCELED', 'REJECTED'] as const

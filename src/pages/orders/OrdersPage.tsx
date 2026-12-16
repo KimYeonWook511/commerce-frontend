@@ -6,7 +6,7 @@ import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Spinner from '../../components/ui/Spinner'
-import { useCancelOrder, useOrders } from '../../hooks/useOrders'
+import { useCancelOrder, useOrderHistory, type CancelOrderOutcome } from '../../hooks/useOrders'
 
 interface StatusBadge {
   label: string
@@ -28,16 +28,22 @@ function formatDate(isoString: string): string {
   return `${y}.${m}.${day}`
 }
 
-function OrderCard({ order }: { order: OrderHistoryEntry }) {
-  const { mutateAsync: cancelOrder, isPending } = useCancelOrder()
+interface OrderCardProps {
+  order: OrderHistoryEntry
+  cancel: (orderId: number) => Promise<CancelOrderOutcome>
+  isCancelling: boolean
+}
+
+function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
   const badge = STATUS_BADGES[order.historyStatus]
 
   const handleCancel = () => {
-    // mutate의 callback은 화면을 떠나면 불리지 않아 promise로 알린다
-    cancelOrder(order.orderId).then(
-      () => toast.success('주문이 취소되었습니다'),
-      () => toast.error('주문을 취소하지 못했습니다'),
-    )
+    // 화면을 떠나도 알리도록 promise로 받는다
+    void cancel(order.orderId).then((outcome) => {
+      if (outcome.kind === 'notSent' || !outcome.bySignedInMember) return
+      if (outcome.kind === 'succeeded') toast.success('주문이 취소되었습니다')
+      else toast.error('주문을 취소하지 못했습니다')
+    })
   }
 
   return (
@@ -57,7 +63,7 @@ function OrderCard({ order }: { order: OrderHistoryEntry }) {
       <div className="flex items-center justify-between border-t border-(--color-border) pt-3">
         <span className="text-sm font-semibold">총 {order.totalPrice.toLocaleString()}원</span>
         {order.historyStatus === 'PAID' && (
-          <Button variant="secondary" size="sm" loading={isPending} onClick={handleCancel}>
+          <Button variant="secondary" size="sm" loading={isCancelling} onClick={handleCancel}>
             주문 취소
           </Button>
         )}
@@ -68,7 +74,8 @@ function OrderCard({ order }: { order: OrderHistoryEntry }) {
 
 function OrderListSection() {
   const { data, isLoading, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError } =
-    useOrders()
+    useOrderHistory()
+  const { cancel, isSending } = useCancelOrder()
 
   if (isLoading) {
     return (
@@ -97,7 +104,7 @@ function OrderListSection() {
   return (
     <div className="flex flex-col gap-4">
       {orders.map((order) => (
-        <OrderCard key={order.orderId} order={order} />
+        <OrderCard key={order.orderId} order={order} cancel={cancel} isCancelling={isSending} />
       ))}
       {isFetchNextPageError && (
         <p className="text-center text-sm text-(--color-muted)">주문을 더 불러오지 못했습니다.</p>
