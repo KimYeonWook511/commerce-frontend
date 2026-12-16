@@ -87,6 +87,70 @@ export const cancelOrder = async (orderId: number): Promise<CancelOrderResult> =
   return res.data.data
 }
 
+export const ORDER_HISTORY_STATUSES = ['PENDING', 'PAID', 'CANCELED', 'REJECTED'] as const
+
+/** 주문 내역 구분이다. 확인 중, 결제 완료, 전부 취소, 결제 불성립 순이다. */
+export type OrderHistoryStatus = (typeof ORDER_HISTORY_STATUSES)[number]
+
+export const REFUND_STATUSES = ['PENDING', 'SUCCEEDED'] as const
+
+/** 환불 진행 중이거나 환불 완료다. */
+export type RefundStatus = (typeof REFUND_STATUSES)[number]
+
+export interface RefundSummary {
+  /** 금액(원) */
+  amount: number
+  status: RefundStatus
+}
+
+export interface OrderHistoryEntry {
+  orderId: number
+  /** 시간대가 붙은 시각 */
+  orderedAt: string
+  /** 주문 금액(원) */
+  totalPrice: number
+  /** 첫 품목의 상품 이름 */
+  productName: string
+  itemCount: number
+  historyStatus: OrderHistoryStatus
+  /** 취소 환불. 없으면 null */
+  cancelRefund: RefundSummary | null
+  /** 불성립 환불. 없으면 null */
+  rejectedRefund: RefundSummary | null
+}
+
+export interface OrderHistoryPage {
+  orders: OrderHistoryEntry[]
+  /** 다음 조회에 실을 이어 볼 위치. 더 없으면 null */
+  nextCursor: number | null
+}
+
+export interface OrderHistoryItem {
+  orderItemId: number
+  productId: number
+  productName: string
+  /** 단가(원) */
+  unitPrice: number
+  quantity: number
+  cancelledQuantity: number
+}
+
+export interface OrderHistoryDetail extends OrderHistoryEntry {
+  items: OrderHistoryItem[]
+}
+
+export const ORDER_CANCEL_STATUSES = ['PAID', 'CANCELED'] as const
+
+export interface OrderCancelResult {
+  orderId: number
+  status: (typeof ORDER_CANCEL_STATUSES)[number]
+  refundStatus: RefundStatus
+  /** 환불 금액(원) */
+  refundedAmount: number
+  /** 더 취소할 수 있는 금액(원) */
+  remainingAmount: number
+}
+
 export const ORDER_ERROR_CODES = {
   create: [
     'UNAUTHORIZED',
@@ -105,6 +169,18 @@ export const ORDER_ERROR_CODES = {
     'ORDER_NOT_FOUND',
     'ORDER_ALREADY_PAID',
     'PAYMENT_RESULT_PENDING',
+    'INTERNAL_ERROR',
+  ],
+  history: ['UNAUTHORIZED', 'INVALID_REQUEST', 'INTERNAL_ERROR'],
+  detail: ['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'],
+  cancel: [
+    'UNAUTHORIZED',
+    'INVALID_REQUEST',
+    'ORDER_NOT_FOUND',
+    'CANCEL_IDEMPOTENCY_KEY_CONFLICT',
+    'ORDER_NOT_CANCELLABLE',
+    'CANCEL_ITEMS_INVALID',
+    'CANCEL_QUANTITY_EXCEEDED',
     'INTERNAL_ERROR',
   ],
 } as const
@@ -140,6 +216,19 @@ export const classifyOrderError = <R extends OrderRequestKind>(request: R, error
   return code === 'INTERNAL_ERROR'
     ? { kind: 'retryable' }
     : { kind: 'rejected', code: code as Exclude<OrderErrorCode<R>, 'INTERNAL_ERROR'> }
+}
+
+export type CancelFailure =
+  | { kind: 'retryable'; outsideContract: boolean }
+  | Extract<OrderFailure<'cancel'>, { kind: 'rejected' }>
+
+/**
+ * 취소는 서버가 처리했을 수 있으므로 그 밖(계약에 없는 `code`, 모양이 어긋난 응답)도 결과를 모르는 것으로 보고
+ * 다시 보낼 수 있음과 같이 다룬다. `outsideContract`는 계약 밖 응답이었는지다.
+ */
+export const toCancelFailure = (failure: OrderFailure<'cancel'>): CancelFailure => {
+  if (failure.kind === 'rejected') return failure
+  return { kind: 'retryable', outsideContract: failure.kind === 'other' }
 }
 
 const isOrderErrorCode = <R extends OrderRequestKind>(request: R, code: string): code is OrderErrorCode<R> =>
@@ -185,6 +274,84 @@ export const parseAbandonedOrder = (data: unknown, orderId: number): AbandonedOr
   return { orderId, status: 'CANCELED' }
 }
 
+/** 주문 내역 목록의 성공 응답이다. 모양이 어긋나면 `null`이고 그 요청은 그 밖이다. */
+export const parseOrderHistoryPage = (data: unknown): OrderHistoryPage | null => {
+  if (!isRecord(data) || !Array.isArray(data.orders)) return null
+  const { nextCursor } = data
+  if (nextCursor !== null && !isPositiveInteger(nextCursor)) return null
+  const orders = data.orders.map((order) => (isRecord(order) ? toOrderHistoryEntry(order) : null))
+  if (orders.some((order) => order === null)) return null
+  return { orders: orders as OrderHistoryEntry[], nextCursor }
+}
+
+/** 주문 상세의 성공 응답이다. 모양이 어긋나거나 주문 번호가 요청한 것과 다르면 `null`이고 그 요청은 그 밖이다. */
+export const parseOrderHistoryDetail = (data: unknown, orderId: number): OrderHistoryDetail | null => {
+  if (!isRecord(data) || data.orderId !== orderId) return null
+  const entry = toOrderHistoryEntry(data)
+  const { items } = data
+  if (!entry || !Array.isArray(items) || items.length === 0) return null
+  const parsedItems = items.map(toOrderHistoryItem)
+  if (parsedItems.some((item) => item === null)) return null
+  return { ...entry, items: parsedItems as OrderHistoryItem[] }
+}
+
+/** 취소의 성공 응답이다. 모양이 어긋나거나 주문 번호가 요청한 것과 다르면 `null`이고 결과를 모르는 취소다. */
+export const parseOrderCancelResult = (data: unknown, orderId: number): OrderCancelResult | null => {
+  if (!isRecord(data) || data.orderId !== orderId) return null
+  const { status, refundStatus, refundedAmount, remainingAmount } = data
+  if (!(ORDER_CANCEL_STATUSES as readonly unknown[]).includes(status) || !isRefundStatus(refundStatus)) return null
+  if (!isPositiveInteger(refundedAmount) || !isNonNegativeInteger(remainingAmount)) return null
+  return {
+    orderId,
+    status: status as OrderCancelResult['status'],
+    refundStatus,
+    refundedAmount,
+    remainingAmount,
+  }
+}
+
+/** 값끼리 맞는지(취소 환불 금액과 취소된 수량 등)는 보지 않고 받은 대로 쓴다. */
+const toOrderHistoryEntry = (order: Record<string, unknown>): OrderHistoryEntry | null => {
+  const { orderId, orderedAt, totalPrice, productName, itemCount, historyStatus } = order
+  if (!isPositiveInteger(orderId) || !isPositiveInteger(totalPrice) || !isPositiveInteger(itemCount)) return null
+  if (typeof orderedAt !== 'string' || Number.isNaN(Date.parse(orderedAt))) return null
+  if (typeof productName !== 'string') return null
+  if (!(ORDER_HISTORY_STATUSES as readonly unknown[]).includes(historyStatus)) return null
+  const cancelRefund = toRefundSummary(order.cancelRefund)
+  const rejectedRefund = toRefundSummary(order.rejectedRefund)
+  if (cancelRefund === undefined || rejectedRefund === undefined) return null
+  return {
+    orderId,
+    orderedAt,
+    totalPrice,
+    productName,
+    itemCount,
+    historyStatus: historyStatus as OrderHistoryStatus,
+    cancelRefund,
+    rejectedRefund,
+  }
+}
+
+/** 환불이 없다는 `null`은 그대로 두고, 모양이 어긋나면 `undefined`다. */
+const toRefundSummary = (refund: unknown): RefundSummary | null | undefined => {
+  if (refund === null) return null
+  if (!isRecord(refund) || !isPositiveInteger(refund.amount) || !isRefundStatus(refund.status)) return undefined
+  return { amount: refund.amount, status: refund.status }
+}
+
+const toOrderHistoryItem = (item: unknown): OrderHistoryItem | null => {
+  if (!isRecord(item) || typeof item.productName !== 'string') return null
+  const { orderItemId, productId, unitPrice, quantity, cancelledQuantity } = item
+  if (!isPositiveInteger(orderItemId) || !isPositiveInteger(productId)) return null
+  if (!isPositiveInteger(unitPrice) || !isPositiveInteger(quantity) || !isNonNegativeInteger(cancelledQuantity)) {
+    return null
+  }
+  return { orderItemId, productId, productName: item.productName, unitPrice, quantity, cancelledQuantity }
+}
+
+const isRefundStatus = (value: unknown): value is RefundStatus =>
+  (REFUND_STATUSES as readonly unknown[]).includes(value)
+
 const toInProgressOrderItem = (item: unknown): InProgressOrderItem | null => {
   if (!isRecord(item) || typeof item.productName !== 'string') return null
   const { productId, unitPrice, quantity } = item
@@ -196,3 +363,5 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const isPositiveInteger = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
+const isNonNegativeInteger = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
