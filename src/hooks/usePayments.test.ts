@@ -28,6 +28,14 @@ const SUCCEEDED: Payment = { paymentNumber: PAYMENT, status: 'SUCCEEDED' }
 const START: PaymentStart = { paymentNumber: PAYMENT, status: 'READY', amount: 15000 }
 const START_VARIABLES = { orderId: 7, provider: 'TOSSPAYMENTS', idempotencyKey: 'idem-1' } as const
 
+/** 결제 상태 조회의 계약에 없는 응답이다. */
+const OUTSIDE_CONTRACT: [string, () => Promise<Payment>][] = [
+  ['계약에 없는 code', () => Promise.reject(new PaymentError('ORDER_ALREADY_PAID'))],
+  ['결제 번호가 다른 응답', () => Promise.resolve({ ...READY, paymentNumber: 'pay_other' })],
+  ['계약에 없는 상태', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'DONE' } as unknown as Payment)],
+  ['돌려줄 금액이 없는 받아들이지 않음', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'REJECTED' } as Payment)],
+]
+
 const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const advance = (ms: number) =>
@@ -301,9 +309,6 @@ describe('usePayment: 조회 실패', () => {
   it.each([
     ['응답을 못 받음', () => Promise.reject(new Error('응답을 받지 못했습니다'))],
     ['서버 오류', () => Promise.reject(new PaymentError('INTERNAL_ERROR'))],
-    ['계약에 없는 code', () => Promise.reject(new PaymentError('ORDER_ALREADY_PAID'))],
-    ['결제 번호가 다른 응답', () => Promise.resolve({ ...READY, paymentNumber: 'pay_other' })],
-    ['계약에 없는 상태', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'DONE' } as unknown as Payment)],
   ])('%s이면 3초 간격으로 최대 3번 다시 부르고 그래도 실패하면 실패를 건넨다', async (_, respond) => {
     getPayment.mockImplementation(respond)
     const { result } = renderPayment()
@@ -332,6 +337,50 @@ describe('usePayment: 조회 실패', () => {
     expect(getPayment).toHaveBeenCalledTimes(2)
     expect(result.current.data).toEqual(READY)
     expect(result.current.isError).toBe(false)
+  })
+
+  it.each(OUTSIDE_CONTRACT)('%s이면 다시 부르지 않고 실패를 건네며 console에 남긴다', async (_, respond) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getPayment.mockImplementation(respond)
+    const { result } = renderPayment()
+
+    await advance(60_000)
+
+    expect(getPayment).toHaveBeenCalledTimes(1)
+    expect(result.current.isError).toBe(true)
+    expect(result.current.isFetchedAfterMount).toBe(true)
+    expect(consoleError).toHaveBeenCalledTimes(1)
+    consoleError.mockRestore()
+  })
+
+  it.each(OUTSIDE_CONTRACT)('확인 중이던 결제의 다음 조회 응답이 %s이어도 확인 중을 두고 이어 조회해 바뀐 상태를 받는다', async (_, respond) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getPayment.mockResolvedValueOnce(PENDING).mockImplementationOnce(respond).mockResolvedValue(SUCCEEDED)
+    const { result } = renderPayment()
+    await advance(0)
+
+    await advance(3_000)
+    expect(getPayment).toHaveBeenCalledTimes(2)
+    expect(result.current.isError).toBe(true)
+    expect(result.current.data).toEqual(PENDING)
+
+    await advance(3_000)
+    expect(getPayment).toHaveBeenCalledTimes(3)
+    expect(result.current.data).toEqual(SUCCEEDED)
+    consoleError.mockRestore()
+  })
+
+  it.each(OUTSIDE_CONTRACT)('다시 조회할 회차가 있는 결제 대기는 조회 응답이 %s이어도 30초 동안 이어 조회한다', async (_, respond) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getPayment.mockImplementationOnce(respond).mockResolvedValue(READY)
+    const { result } = renderPayment({ pollRound: 1 })
+    await advance(0)
+    expect(result.current.isError).toBe(true)
+
+    await advance(3_000)
+    expect(getPayment).toHaveBeenCalledTimes(2)
+    expect(result.current.data).toEqual(READY)
+    consoleError.mockRestore()
   })
 
   it('결제를 찾을 수 없다는 거절은 다시 부르지 않는다', async () => {
@@ -372,6 +421,11 @@ describe('useStartPayment', () => {
   it.each([
     ['응답을 못 받으면', () => Promise.reject(new Error('응답을 받지 못했습니다'))],
     ['INTERNAL_ERROR면', () => Promise.reject(new PaymentError('INTERNAL_ERROR'))],
+    ['다른 요청에만 있는 code면', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
+    ['계약에 없는 code면', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
+    ['결제 번호가 없는 응답이면', () => Promise.resolve({ ...START, paymentNumber: '' })],
+    ['결제 금액이 양수가 아닌 응답이면', () => Promise.resolve({ ...START, amount: 0 })],
+    ['계약에 없는 상태면', () => Promise.resolve({ ...START, status: 'DONE' } as unknown as PaymentStart)],
   ])('%s 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보내고 키를 유지하게 한다', async (_, respond) => {
     startPayment.mockImplementation(respond)
     const { result } = renderHookWithProviders(() => useStartPayment())
@@ -391,6 +445,7 @@ describe('useStartPayment', () => {
     for (const call of startPayment.mock.calls) {
       expect(call).toEqual([BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, 'idem-1'])
     }
+    expect(result.current.data).toBeUndefined()
     expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.keepIdempotencyKey).toBe(true)
     expect(result.current.rejectedCode).toBeNull()
@@ -406,25 +461,6 @@ describe('useStartPayment', () => {
     expect(startPayment).toHaveBeenCalledTimes(2)
     expect(result.current.data).toEqual(START)
     expect(result.current.isResultUnknown).toBe(false)
-    expect(result.current.keepIdempotencyKey).toBe(false)
-  })
-
-  it.each([
-    ['다른 요청에만 있는 code', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
-    ['계약에 없는 code', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
-    ['결제 번호가 없는 응답', () => Promise.resolve({ ...START, paymentNumber: '' })],
-    ['결제 금액이 양수가 아닌 응답', () => Promise.resolve({ ...START, amount: 0 })],
-    ['계약에 없는 상태', () => Promise.resolve({ ...START, status: 'DONE' } as unknown as PaymentStart)],
-  ])('%s를 받으면 다시 보내지 않고 결과를 모름으로 두며 키를 버리게 한다', async (_, respond) => {
-    startPayment.mockImplementation(respond)
-    const { result } = renderHookWithProviders(() => useStartPayment())
-
-    start(result)
-    await advance(60_000)
-
-    expect(startPayment).toHaveBeenCalledTimes(1)
-    expect(result.current.data).toBeUndefined()
-    expect(result.current.isResultUnknown).toBe(true)
     expect(result.current.keepIdempotencyKey).toBe(false)
   })
 

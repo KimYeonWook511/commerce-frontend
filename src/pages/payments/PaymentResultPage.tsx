@@ -15,6 +15,11 @@ type Approval = ReturnType<typeof usePaymentApproval>
 /** 결과 아래에 다시 결제하는 부분을 두는 상태 */
 const REPAYABLE_VIEWS: readonly PaymentResultView['kind'][] = ['pgUnavailable', 'unconfirmed', 'failed', 'rejected', 'closed']
 
+/** 결제 상태도 승인 요청의 답도 아닌 상태 */
+const NO_ANSWER_VIEWS: readonly PaymentResultView['kind'][] = ['confirming', 'loadFailed', 'notFound']
+
+const sameView = (a: PaymentResultView, b: PaymentResultView | null) => JSON.stringify(a) === JSON.stringify(b)
+
 const REJECTION_VIEWS = {
   INVALID_REQUEST: { kind: 'invalid' },
   PAYMENT_NOT_FOUND: { kind: 'notFound' },
@@ -25,8 +30,9 @@ const REJECTION_VIEWS = {
 /**
  * 승인 요청과 결제 상태 조회의 답으로 보일 상태를 고른다.
  * `READY`면 기록이 결제사 장애인지, 결과를 모르는 결제인지 순서로 본다.
+ * 조회가 계약에 없는 값을 받으면 그 값으로 상태를 바꾸지 않고 이 화면이 앞서 보인 `shown`을 그대로 보인다. 그것도 없을 때만 오류를 던져 오류 화면을 보인다.
  */
-function selectView(approval: Approval, openedAt: number): PaymentResultView {
+function selectView(approval: Approval, openedAt: number, shown: PaymentResultView | null): PaymentResultView {
   const { payment, isSending, record, rejectedCode, isResultUnknown } = approval
   if (isSending) return { kind: 'confirming' }
   if (rejectedCode) return REJECTION_VIEWS[rejectedCode]
@@ -54,7 +60,12 @@ function selectView(approval: Approval, openedAt: number): PaymentResultView {
   if (!payment.isFetchedAfterMount || !payment.isError) return { kind: 'confirming' }
   const failure = classifyPaymentQueryError(payment.error)
   if (failure.kind === 'rejected' && failure.code === 'PAYMENT_NOT_FOUND') return { kind: 'notFound' }
-  return isResultUnknown || isPgUnavailable ? { kind: 'unconfirmed' } : { kind: 'loadFailed' }
+  if (isResultUnknown || isPgUnavailable) return { kind: 'unconfirmed' }
+  if (failure.kind === 'other') {
+    if (shown) return shown
+    throw payment.error
+  }
+  return { kind: 'loadFailed' }
 }
 
 /** 주소의 결제 키와 결제창 금액. 둘 중 하나라도 없으면 `null`이다. */
@@ -74,7 +85,11 @@ function PaymentResultContent({ orderId, paymentNumber }: { orderId: number; pay
   /** 다시 결제하는 동안이다. 앞 결제의 상태가 바뀌어도 다시 결제하는 부분과 결제창을 그대로 둔다 */
   const [repaying, setRepaying] = useState(false)
 
-  const view = selectView(approval, openedAt)
+  /** 이 화면이 마지막으로 보인 결제 상태나 승인 요청의 답. 기록이 바뀌어 결과를 모름이 풀려도 남는다 */
+  const [shown, setShown] = useState<PaymentResultView | null>(null)
+
+  const view = selectView(approval, openedAt, shown)
+  if (!NO_ANSWER_VIEWS.includes(view.kind) && !sameView(view, shown)) setShown(view)
   const hasRequestInUrl = paymentKey !== null || amount !== null
 
   // 이 화면이 떠 있을 때만 주소를 바꾼다. 떠난 뒤 온 응답은 지금 화면의 주소와 방문 기록을 바꾸지 않는다.

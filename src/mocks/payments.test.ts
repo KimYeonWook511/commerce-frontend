@@ -104,7 +104,17 @@ describe('결제창에서 고를 경우', () => {
       'ORDER_EXPIRED',
       'RESTARTED_ELSEWHERE',
     ])
-    expect(payments.MOCK_PENDING_OUTCOMES.map((o) => o.id)).toEqual(['SUCCEEDED', 'FAILED', 'REJECTED'])
+    expect(payments.MOCK_PENDING_OUTCOMES.map((o) => o.id)).toEqual(['SUCCEEDED', 'FAILED', 'REJECTED', 'UNSETTLED'])
+  })
+
+  it('확인 중과 함께 고르는 결과는 확정되는 것에만 10초를 적고 확정되지 않음에는 시간을 적지 않는다', () => {
+    expect(payments.MOCK_PENDING_OUTCOMES.map((o) => o.label)).toEqual([
+      '10초 뒤 완료',
+      '10초 뒤 실패',
+      '10초 뒤 받아들이지 않음',
+      '확정되지 않음',
+    ])
+    expect(payments.MOCK_PENDING_MS).toBe(10_000)
   })
 
   it('결제 키는 승인 요청마다 다르고 계약의 길이 안이다', () => {
@@ -640,6 +650,68 @@ describe('확인 중인 결제가 있는 주문의 기한', () => {
     expect(await statusNow()).toBe('CANCELED')
     expect(stockOf(1)).toBe(50)
     expect(await orders.getMockInProgressOrder(BUYER)).toBeNull()
+  })
+})
+
+describe('확인 중을 확정되지 않음으로 고른 결제', () => {
+  const TWO_HOURS = 2 * 60 * ONE_MINUTE
+
+  /** 기본 60분 기한의 주문에 확정되지 않는 확인 중을 만들고 기한을 넘겨 2시간을 흘린다. */
+  async function unsettledForTwoHours() {
+    const order = await placeOrder()
+    const start = await startFor(order.orderId)
+    const paymentKey = payments.createMockPaymentKey('PENDING', 'UNSETTLED')
+    const approved = await payments.approveMockPayment(BUYER, start.paymentNumber, { paymentKey, amount: start.amount })
+    await vi.advanceTimersByTimeAsync(TWO_HOURS)
+    return { ...order, paymentNumber: start.paymentNumber, paymentKey, amount: start.amount, approved }
+  }
+
+  it('승인 요청은 확인 중을 받고, 2시간이 지나도 결제 상태 조회와 다시 보낸 승인 요청이 확인 중이다', async () => {
+    const { paymentNumber, paymentKey, amount, approved } = await unsettledForTwoHours()
+
+    expect(approved).toEqual({ paymentNumber, status: 'PENDING' })
+    expect(await payments.getMockPayment(BUYER, paymentNumber)).toEqual({ paymentNumber, status: 'PENDING' })
+    expect(await payments.approveMockPayment(BUYER, paymentNumber, { paymentKey, amount })).toEqual({
+      paymentNumber,
+      status: 'PENDING',
+    })
+  })
+
+  it('기한이 지나도 주문은 만료되지 않고 확인 중인 결제 번호와 함께 진행 중인 주문으로 보인다', async () => {
+    const { orderId, paymentNumber, statusNow } = await unsettledForTwoHours()
+
+    expect(await statusNow()).toBe('INIT')
+    expect(stockOf(1)).toBe(48)
+    expect(await orders.getMockInProgressOrder(BUYER)).toMatchObject({ orderId, pendingPaymentNumber: paymentNumber })
+    expect(await historyOf(orderId)).toMatchObject({ historyStatus: 'PENDING' })
+  })
+
+  it('같은 주문의 결제 시작과 기존 주문 포기는 결제 결과 확인 중이라는 거부를, 새 주문 만들기는 진행 중인 주문이 있다는 거부를 받는다', async () => {
+    const { orderId, statusNow } = await unsettledForTwoHours()
+
+    await expectCode(startFor(orderId), 'PAYMENT_RESULT_PENDING')
+    await expectOrderCode(orders.abandonMockOrder(BUYER, orderId), 'PAYMENT_RESULT_PENDING')
+    await expectOrderCode(placeOrder(2, 1), 'ORDER_IN_PROGRESS')
+    expect(await statusNow()).toBe('INIT')
+  })
+})
+
+describe('결제 대기인 시도의 주문 만료', () => {
+  it('만료 시점이 지나면 결제 시작이나 승인 요청 없이도 결제 상태 조회가 중단을 돌려준다', async () => {
+    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
+    const { orderId } = await placeOrder()
+    const start = await startFor(orderId)
+    expect(await payments.getMockPayment(BUYER, start.paymentNumber)).toEqual({
+      paymentNumber: start.paymentNumber,
+      status: 'READY',
+    })
+
+    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+
+    expect(await payments.getMockPayment(BUYER, start.paymentNumber)).toEqual({
+      paymentNumber: start.paymentNumber,
+      status: 'EXPIRED',
+    })
   })
 })
 

@@ -5,7 +5,7 @@ import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-rou
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
 import { resetMockOrders } from '../mocks/orders'
-import { approveMockPayment } from '../mocks/payments'
+import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { useAuthStore } from '../store/authStore'
@@ -19,13 +19,18 @@ vi.mock('../hooks/useProducts', async (importOriginal) => {
 // 승인 요청을 붙잡아 응답을 기다리는 동안 화면을 오갈 수 있게 한다.
 vi.mock('../mocks/payments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../mocks/payments')>()
-  return { ...actual, approveMockPayment: vi.fn(actual.approveMockPayment) }
+  return {
+    ...actual,
+    approveMockPayment: vi.fn(actual.approveMockPayment),
+    getMockPayment: vi.fn(actual.getMockPayment),
+  }
 })
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
 const approve = vi.mocked(approveMockPayment)
+const getPayment = vi.mocked(getMockPayment)
 
 const SHEET_PATH = '/order-sheet'
 const DETAIL_PATH = '/products/1'
@@ -144,6 +149,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(useProduct).mockReset()
   approve.mockReset()
+  getPayment.mockReset()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -372,5 +378,106 @@ describe('주문 내역과 주문 상세 오가기', () => {
 
     expect(pathOf(app)).toBe('/login')
     expect(screen.queryByRole('heading', { name: '주문 상세' })).toBeNull()
+  })
+})
+
+describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () => {
+  const HOUR = 60 * 60 * 1000
+  const PENDING_DETAIL = '확인이 끝나면 이 화면이 바뀝니다.'
+
+  const noSpinner = () => expect(document.querySelector('.animate-spin')).toBeNull()
+
+  const expectPending = (app: Rendered) => {
+    expect(pathOf(app)).toMatch(RESULT_PATH)
+    noSpinner()
+    expect(screen.getByText('결제 결과를 확인하고 있습니다.')).toBeTruthy()
+    expect(screen.getByText(PENDING_DETAIL)).toBeTruthy()
+    expect(link('주문 내역').getAttribute('href')).toBe('/orders')
+  }
+
+  const expectOrderListWithPending = (app: Rendered) => {
+    expect(pathOf(app)).toBe('/orders')
+    noSpinner()
+    expect(screen.getByRole('heading', { name: '주문 내역' })).toBeTruthy()
+    expect(screen.getAllByText('확인 중').length).toBeGreaterThan(0)
+  }
+
+  /** 결제 결과 보기가 이 결제의 결과 화면을 가리키고, 새로 하기와 결제하기는 없다. */
+  const expectPendingOrderNotice = (app: Rendered, resultPath: string) => {
+    expect(pathOf(app)).toBe(SHEET_PATH)
+    noSpinner()
+    expect(screen.getByText('결제 결과를 확인하고 있는 주문이 있습니다.')).toBeTruthy()
+    expect(link('결제 결과 보기').getAttribute('href')).toBe(resultPath)
+    expect(screen.queryByRole('button', { name: '새로 하기' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '결제하기' })).toBeNull()
+  }
+
+  /** 주문서에서 결제창을 열고 확인 중과 확정되지 않음을 골라 인증을 마친다. */
+  async function payUnsettled() {
+    const app = await openCheckout()
+    await act(() => {
+      fireEvent.change(screen.getByLabelText('확인 중을 고른 뒤의 결과'), { target: { value: 'UNSETTLED' } })
+    })
+    await choose('확인 중')
+    expectPending(app)
+    return { app, resultPath: pathOf(app) }
+  }
+
+  it('확인 중과 확정되지 않음을 골라 인증을 마치면 1시간이 넘게 지나도 확인 중을 보인 채 3초 간격으로 조회하고, 주문 내역과 주문서의 결제 결과 보기로 나갈 수 있다', async () => {
+    const { app, resultPath } = await payUnsettled()
+    const paymentNumber = resultPath.split('/').at(-1)
+
+    await advance(HOUR + 60_000)
+    expectPending(app)
+    const calls = getPayment.mock.calls.length
+    expect(calls).toBeGreaterThan(HOUR / 3_000)
+
+    await advance(3_000)
+    expect(getPayment).toHaveBeenCalledTimes(calls + 1)
+    expect(getPayment).toHaveBeenLastCalledWith('buyer@example.com', paymentNumber)
+    expectPending(app)
+
+    await click(link('주문 내역'))
+    expectOrderListWithPending(app)
+
+    await act(async () => {
+      await app.router.navigate(DETAIL_PATH)
+    })
+    await advance(0)
+    await click(button('주문하기'))
+    expectPendingOrderNotice(app, resultPath)
+
+    await click(link('결제 결과 보기'))
+    expectPending(app)
+    expect(approve).toHaveBeenCalledTimes(1)
+  })
+
+  it('뒤로 가기·앞으로 가기·새로고침, 주문 내역에 갔다 돌아오기 뒤에도 로딩이 끝나 확인 중과 주문 내역 링크가 보이고 승인 요청이 다시 나가지 않으며, 뒤로 가기를 거듭 누르면 결제 화면 밖으로 나간다', async () => {
+    const paid = await payUnsettled()
+    const { resultPath } = paid
+    let { app } = paid
+
+    await click(link('주문 내역'))
+    expectOrderListWithPending(app)
+
+    await go(app.router, -1)
+    expect(pathOf(app)).toBe(resultPath)
+    expectPending(app)
+
+    await go(app.router, -1)
+    expectPendingOrderNotice(app, resultPath)
+
+    await go(app.router, -1)
+    expectProductDetail(app)
+
+    await go(app.router, 1)
+    expectPendingOrderNotice(app, resultPath)
+
+    await go(app.router, 1)
+    expectPending(app)
+
+    app = await refresh(app)
+    expectPending(app)
+    expect(approve).toHaveBeenCalledTimes(1)
   })
 })

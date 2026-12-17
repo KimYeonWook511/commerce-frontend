@@ -40,14 +40,17 @@ export type MockCheckoutCaseId = (typeof MOCK_CHECKOUT_CASES)[number]['id']
 /** 인증 실패와 닫기는 승인 요청을 보내지 않아 결제 키가 없다. */
 export type MockApprovalCaseId = Exclude<MockCheckoutCaseId, 'AUTH_FAILED' | 'CLOSED'>
 
-/** 확인 중을 고를 때 함께 골라 10초 뒤 확정될 결과다. */
+/** 확인 중을 고를 때 함께 고르는 결과다. 확정되지 않음은 새로고침해 mock 상태가 사라질 때까지 확인 중으로 남는다. */
 export const MOCK_PENDING_OUTCOMES = [
-  { id: 'SUCCEEDED', label: '완료' },
-  { id: 'FAILED', label: '실패' },
-  { id: 'REJECTED', label: '받아들이지 않음' },
+  { id: 'SUCCEEDED', label: '10초 뒤 완료' },
+  { id: 'FAILED', label: '10초 뒤 실패' },
+  { id: 'REJECTED', label: '10초 뒤 받아들이지 않음' },
+  { id: 'UNSETTLED', label: '확정되지 않음' },
 ] as const
 
 export type MockPendingOutcome = (typeof MOCK_PENDING_OUTCOMES)[number]['id']
+
+type MockSettledOutcome = Exclude<MockPendingOutcome, 'UNSETTLED'>
 
 export const MOCK_PENDING_MS = 10_000
 export const MOCK_LATE_STEP_MS = 5_000
@@ -157,7 +160,7 @@ const revealApproval = (order: MockOrder, attempt: MockPaymentAttempt, acceptabl
   else rejectMockPaymentAttempt(attempt)
 }
 
-const settlePending = (order: MockOrder, attempt: MockPaymentAttempt, outcome: MockPendingOutcome) => {
+const settlePending = (order: MockOrder, attempt: MockPaymentAttempt, outcome: MockSettledOutcome) => {
   if (attempt.payment.status !== 'PENDING') return
   const { paymentNumber } = attempt.payment
   if (outcome === 'FAILED') setPayment(attempt, { paymentNumber, status: 'FAILED', failureReason: MOCK_FAILURE_REASON })
@@ -179,7 +182,7 @@ const askPg = (order: MockOrder, attempt: MockPaymentAttempt, { caseId, pendingO
       revealApproval(order, attempt, false)
       return
     case 'PENDING':
-      setTimeout(() => settlePending(order, attempt, pendingOutcome), MOCK_PENDING_MS)
+      if (pendingOutcome !== 'UNSETTLED') setTimeout(() => settlePending(order, attempt, pendingOutcome), MOCK_PENDING_MS)
       return
     case 'LATE':
       setTimeout(() => settlePending(order, attempt, 'SUCCEEDED'), MOCK_LATE_STEP_MS)

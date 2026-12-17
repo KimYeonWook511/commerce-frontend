@@ -11,6 +11,7 @@ import {
   matchQuery,
 } from '@tanstack/react-query'
 import {
+  MalformedResponseError,
   PaymentError,
   classifyApprovalData,
   classifyApprovalError,
@@ -24,6 +25,7 @@ import {
   type PaymentStartRequest,
   type StartFailure,
 } from '../api/payments'
+import { logError } from '../logError'
 import {
   MOCK_CHECKOUT_CASES,
   MOCK_PENDING_OUTCOMES,
@@ -57,14 +59,6 @@ const signedIn = (email: string | null): string => {
   return email
 }
 
-/** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
-class MalformedResponseError extends Error {
-  constructor() {
-    super('응답의 모양이 계약과 다릅니다')
-    this.name = 'MalformedResponseError'
-  }
-}
-
 /** 결제 시작을 기다리던 화면이 사라져 남은 재시도를 보내지 않은 것이다. */
 class StartAbandonedError extends Error {
   constructor() {
@@ -75,13 +69,15 @@ class StartAbandonedError extends Error {
 
 export type StartPaymentVariables = PaymentStartRequest & { idempotencyKey: string }
 
-const toStartFailure = (error: unknown): StartFailure =>
-  error instanceof MalformedResponseError || error instanceof StartAbandonedError
-    ? { kind: 'unknown' }
-    : classifyStartError(error)
+/** 모양이 어긋난 성공 응답은 응답을 못 받은 것과 같이 다시 보낼 수 있다. */
+const toStartFailure = (error: unknown): StartFailure => {
+  if (error instanceof StartAbandonedError) return { kind: 'unknown' }
+  if (error instanceof MalformedResponseError) return { kind: 'retryable' }
+  return classifyStartError(error)
+}
 
 /**
- * 응답을 못 받았거나 `INTERNAL_ERROR`면 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보낸다.
+ * 응답을 못 받았거나 `INTERNAL_ERROR`, 계약에 없는 `code`, 모양이 어긋난 성공 응답을 받으면 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보낸다.
  * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 남은 재시도를 보내지 않는다.
  */
 export function useStartPayment() {
@@ -147,6 +143,7 @@ const mayRequest = (queryClient: QueryClient, queryKey: QueryKey, deadline: numb
 
 /**
  * 실패한 조회를 TanStack Query의 재시도로 다시 부르면 탭이 가려진 동안 멈추므로 여기서 다시 부른다.
+ * 그 밖은 다시 부르지 않고 console에 남긴다. 화면을 그대로 두는 경우에도 남기려고 화면이 아니라 여기서 남긴다.
  * `signal`은 첫 조회가 실패한 뒤에 읽는다. 처음부터 읽으면 개발 모드에서 화면이 두 번 그려질 때 첫 조회가 취소되고 한 번 더 나간다.
  */
 async function fetchPayment(
@@ -162,7 +159,9 @@ async function fetchPayment(
       if (payment.status !== 'READY') usePaymentApprovalStore.getState().clear(paymentNumber)
       return payment
     } catch (error) {
-      if (retries >= RETRY_LIMIT || classifyPaymentQueryError(error).kind !== 'failed') throw error
+      const failure = classifyPaymentQueryError(error)
+      if (failure.kind === 'other') logError(error)
+      if (retries >= RETRY_LIMIT || failure.kind !== 'failed') throw error
       await waitFor(RETRY_DELAY_MS, context.signal)
       if (!mayRetry()) throw error
     }

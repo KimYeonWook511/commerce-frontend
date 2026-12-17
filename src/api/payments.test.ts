@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MalformedResponseError,
   PAYMENT_ERROR_CODES,
   PaymentError,
   classifyApprovalData,
@@ -131,9 +132,9 @@ describe('classifyStartError', () => {
   })
 
   it.each(['PAYMENT_PG_UNAVAILABLE', 'PAYMENT_ATTEMPT_CLOSED', 'PAYMENT_NOT_FOUND', 'SOMETHING_NEW'])(
-    '계약에 없는 %s는 다시 보내지 않는 결과를 모름이다',
+    '계약에 없는 %s는 응답을 못 받은 것과 같이 같은 결제 멱등 키로 다시 보낼 수 있다',
     (code) => {
-      expect(classifyStartError(new PaymentError(code))).toEqual({ kind: 'unknown' })
+      expect(classifyStartError(new PaymentError(code))).toEqual({ kind: 'retryable' })
     },
   )
 })
@@ -182,7 +183,7 @@ describe('parsePayment', () => {
     ['결제 번호가 요청한 것과 다르다', { paymentNumber: 'pay_other1', status: 'SUCCEEDED' }],
     ['결제 번호가 없다', { status: 'SUCCEEDED' }],
     ['본문이 없다', undefined],
-  ])('%s면 결제 상태 조회가 실패한 것으로 보고 null을 돌려준다', (_, data) => {
+  ])('%s면 모양이 어긋난 성공 응답으로 보고 null을 돌려준다', (_, data) => {
     expect(parsePayment(data, PAYMENT_NUMBER)).toBeNull()
   })
 })
@@ -201,11 +202,15 @@ describe('classifyPaymentQueryError', () => {
   })
 
   it.each(['INVALID_REQUEST', 'ORDER_NOT_PAYABLE', 'PAYMENT_PG_UNAVAILABLE', 'SOMETHING_NEW'])(
-    '계약에 없는 %s는 조회 실패다',
+    '계약에 없는 %s는 그 밖이다',
     (code) => {
-      expect(classifyPaymentQueryError(new PaymentError(code))).toEqual({ kind: 'failed' })
+      expect(classifyPaymentQueryError(new PaymentError(code))).toEqual({ kind: 'other' })
     },
   )
+
+  it('모양이 어긋난 성공 응답은 그 밖이다', () => {
+    expect(classifyPaymentQueryError(new MalformedResponseError())).toEqual({ kind: 'other' })
+  })
 })
 
 describe('classifyApprovalData', () => {

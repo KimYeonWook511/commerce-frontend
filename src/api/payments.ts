@@ -63,13 +63,21 @@ export class PaymentError extends Error {
   }
 }
 
+/** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
+export class MalformedResponseError extends Error {
+  constructor() {
+    super('응답의 모양이 계약과 다릅니다')
+    this.name = 'MalformedResponseError'
+  }
+}
+
 /** 다른 요청에만 있는 `code`도 그 요청에는 계약에 없는 `code`다. */
 export const isContractErrorCode = <R extends PaymentRequestKind>(
   request: R,
   code: string,
 ): code is PaymentErrorCode<R> => (PAYMENT_ERROR_CODES[request] as readonly string[]).includes(code)
 
-/** 모양이 어긋나면 `null`이다. 결제창을 열지 않고 같은 결제 멱등 키로 다시 보내지도 않는다. */
+/** 모양이 어긋나면 `null`이다. 결제창을 열지 않고 응답을 못 받은 것과 같이 같은 결제 멱등 키로 다시 보낸다. */
 export const parsePaymentStart = (data: unknown): PaymentStart | null => {
   if (!isRecord(data) || typeof data.paymentNumber !== 'string' || data.paymentNumber === '') return null
   if (!Number.isSafeInteger(data.amount) || (data.amount as number) <= 0) return null
@@ -77,7 +85,7 @@ export const parsePaymentStart = (data: unknown): PaymentStart | null => {
   return payment && { ...payment, amount: data.amount as number }
 }
 
-/** 결제 상태 조회의 성공 응답이다. 모양이 어긋나거나 결제 번호가 요청한 것과 다르면 `null`이고 조회가 실패한 것으로 본다. */
+/** 결제 상태 조회의 성공 응답이다. 모양이 어긋나거나 결제 번호가 요청한 것과 다르면 `null`이다. */
 export const parsePayment = (data: unknown, paymentNumber: string): Payment | null => {
   if (!isRecord(data) || data.paymentNumber !== paymentNumber) return null
   return toPayment(data)
@@ -89,25 +97,31 @@ export type StartFailure =
   | { kind: 'rejected'; code: Exclude<PaymentErrorCode<'start'>, 'INTERNAL_ERROR'> }
 
 /**
- * 응답을 못 받았거나 `INTERNAL_ERROR`면 같은 결제 멱등 키로 다시 보낼 수 있다(`retryable`).
- * 계약에 없는 `code`는 다시 보내지 않는다(`unknown`).
+ * 응답을 못 받았거나 `INTERNAL_ERROR`이거나 계약에 없는 `code`면 같은 결제 멱등 키로 다시 보낼 수 있다(`retryable`).
+ * 계약에 없는 `code`도 서버에 결제 시도가 생겼을 수 있어 응답을 못 받은 것과 같이 다룬다.
  */
 export const classifyStartError = (error: unknown): StartFailure => {
   if (!(error instanceof PaymentError)) return { kind: 'retryable' }
   const { code } = error
-  if (!isContractErrorCode('start', code)) return { kind: 'unknown' }
-  return code === 'INTERNAL_ERROR' ? { kind: 'retryable' } : { kind: 'rejected', code }
+  if (!isContractErrorCode('start', code) || code === 'INTERNAL_ERROR') return { kind: 'retryable' }
+  return { kind: 'rejected', code }
 }
 
 export type PaymentQueryFailure =
   | { kind: 'failed' }
+  | { kind: 'other' }
   | { kind: 'rejected'; code: Exclude<PaymentErrorCode<'get'>, 'INTERNAL_ERROR'> }
 
-/** 응답을 못 받은 것, `INTERNAL_ERROR`, 계약에 없는 `code`는 조회 실패다. */
+/**
+ * 응답을 못 받은 것과 `INTERNAL_ERROR`는 조회 실패다.
+ * 계약에 없는 `code`와 모양이 어긋난 성공 응답은 받은 값을 짐작하지 않도록 그 밖(`other`)이다.
+ */
 export const classifyPaymentQueryError = (error: unknown): PaymentQueryFailure => {
+  if (error instanceof MalformedResponseError) return { kind: 'other' }
   if (!(error instanceof PaymentError)) return { kind: 'failed' }
   const { code } = error
-  if (!isContractErrorCode('get', code) || code === 'INTERNAL_ERROR') return { kind: 'failed' }
+  if (!isContractErrorCode('get', code)) return { kind: 'other' }
+  if (code === 'INTERNAL_ERROR') return { kind: 'failed' }
   return { kind: 'rejected', code }
 }
 
