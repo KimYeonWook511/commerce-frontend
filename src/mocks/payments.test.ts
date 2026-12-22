@@ -755,6 +755,22 @@ describe('포기한 주문의 결제', () => {
   })
 })
 
+describe('취소한 주문의 결제', () => {
+  it('전부 취소한 주문의 결제 시작은 결제할 수 없는 주문이라는 거부이고 주문과 환불, 재고가 그대로다', async () => {
+    const { orderId } = await placeOrder()
+    const start = await startFor(orderId)
+    await approveAs(BUYER, start.paymentNumber, start.amount, 'SUCCEEDED')
+    await orders.cancelMockOrder(BUYER, orderId, newIdempotencyKey())
+    const snapshot = () => structuredClone({ order: orders.findMockOrder(BUYER, orderId), stock: stockOf(1) })
+    const before = snapshot()
+    expect(before.order?.attempts.flatMap((attempt) => attempt.refunds)).toHaveLength(1)
+
+    await expectCode(startFor(orderId), 'ORDER_NOT_PAYABLE')
+
+    expect(snapshot()).toEqual(before)
+  })
+})
+
 describe('회원', () => {
   it('남의 주문의 결제 시작과 주문 취소는 주문을 찾을 수 없다', async () => {
     const { orderId } = await placeOrder(1, 1, OTHER_BUYER)

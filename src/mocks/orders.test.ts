@@ -1195,6 +1195,21 @@ describe('주문 취소', () => {
     expect((await shownAs(orderId, OTHER_BUYER)).historyStatus).toBe('PAID')
   })
 
+  it('다른 회원의 결제 전·취소된 주문도, 주인이 그 주문의 취소에 쓴 키를 실은 취소도 찾을 수 없고 그 주문과 환불, 재고가 그대로다', async () => {
+    const canceled = await placePaid([[1, 2]], OTHER_BUYER)
+    const theirKey = cancelKey()
+    await cancelMockOrder(OTHER_BUYER, canceled.orderId, theirKey)
+    const unpaid = await createMockOrder(OTHER_BUYER, bodyOf([[2, 1]]), newKey())
+
+    for (const orderId of [unpaid.orderId, canceled.orderId]) {
+      for (const key of [cancelKey(), theirKey]) {
+        const before = snapshotOf(orderId, OTHER_BUYER)
+        expect(await codeOf(cancelMockOrder(BUYER, orderId, key))).toBe('ORDER_NOT_FOUND')
+        expect(snapshotOf(orderId, OTHER_BUYER)).toEqual(before)
+      }
+    }
+  })
+
   it('자기 다른 주문의 취소에 묶인 키로 보내면 키가 다른 주문에 쓰였다는 거부이고, 그 판정은 주문을 찾는 것보다 뒤다', async () => {
     const key = cancelKey()
     await cancelMockOrder(BUYER, 1, key)
