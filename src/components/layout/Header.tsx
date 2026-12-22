@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { toast } from 'sonner'
+import { useCartItemCount } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
+import { CART_PATH } from '../cart/paths'
 
 const CATEGORIES = ['상의', '하의', '아우터', '가방', '신발'] as const
 
@@ -12,6 +13,7 @@ export default function Header() {
 
   const user = useAuthStore((state) => state.user)
   const clearAuth = useAuthStore((state) => state.clearAuth)
+  const cartItemCount = useCartItemCount()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
@@ -33,10 +35,6 @@ export default function Header() {
       params.set('category', category)
     }
     navigate(`/?${params.toString()}`)
-  }
-
-  const handleCart = () => {
-    toast.info('장바구니 기능은 준비 중입니다')
   }
 
   const handleLogout = () => {
@@ -71,17 +69,19 @@ export default function Header() {
 
         <div className="ml-auto flex items-center gap-3">
           {/* 장바구니 */}
-          <button
-            onClick={handleCart}
-            className="text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer"
-            aria-label="장바구니"
+          <Link
+            to={user ? CART_PATH : '/login'}
+            state={user ? undefined : { from: CART_PATH }}
+            className="flex items-center gap-1 text-(--color-muted) hover:text-(--color-primary) transition-colors"
+            aria-label={cartItemCount === undefined ? '장바구니' : `장바구니, 상품 ${cartItemCount}개`}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
               <line x1="3" y1="6" x2="21" y2="6" />
               <path d="M16 10a4 4 0 0 1-8 0" />
             </svg>
-          </button>
+            {cartItemCount !== undefined && <span className="text-xs font-medium">{cartItemCount}</span>}
+          </Link>
 
           {/* 데스크톱 — 인증 버튼 */}
           {user ? (

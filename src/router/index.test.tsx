@@ -2,8 +2,10 @@ import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-router-dom'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
+import { addMockCartItem, fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
 import { resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
@@ -26,11 +28,22 @@ vi.mock('../mocks/payments', async (importOriginal) => {
   }
 })
 
+vi.mock('../mocks/cart', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../mocks/cart')>()
+  return {
+    ...actual,
+    getMockCart: vi.fn(actual.getMockCart),
+    addMockCartItem: vi.fn(actual.addMockCartItem),
+  }
+})
+
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
 const approve = vi.mocked(approveMockPayment)
 const getPayment = vi.mocked(getMockPayment)
+const getCart = vi.mocked(getMockCart)
+const addItem = vi.mocked(addMockCartItem)
 
 const SHEET_PATH = '/order-sheet'
 const DETAIL_PATH = '/products/1'
@@ -141,6 +154,7 @@ async function openCheckout(deadline?: '1분') {
 beforeEach(() => {
   resetMockOrders()
   resetMockProducts()
+  resetMockCarts()
   localStorage.clear()
   vi.useFakeTimers()
   useAuthStore.setState({ user: { email: 'buyer@example.com', role: 'USER' } })
@@ -150,6 +164,8 @@ afterEach(() => {
   vi.mocked(useProduct).mockReset()
   approve.mockReset()
   getPayment.mockReset()
+  getCart.mockReset()
+  addItem.mockReset()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -479,5 +495,666 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
     app = await refresh(app)
     expectPending(app)
     expect(approve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('장바구니 오가기', () => {
+  const BUYER = 'buyer@example.com'
+  const OTHER_BUYER = 'other@example.com'
+
+  const cartLink = () => screen.getByRole('link', { name: /^장바구니(,|$)/ })
+  const cartLabel = () => cartLink().getAttribute('aria-label')
+
+  const logIn = async (email: string) => {
+    fireEvent.change(screen.getByLabelText('이메일'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
+    await click(button('로그인'))
+  }
+
+  beforeEach(() => {
+    fillMockCart(BUYER, [
+      { productId: 1, quantity: 2 },
+      { productId: 3, quantity: 1 },
+    ])
+  })
+
+  it('로그인하지 않고 헤더의 장바구니를 누르면 로그인 화면으로 가고, 로그인하면 장바구니와 헤더의 수가 보인다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp('/')
+    await advance(0)
+    expect(cartLabel()).toBe('장바구니')
+
+    await click(cartLink())
+    expect(pathOf(app)).toBe('/login')
+    await logIn(BUYER)
+
+    expect(pathOf(app)).toBe('/cart')
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
+  })
+
+  it('로그인하지 않고 장바구니 주소를 열면 장바구니를 보이지 않는다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp('/cart')
+    await advance(0)
+
+    expect(pathOf(app)).toBe('/login')
+    expect(screen.queryByRole('heading', { name: '장바구니' })).toBeNull()
+  })
+
+  it('로그아웃하고 다른 회원으로 로그인하면 앞 회원의 장바구니와 수가 보이지 않는다', async () => {
+    const app = renderApp('/cart')
+    await advance(0)
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+
+    await click(button('로그아웃'))
+    expect(pathOf(app)).toBe('/login')
+    await logIn(OTHER_BUYER)
+    expect(cartLabel()).toBe('장바구니, 상품 0개')
+
+    await click(cartLink())
+    expect(pathOf(app)).toBe('/cart')
+    expect(screen.getByText('장바구니가 비어 있습니다')).toBeTruthy()
+    expect(screen.queryByText('오버핏 코튼 티셔츠')).toBeNull()
+  })
+
+  it('수량을 바꾸고 하나를 푼 뒤 주문하면 고른 상품과 바뀐 수량, 화면의 합계로 주문서가 열리고 장바구니는 그대로다', async () => {
+    const app = renderApp('/cart')
+    await advance(0)
+    await click(button('오버핏 코튼 티셔츠 수량 늘리기'))
+    await click(screen.getByRole('checkbox', { name: '와이드 데님 팬츠 선택' }))
+    expect(screen.getByText('합계').nextElementSibling?.textContent).toBe('87,000원')
+
+    await click(button('주문하기'))
+
+    expect(pathOf(app)).toBe(SHEET_PATH)
+    expect(screen.getByText('29,000원 × 3')).toBeTruthy()
+    expect(screen.getAllByText('87,000원').length).toBeGreaterThan(0)
+    expect(screen.queryByText('와이드 데님 팬츠')).toBeNull()
+    expect((await getMockCart(BUYER)).itemCount).toBe(2)
+  })
+
+  it('상품 상세에서 담으면 장바구니 보기 링크로 담은 상품이 있는 장바구니가 열린다', async () => {
+    const app = renderApp('/products/2')
+    await advance(0)
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+    await click(button('장바구니 담기'))
+    expect(screen.getByText('장바구니에 담았습니다.')).toBeTruthy()
+    expect(cartLabel()).toBe('장바구니, 상품 3개')
+
+    await click(link('장바구니 보기'))
+
+    expect(pathOf(app)).toBe('/cart')
+    expect(screen.getByText('울 블렌드 크루넥 니트')).toBeTruthy()
+  })
+
+  it('로그인하지 않고 담기를 누르면 로그인한 뒤 그 상품 상세로 돌아오고, 담기는 다시 눌러야 나간다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp('/products/2')
+    await advance(0)
+
+    await click(button('장바구니 담기'))
+    expect(pathOf(app)).toBe('/login')
+    await logIn(BUYER)
+
+    expect(pathOf(app)).toBe('/products/2')
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+    expect(addItem).not.toHaveBeenCalled()
+
+    await click(button('장바구니 담기'))
+    expect(addItem).toHaveBeenCalledExactlyOnceWith(BUYER, { productId: 2, quantity: 1 })
+  })
+
+  it('담기의 응답을 받지 못하면 다시 조회한 장바구니가 보이고, 다시 누르기 전에는 담기가 다시 나가지 않는다', async () => {
+    const warn = vi.spyOn(toast, 'warning').mockReturnValue('')
+    let app = renderApp('/products/2')
+    await advance(0)
+    // 서버는 담았지만 응답이 끊겼다.
+    const actualAdd = addItem.getMockImplementation()!
+    addItem.mockImplementationOnce(async (...args) => {
+      await actualAdd(...args)
+      throw new Error('응답을 받지 못했습니다')
+    })
+    await click(button('수량 늘리기'))
+
+    await click(button('장바구니 담기'))
+    expect(pathOf(app)).toBe('/cart')
+    expect(button('울 블렌드 크루넥 니트 수량 늘리기').previousElementSibling?.textContent).toBe('2')
+    expect(warn).toHaveBeenCalledExactlyOnceWith('담았는지 확인하지 못했습니다. 장바구니를 확인해 주세요.')
+
+    app = await refresh(app)
+    await advance(60_000)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(addItem).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await app.router.navigate('/products/2')
+    })
+    await advance(0)
+    await click(button('장바구니 담기'))
+    expect(addItem).toHaveBeenCalledTimes(2)
+  })
+
+  it('장바구니 조회가 계속 실패해도 상품 상세와 주문 내역을 쓸 수 있고, 담으면 응답의 수가 보인다', async () => {
+    getCart.mockRejectedValue(new Error('응답을 받지 못했습니다'))
+    const app = renderApp('/orders')
+    await advance(9_000)
+    expect(cartLabel()).toBe('장바구니')
+    expect(screen.getByRole('heading', { name: '주문 내역' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: '주문 취소' }).length).toBeGreaterThan(0)
+
+    await act(async () => {
+      await app.router.navigate('/products/2')
+    })
+    await advance(9_000)
+    expect(cartLabel()).toBe('장바구니')
+    await click(button('장바구니 담기'))
+    expect(screen.getByText('장바구니에 담았습니다.')).toBeTruthy()
+    expect(cartLabel()).toBe('장바구니, 상품 3개')
+
+    await advance(9_000)
+    expect(cartLabel()).toBe('장바구니, 상품 3개')
+    await click(button('주문하기'))
+    expect(pathOf(app)).toBe(SHEET_PATH)
+  })
+
+  it('셔츠 2개와 바지 1개를 고르면 두 줄 금액을 더한 합계가 보이고, 주문하면 고르지 않은 상품 없이 그 수량과 합계로 주문서가 열린다', async () => {
+    fillMockCart(BUYER, [
+      { productId: 1, quantity: 2 },
+      { productId: 2, quantity: 1 },
+      { productId: 3, quantity: 1 },
+    ])
+    const app = renderApp('/cart')
+    await advance(0)
+    await click(screen.getByRole('checkbox', { name: '울 블렌드 크루넥 니트 선택' }))
+    expect(screen.getByText('합계').nextElementSibling?.textContent).toBe('137,000원')
+
+    await click(button('주문하기'))
+
+    expect(pathOf(app)).toBe(SHEET_PATH)
+    expect(screen.getByText('29,000원 × 2')).toBeTruthy()
+    expect(screen.getByText('79,000원 × 1')).toBeTruthy()
+    expect(screen.getByText('합계').nextElementSibling?.textContent).toBe('137,000원')
+    expect(screen.queryByText('울 블렌드 크루넥 니트')).toBeNull()
+  })
+
+  describe('주문과 결제', () => {
+    const SHIRT = '오버핏 코튼 티셔츠'
+    const KNIT = '울 블렌드 크루넥 니트'
+    const PANTS = '와이드 데님 팬츠'
+    const PAYMENT_PATH = /^\/orders\/\d+\/payment$/
+
+    type Source = 'CART' | 'DIRECT'
+
+    const shownLines = () =>
+      screen
+        .queryAllByRole('button', { name: / 수량 늘리기$/ })
+        .map((plus) => [
+          plus.getAttribute('aria-label')!.replace(/ 수량 늘리기$/, ''),
+          Number(plus.previousElementSibling?.textContent),
+        ])
+
+    /** 받은 순서대로 상품과 수량이 보이고 주문할 수 있다. */
+    const expectCart = (app: Rendered, lines: [string, number][]) => {
+      expect(pathOf(app)).toBe('/cart')
+      expectSettled()
+      expect(shownLines()).toEqual(lines)
+      expect(button('주문하기')).toHaveProperty('disabled', false)
+    }
+
+    const expectSheet = (app: Rendered) => {
+      expect(pathOf(app)).toBe(SHEET_PATH)
+      expectSettled()
+      expect(screen.getByText('29,000원 × 2')).toBeTruthy()
+      expect(button('결제하기')).toBeTruthy()
+    }
+
+    const expectPaymentPage = (app: Rendered) => {
+      expect(pathOf(app)).toMatch(PAYMENT_PATH)
+      expectSettled()
+      expect(button('결제하기')).toBeTruthy()
+    }
+
+    const expectOrders = (app: Rendered) => {
+      expect(pathOf(app)).toBe('/orders')
+      expectSettled()
+      expect(screen.getAllByRole('button', { name: '주문 취소' }).length).toBeGreaterThan(0)
+    }
+
+    /** 살 수 있는 상품 가운데 바지만 풀고 주문서를 연다. */
+    const orderWithoutPants = async () => {
+      await click(screen.getByRole('checkbox', { name: `${PANTS} 선택` }))
+      await click(button('주문하기'))
+    }
+
+    /** 장바구니와 상품 상세 어느 쪽에서 열어도 셔츠 2개인 주문서다. */
+    async function openSheet(source: Source) {
+      const app = renderApp(source === 'CART' ? '/cart' : DETAIL_PATH)
+      await advance(0)
+      if (source === 'CART') {
+        await orderWithoutPants()
+      } else {
+        await click(button('수량 늘리기'))
+        await click(button('주문하기'))
+      }
+      expectSheet(app)
+      return app
+    }
+
+    /** 결제창을 닫고 주문서를 다시 열어 이어서 하기로 결제 화면에 간다. */
+    async function continueOrder(app: Rendered) {
+      await click(button('결제하기'))
+      await choose('닫기')
+      await go(app.router, -1)
+      await go(app.router, 1)
+      expectUnpaidOrderNotice(app)
+      await click(link('이어서 하기'))
+      expectPaymentPage(app)
+    }
+
+    const pay = async (app: Rendered) => {
+      await click(button('결제하기'))
+      await choose('완료')
+      expectSucceeded(app)
+    }
+
+    /** 승인 요청의 답을 `release`를 부를 때까지 늦춘다. */
+    function holdApproval() {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const actualApprove = approve.getMockImplementation()!
+      approve.mockImplementationOnce(async (...args) => {
+        await held
+        return actualApprove(...args)
+      })
+      return async () => {
+        await act(async () => {
+          release()
+        })
+        await advance(0)
+      }
+    }
+
+    const REOPENINGS: [string, (app: Rendered) => Promise<Rendered>][] = [
+      ['주문서에서 바로', async (app) => app],
+      ['주문서를 새로고침한 뒤', refresh],
+      [
+        '다른 화면에서 뒤로 가기로 주문서에 돌아와',
+        async (app) => {
+          await click(link('주문내역'))
+          expect(pathOf(app)).toBe('/orders')
+          await go(app.router, -1)
+          expectSheet(app)
+          return app
+        },
+      ],
+      [
+        '이어서 하기로',
+        async (app) => {
+          await continueOrder(app)
+          return app
+        },
+      ],
+    ]
+
+    it.each(REOPENINGS)('장바구니에서 연 주문서를 %s 결제하면 주문한 상품만 장바구니에서 빠진다', async (_, reopen) => {
+      const app = await reopen(await openSheet('CART'))
+      expect(cartLabel()).toBe('장바구니, 상품 2개')
+
+      await pay(app)
+
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+      await click(cartLink())
+      expectCart(app, [[PANTS, 1]])
+    })
+
+    it.each(REOPENINGS)('상품 상세에서 연 주문서를 %s 결제하면 장바구니는 수량까지 그대로다', async (_, reopen) => {
+      const app = await reopen(await openSheet('DIRECT'))
+
+      await pay(app)
+
+      expect(cartLabel()).toBe('장바구니, 상품 2개')
+      await click(cartLink())
+      expectCart(app, [
+        [PANTS, 1],
+        [SHIRT, 2],
+      ])
+    })
+
+    const UNPAYABLES: [string, (app: Rendered) => Promise<void>][] = [
+      [
+        '결제 결과 화면',
+        async (app) => {
+          await click(button('결제하기'))
+          await choose('주문 만료')
+          expect(pathOf(app)).toMatch(RESULT_PATH)
+        },
+      ],
+      [
+        '결제 화면',
+        async (app) => {
+          await act(() => {
+            fireEvent.change(screen.getByLabelText('결제 기한'), { target: { value: 'ONE_MINUTE' } })
+          })
+          await continueOrder(app)
+          await advance(61_000)
+          await click(button('결제하기'))
+          expect(pathOf(app)).toMatch(PAYMENT_PATH)
+        },
+      ],
+    ]
+
+    it.each(
+      UNPAYABLES.flatMap(([place, becomeUnpayable]) => [
+        { place, becomeUnpayable, source: 'CART' as const, result: '주문한 상품만 빠진다', left: [[PANTS, 1]] as [string, number][] },
+        {
+          place,
+          becomeUnpayable,
+          source: 'DIRECT' as const,
+          result: '장바구니가 그대로다',
+          left: [
+            [PANTS, 1],
+            [SHIRT, 2],
+          ] as [string, number][],
+        },
+      ]),
+    )(
+      '$place에서 결제할 수 없게 된 $source 주문을 다시 주문하면 주문서의 주문 경로가 앞 주문과 같고, 결제하면 $result',
+      async ({ becomeUnpayable, source, left }) => {
+        const app = await openSheet(source)
+        await becomeUnpayable(app)
+        expect(cartLabel()).toBe('장바구니, 상품 2개')
+
+        await click(link('다시 주문하기'))
+        expectSheet(app)
+        expect(app.router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 2 }], orderSource: source })
+        await pay(app)
+
+        await click(cartLink())
+        expectCart(app, left)
+      },
+    )
+
+    it('결제로 수가 줄어든 뒤 로그아웃했다가 같은 회원으로 로그인하면 조회를 기다리는 동안에도 결제 전의 수가 보이지 않는다', async () => {
+      const app = renderApp('/products/2')
+      await advance(0)
+      await click(button('장바구니 담기'))
+      expect(cartLabel()).toBe('장바구니, 상품 3개')
+      await click(link('장바구니 보기'))
+      await orderWithoutPants()
+      await pay(app)
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+
+      await click(button('로그아웃'))
+      expect(pathOf(app)).toBe('/login')
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const actualGetCart = getCart.getMockImplementation()!
+      getCart.mockImplementation(async (...args) => {
+        await held
+        return actualGetCart(...args)
+      })
+      await logIn(BUYER)
+      expect(cartLabel()).toBe('장바구니')
+
+      await act(async () => {
+        release()
+      })
+      await advance(0)
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+    })
+
+    it('승인 요청의 답으로 완료되면 장바구니를 한 번만 다시 조회해 헤더의 수가 바뀐다', async () => {
+      await openSheet('CART')
+      await click(button('결제하기'))
+      const release = holdApproval()
+      await choose('완료')
+      expect(cartLabel()).toBe('장바구니, 상품 2개')
+      const calls = getCart.mock.calls.length
+
+      await release()
+      expect(screen.getByText('주문이 완료되었습니다.')).toBeTruthy()
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+
+      await advance(60_000)
+      expect(getCart).toHaveBeenCalledTimes(calls + 1)
+      expect(getCart).toHaveBeenLastCalledWith(BUYER)
+    })
+
+    it('확인 중이던 결제가 조회로 완료되면 장바구니를 한 번만 다시 조회해 그 화면의 헤더의 수가 바뀐다', async () => {
+      const app = await openSheet('CART')
+      await click(button('결제하기'))
+      await choose('확인 중')
+      await advance(6_000)
+      expect(screen.getByText('결제 결과를 확인하고 있습니다.')).toBeTruthy()
+      expect(cartLabel()).toBe('장바구니, 상품 2개')
+      const calls = getCart.mock.calls.length
+
+      await advance(9_000)
+      expectSucceeded(app)
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+
+      await advance(60_000)
+      expect(getCart).toHaveBeenCalledTimes(calls + 1)
+    })
+
+    it('이미 완료된 결제의 결과 화면을 새로고침하면 화면을 열 때의 조회 말고 한 번만 더 장바구니를 조회한다', async () => {
+      let app = await openSheet('CART')
+      await pay(app)
+      const calls = getCart.mock.calls.length
+
+      app = await refresh(app)
+      await advance(60_000)
+
+      expectSucceeded(app)
+      expect(getCart).toHaveBeenCalledTimes(calls + 2)
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+    })
+
+    it('결제 결과 화면을 열 때의 장바구니 조회가 끝나기 전에 완료되면 그 답을 기다리지 않고 다시 조회하며, 늦게 온 그 답이 헤더의 수를 덮지 않는다', async () => {
+      let app = await openSheet('CART')
+      await click(button('결제하기'))
+      await choose('확인 중')
+      const beforePayment = await getMockCart(BUYER)
+      let release!: () => void
+      getCart.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve(beforePayment)
+          }),
+      )
+      app = await refresh(app)
+      expect(cartLabel()).toBe('장바구니')
+
+      await advance(15_000)
+      expectSucceeded(app)
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+
+      await act(async () => {
+        release()
+      })
+      await advance(0)
+      expect(cartLabel()).toBe('장바구니, 상품 1개')
+    })
+
+    it('결제 결과 화면을 떠난 뒤 승인 요청의 답이나 확인 중이던 결제가 완료돼도 장바구니를 다시 조회하지 않는다', async () => {
+      let app = await openSheet('CART')
+      await click(button('결제하기'))
+      const release = holdApproval()
+      await choose('완료')
+      await click(cartLink())
+      expect(pathOf(app)).toBe('/cart')
+      let calls = getCart.mock.calls.length
+      await release()
+      await advance(60_000)
+      expect(getCart).toHaveBeenCalledTimes(calls)
+
+      app = await refresh(app)
+      expectCart(app, [[PANTS, 1]])
+      await click(button('주문하기'))
+      await click(button('결제하기'))
+      await choose('확인 중')
+      await click(cartLink())
+      expectCart(app, [[PANTS, 1]])
+      calls = getCart.mock.calls.length
+      await advance(60_000)
+      expect(getCart).toHaveBeenCalledTimes(calls)
+
+      await refresh(app)
+      expect(screen.getByText('장바구니가 비어 있습니다')).toBeTruthy()
+    })
+
+    it('상품 상세부터 주문 내역까지 가며 뒤로 가기·앞으로 가기를 하면 화면마다 로딩이 끝나 할 수 있는 동작이나 링크가 보이고, 결제 뒤 돌아온 장바구니는 새로 조회한 것이다', async () => {
+      const app = renderApp('/products/2')
+      const expectKnitDetail = () => {
+        expect(pathOf(app)).toBe('/products/2')
+        expectSettled()
+        expect(button('장바구니 담기')).toHaveProperty('disabled', false)
+        expect(button('주문하기')).toBeTruthy()
+      }
+      await advance(0)
+      await click(button('장바구니 담기'))
+      await click(link('장바구니 보기'))
+      const beforePayment: [string, number][] = [
+        [KNIT, 1],
+        [PANTS, 1],
+        [SHIRT, 2],
+      ]
+      expectCart(app, beforePayment)
+
+      await go(app.router, -1)
+      expectKnitDetail()
+      await go(app.router, 1)
+      expectCart(app, beforePayment)
+
+      await orderWithoutPants()
+      expectSheet(app)
+      await go(app.router, -1)
+      expectCart(app, beforePayment)
+      await go(app.router, 1)
+      expectSheet(app)
+
+      await click(button('결제하기'))
+      expect(checkout()).toBeTruthy()
+      await go(app.router, -1)
+      expectSettled()
+      expect(pathOf(app)).toBe('/cart')
+      expect(checkout()).toBeNull()
+      await go(app.router, 1)
+      expectUnpaidOrderNotice(app)
+      await click(link('이어서 하기'))
+      expectPaymentPage(app)
+      await pay(app)
+
+      await click(link('주문 내역'))
+      expectOrders(app)
+      await go(app.router, -1)
+      expectSucceeded(app)
+      await go(app.router, -1)
+      expect(pathOf(app)).toMatch(PAYMENT_PATH)
+      expectSettled()
+      expect(screen.getByText('결제할 수 있는 주문이 없습니다.')).toBeTruthy()
+      expect(link('주문 내역')).toBeTruthy()
+      await go(app.router, -1)
+      expectSheet(app)
+      await go(app.router, -1)
+      expectCart(app, [[PANTS, 1]])
+      await go(app.router, -1)
+      expectKnitDetail()
+
+      await go(app.router, 1)
+      expectCart(app, [[PANTS, 1]])
+      await go(app.router, 1)
+      expectSheet(app)
+      await go(app.router, 2)
+      expectSucceeded(app)
+      await go(app.router, 1)
+      expectOrders(app)
+      expect(approve).toHaveBeenCalledTimes(1)
+    })
+
+    it('상품 상세부터 주문 내역까지 화면마다 새로고침해도 로딩이 끝나 이어서 주문하고 결제할 수 있다', async () => {
+      let app = renderApp('/products/2')
+      await advance(0)
+      app = await refresh(app)
+      await click(button('장바구니 담기'))
+      await click(link('장바구니 보기'))
+
+      app = await refresh(app)
+      expectCart(app, [
+        [KNIT, 1],
+        [PANTS, 1],
+        [SHIRT, 2],
+      ])
+      await orderWithoutPants()
+
+      app = await refresh(app)
+      expectSheet(app)
+      await click(button('결제하기'))
+      expect(checkout()).toBeTruthy()
+
+      app = await refresh(app)
+      expectUnpaidOrderNotice(app)
+      await click(link('이어서 하기'))
+
+      app = await refresh(app)
+      expectPaymentPage(app)
+      await pay(app)
+
+      app = await refresh(app)
+      expectSucceeded(app)
+      await click(link('주문 내역'))
+
+      app = await refresh(app)
+      expectOrders(app)
+      await click(cartLink())
+      expectCart(app, [[PANTS, 1]])
+      expect(approve).toHaveBeenCalledTimes(1)
+    })
+
+    const alertLinks = () => within(screen.getByRole('alert')).getAllByRole('link')
+
+    it.each([
+      { outcome: 'NOT_ORDERABLE', rejection: '살 수 없는 상품', reason: '판매 종료' },
+      { outcome: 'OUT_OF_STOCK', rejection: '재고 부족', reason: '품절' },
+    ])(
+      '주문이 $rejection 때문에 거부되면 장바구니에서 연 주문서는 장바구니 링크를 보이고, 돌아간 장바구니에 그 상품이 $reason로 보인다',
+      async ({ outcome, reason }) => {
+        const app = await openSheet('CART')
+        await act(() => {
+          fireEvent.change(screen.getByLabelText('주문 결과'), { target: { value: outcome } })
+        })
+        await click(button('결제하기'))
+        expect(alertLinks().map((shown) => shown.textContent)).toEqual(['장바구니'])
+
+        await click(alertLinks()[0])
+
+        expectCart(app, [
+          [PANTS, 1],
+          [SHIRT, 2],
+        ])
+        expect(within(screen.getByText(SHIRT).closest('li')!).getByText(reason)).toBeTruthy()
+        expect(screen.getByRole('checkbox', { name: `${SHIRT} 선택` })).toHaveProperty('disabled', true)
+      },
+    )
+
+    it.each(['NOT_ORDERABLE', 'OUT_OF_STOCK'])(
+      '상품 상세에서 연 주문서의 주문이 %s로 거부되면 상품 목록 링크를 보이고 누르면 상품 목록으로 간다',
+      async (outcome) => {
+        const app = await openSheet('DIRECT')
+        await act(() => {
+          fireEvent.change(screen.getByLabelText('주문 결과'), { target: { value: outcome } })
+        })
+        await click(button('결제하기'))
+        expect(alertLinks().map((shown) => shown.textContent)).toEqual(['상품 목록'])
+
+        await click(alertLinks()[0])
+        expect(pathOf(app)).toBe('/')
+      },
+    )
   })
 })

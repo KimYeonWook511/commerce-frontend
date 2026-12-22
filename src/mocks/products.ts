@@ -107,6 +107,11 @@ export function resetMockProducts(): void {
 
 resetMockProducts()
 
+/** 테스트가 상품을 더한다. 더한 상품은 처음 상태로 되돌리면 없어진다. */
+export function addMockProduct(product: Product): void {
+  products.push({ ...product, deleted: false })
+}
+
 /** 주문 mock이 판정하고 재고를 바꾸는 상품이다. 삭제된 상품도 돌려준다. */
 export const findMockProduct = (productId: number): MockProduct | undefined =>
   products.find((p) => p.productId === productId)

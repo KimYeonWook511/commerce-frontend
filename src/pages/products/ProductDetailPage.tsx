@@ -1,8 +1,11 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import AddToCartButton from '../../components/cart/AddToCartButton'
+import { useCartAddition } from '../../components/cart/useCartAddition'
 import PageLayout from '../../components/layout/PageLayout'
 import { ORDER_SHEET_PATH, type OrderSheetState } from '../../components/order/orderSheet'
+import ActionNoticeAlert from '../../components/payment/ActionNoticeAlert'
 import Badge from '../../components/ui/Badge'
 import Button from '../../components/ui/Button'
 import Spinner from '../../components/ui/Spinner'
@@ -15,7 +18,8 @@ export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const { data: product, isLoading, isError, isNotFound } = useProduct(Number(productId))
+  const { data: product, isLoading, isError, isNotFound, isSoldOut } = useProduct(Number(productId))
+  const cartAddition = useCartAddition(Number(productId))
   const user = useAuthStore((state) => state.user)
 
   const [quantity, setQuantity] = useState(1)
@@ -48,6 +52,8 @@ export default function ProductDetailPage() {
 
   // 주문 수량은 1~99이고 재고보다 많이 고르지 않는다.
   const maxQty = Math.max(1, Math.min(product.stockQuantity ?? MAX_ORDER_QUANTITY, MAX_ORDER_QUANTITY))
+  // 보이는 값만 줄이면 재고가 다시 늘 때 앞서 고른 수량으로 돌아가므로 고른 수량 자체를 줄인다.
+  if (quantity > maxQty) setQuantity(maxQty)
 
   const handleOrder = () => {
     if (!user) {
@@ -114,9 +120,19 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            <Button size="lg" className="w-full" onClick={handleOrder}>
-              주문하기
-            </Button>
+            <div className="flex flex-col gap-3">
+              <div className="flex gap-3">
+                <AddToCartButton
+                  isSoldOut={isSoldOut}
+                  isSending={cartAddition.isSending}
+                  onClick={() => void cartAddition.add(quantity)}
+                />
+                <Button size="lg" className="flex-1 px-3!" onClick={handleOrder}>
+                  주문하기
+                </Button>
+              </div>
+              {cartAddition.notice && <ActionNoticeAlert notice={cartAddition.notice} />}
+            </div>
           </div>
         </div>
       </motion.div>

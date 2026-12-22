@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { MalformedResponseError } from '../api/errors'
 import {
   OrderError,
   classifyOrderError,
@@ -45,14 +46,6 @@ const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 const signedIn = (email: string | null): string => {
   if (email === null) throw new OrderError('UNAUTHORIZED')
   return email
-}
-
-/** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
-class MalformedResponseError extends Error {
-  constructor() {
-    super('응답의 모양이 계약과 다릅니다')
-    this.name = 'MalformedResponseError'
-  }
 }
 
 /** 요청을 기다리던 화면이 사라져 남은 재시도를 보내지 않은 것이다. */

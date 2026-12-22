@@ -10,8 +10,8 @@ import {
   type QueryKey,
   matchQuery,
 } from '@tanstack/react-query'
+import { MalformedResponseError } from '../api/errors'
 import {
-  MalformedResponseError,
   PaymentError,
   classifyApprovalData,
   classifyApprovalError,
@@ -40,6 +40,7 @@ import {
   type ApprovalRecord,
   type ApprovalRecordState,
 } from '../store/paymentApprovalStore'
+import { cartQueryKey } from './useCart'
 import { ordersQueryKey } from './useOrders'
 
 const RETRY_LIMIT = 3
@@ -328,6 +329,13 @@ function settleApproval(queryClient: QueryClient, variables: ApprovalVariables, 
   }
 }
 
+/** 결제가 완료되기 전에 나간 조회의 답을 쓰지 않도록 버리고 새로 조회한다. */
+const refetchCart = async (queryClient: QueryClient, email: string | null) => {
+  const filter = { queryKey: cartQueryKey(email), exact: true }
+  await queryClient.cancelQueries(filter)
+  await queryClient.invalidateQueries(filter)
+}
+
 /**
  * 결제 결과 화면의 승인 요청과 결제 상태 조회.
  * `request`는 주소의 결제 키와 결제창 금액이다. 기록이 보낼 차례일 때만 저절로 한 번 보내고, 그 뒤로는 `resend`를 부를 때만 보낸다.
@@ -338,6 +346,8 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
   const mutationKey = paymentApprovalMutationKey(email, paymentNumber)
   /** 이 화면이 저절로 보낼지 판단한 결제 번호 */
   const autoSendCheckedRef = useRef<string | null>(null)
+  /** 완료를 보고 장바구니를 다시 조회한 결제 번호 */
+  const cartRefetchedForRef = useRef<string | null>(null)
   const [checkedPaymentNumber, setCheckedPaymentNumber] = useState<string | null>(null)
   const [resendFailedFor, setResendFailedFor] = useState<string | null>(null)
   const [, rereadRecord] = useReducer((count: number) => count + 1, 0)
@@ -413,6 +423,14 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
     (record?.state === 'UNKNOWN' || request !== null || isSending || outcome?.kind === 'unknown')
   const pollRound = isResultUnknown ? (outcome?.kind === 'unknown' && latest ? latest.id : 0) : null
   const payment = usePayment(paymentNumber, checkedPaymentNumber === paymentNumber && !isSending, pollRound)
+
+  // 승인 요청의 답이든 조회든 이 화면이 떠 있는 동안 받은 완료만 본다. 떠난 뒤에 다시 조회하면 다른 화면이 하고 있는 장바구니 조회를 버린다.
+  const isSucceeded = payment.isSuccess && payment.isFetchedAfterMount && payment.data.status === 'SUCCEEDED'
+  useEffect(() => {
+    if (!isSucceeded || cartRefetchedForRef.current === paymentNumber) return
+    cartRefetchedForRef.current = paymentNumber
+    void refetchCart(queryClient, email)
+  }, [email, isSucceeded, paymentNumber, queryClient])
 
   const resend = useCallback(() => {
     if (findLatestApproval(queryClient, paymentApprovalMutationKey(email, paymentNumber))?.status === 'pending') return

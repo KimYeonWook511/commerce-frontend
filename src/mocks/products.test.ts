@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isNotFoundResponse } from '../api/errors'
-import { changeMockProduct, findMockProduct, getMockProduct, getMockProducts, resetMockProducts } from './products'
+import {
+  addMockProduct,
+  changeMockProduct,
+  findMockProduct,
+  getMockProduct,
+  getMockProducts,
+  resetMockProducts,
+} from './products'
 
 beforeEach(() => {
   resetMockProducts()
@@ -42,6 +49,18 @@ describe('상품 목록', () => {
 
     expect(list.map((p) => p.productId)).toEqual([1, 2, 4, 5, 6, 7, 8])
     expect(findMockProduct(1)?.price).toBe(29000)
+  })
+})
+
+describe('상품 더하기', () => {
+  it('더한 상품은 조회와 목록에 보이고, 처음 상태로 되돌리면 없어진다', async () => {
+    addMockProduct({ ...(await getMockProduct(1)), productId: 101, name: '더한 티셔츠' })
+    expect(await getMockProduct(101)).toMatchObject({ productId: 101, name: '더한 티셔츠' })
+    expect(getMockProducts()).toHaveLength(9)
+
+    resetMockProducts()
+    expect(findMockProduct(101)).toBeUndefined()
+    expect(getMockProducts()).toHaveLength(8)
   })
 })
 

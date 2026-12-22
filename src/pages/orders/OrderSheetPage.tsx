@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { v4 as uuidv4 } from 'uuid'
-import { OrderError, type InProgressOrder } from '../../api/orders'
+import { OrderError, type InProgressOrder, type OrderSource } from '../../api/orders'
 import { type Product } from '../../api/products'
+import { CART_PATH } from '../../components/cart/paths'
 import PageLayout from '../../components/layout/PageLayout'
 import InProgressNotice from '../../components/order/InProgressNotice'
 import MockOrderSettings from '../../components/order/MockOrderSettings'
@@ -18,17 +19,21 @@ import { useAuthStore } from '../../store/authStore'
 
 const ORDERS_LINK = { label: '주문 내역', to: '/orders' }
 const PRODUCTS_LINK = { label: '상품 목록', to: '/' }
+const CART_LINK = { label: '장바구니', to: CART_PATH }
 
-const CREATE_REJECTION_NOTICES: Record<string, ActionNotice> = {
+/** 살 수 없는 상품을 빼거나 다시 고를 곳이다. */
+const PRODUCT_REJECTION_LINKS = { CART: CART_LINK, DIRECT: PRODUCTS_LINK } as const satisfies Record<OrderSource, ActionNotice['link']>
+
+const createRejectionNoticesOf = (orderSource: OrderSource): Record<string, ActionNotice> => ({
   INVALID_REQUEST: { message: '요청을 처리할 수 없습니다.' },
   ORDER_IDEMPOTENCY_KEY_CONFLICT: { message: '주문하지 못했습니다. 다시 결제하기를 눌러 주세요.' },
-  ORDER_PRODUCT_NOT_ORDERABLE: { message: '살 수 없는 상품이 있어 주문하지 못했습니다.', link: PRODUCTS_LINK },
+  ORDER_PRODUCT_NOT_ORDERABLE: { message: '살 수 없는 상품이 있어 주문하지 못했습니다.', link: PRODUCT_REJECTION_LINKS[orderSource] },
   ORDER_OUT_OF_STOCK: {
     message: '주문하려는 수량만큼 살 수 없는 상품이 있어 주문하지 못했습니다.',
-    link: PRODUCTS_LINK,
+    link: PRODUCT_REJECTION_LINKS[orderSource],
   },
   ORDER_AMOUNT_CHANGED: { message: '상품 금액이 바뀌었습니다. 바뀐 금액을 확인하고 다시 결제하기를 눌러 주세요.' },
-}
+})
 
 const CREATE_UNKNOWN_NOTICE: ActionNotice = {
   message: '주문했는지 확인하지 못했습니다. 주문 내역에서 확인하거나 다시 결제하기를 눌러 주세요.',
@@ -178,7 +183,7 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     }
     if (!mountedRef.current) return
     // 거절이 아니면 재시도로도 결과를 모르는 것이다. 계약에 없는 값이면 화면을 그릴 때 오류 화면으로 간다.
-    const rejection = code === null ? undefined : CREATE_REJECTION_NOTICES[code]
+    const rejection = code === null ? undefined : createRejectionNoticesOf(sheet.orderSource)[code]
     setNotice({ kind: 'order', notice: rejection ?? CREATE_UNKNOWN_NOTICE })
   }
 

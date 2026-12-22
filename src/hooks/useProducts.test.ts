@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Product } from '../api/products'
 import { getMockProduct } from '../mocks/products'
 import { renderHookWithProviders } from '../test/render'
-import { useProductsByIds } from './useProducts'
+import { useProduct, useProductsByIds } from './useProducts'
 
 vi.mock('../mocks/products', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../mocks/products')>()),
@@ -56,6 +56,23 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('useProduct', () => {
+  it.each([
+    ['판매 중이고 재고가 있으면 품절로 보이지 않는다', { status: 'ON_SALE', stockQuantity: 1 }, false],
+    ['재고가 남았어도 판매 상태가 품절이면 품절로 보인다', { status: 'SOLD_OUT', stockQuantity: 10 }, true],
+    ['재고 수량이 0이면 품절로 보인다', { status: 'ON_SALE', stockQuantity: 0 }, true],
+    ['재고 정보가 없으면 품절로 보인다', { status: 'ON_SALE', stockQuantity: undefined }, true],
+  ])('%s', async (_, change, isSoldOut) => {
+    getProduct.mockResolvedValue({ ...PRODUCT_1, ...change })
+    const { result } = renderHookWithProviders(() => useProduct(1))
+    expect(result.current.isSoldOut).toBe(false)
+
+    await advance(0)
+
+    expect(result.current.isSoldOut).toBe(isSoldOut)
+  })
 })
 
 describe('useProductsByIds', () => {
