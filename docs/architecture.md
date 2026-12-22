@@ -24,7 +24,7 @@ src/
 
 ## 레이어 역할
 
-**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`와 `paymentApprovalStore.ts`에서만 접근.
+**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`, `paymentApprovalStore.ts`, `cancelKeyStore.ts`에서만 접근.
 
 **웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음.
 
@@ -36,7 +36,8 @@ src/
 | 인증 상태 | Zustand (`authStore.ts`) |
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
 | 주문서의 상품·수량·주문 경로 | 브라우저 방문 기록의 state. `pages/`·`components/`에서만 읽고 쓴다 |
-| 결과를 모르는 주문 취소의 취소 멱등 키 | `useCancelOrder`의 ref, 주문 번호별. 그 hook을 부른 페이지가 사라지면 함께 사라진다 |
+| 결과를 모르는 주문 취소의 취소 멱등 키 | Zustand (`cancelKeyStore.ts`), `localStorage`에 키마다 항목 하나로 저장([ADR](adr/20261222-pr65-cancel-key-record-in-local-storage.md)). 취소를 보낸 페이지는 `useCancelOrder`의 ref에도 기억해 먼저 쓴다 |
+| 취소 결과 화면에 넘기는 취소 응답 | 브라우저 방문 기록의 state. 취소 결과 화면이 받은 뒤 방문 기록에서 지우고, 화면을 다시 열면 주문 상세를 조회해 보인다 |
 | 헤더의 장바구니 상품 수 | 장바구니 조회 결과. 담기·수량 변경·삭제의 성공 응답을 받으면, 다음 조회 결과를 받을 때까지 TanStack Query의 다른 key에 둔 응답의 수를 보인다 |
 | 장바구니에서 고르지 않은 상품 | 장바구니 화면의 state. 화면을 떠나면 사라진다 |
 | 폼 상태 | React Hook Form |
@@ -60,7 +61,7 @@ src/
 | 경로 | 접근 제어 |
 |---|---|
 | `/`, `/products/:id`, `/login`, `/signup` | 공개 |
-| `/cart`, `/orders`, `/orders/:orderId`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
+| `/cart`, `/orders`, `/orders/:orderId`, `/orders/:orderId/cancel-result`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |
 

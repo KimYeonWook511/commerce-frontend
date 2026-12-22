@@ -1,6 +1,6 @@
 # api·hooks·store 레이어는 웹 전용 API 없이 두고 localStorage는 store 두 파일에서만 접근한다
 
-- Status: accepted
+- Status: superseded by [20261222-pr65-local-storage-in-three-stores](20261222-pr65-local-storage-in-three-stores.md)
 - Date: 2026-12-04
 
 ## Context

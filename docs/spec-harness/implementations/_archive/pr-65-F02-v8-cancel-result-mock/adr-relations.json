@@ -1,0 +1,57 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-access-token-in-memory.md",
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md",
+    "20261204-pr46-approval-send-record-in-local-storage.md",
+    "20261204-pr46-local-storage-in-two-stores.md",
+    "20261204-pr46-member-in-query-key.md",
+    "20261204-pr46-vitest-testing-library.md",
+    "20261215-pr54-mock-order-settings.md",
+    "20261215-pr54-order-sheet-in-history-state.md",
+    "20261222-pr63-header-cart-count-keeps-last-value.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261204-pr46-local-storage-in-two-stores.md",
+      "quote": "`localStorage` 등 플랫폼별 스토리지는 추상화 계층 없이 `src/store/authStore.ts`와 `src/store/paymentApprovalStore.ts`에서만 접근한다.",
+      "code": "src/store/cancelKeyStore.ts의 getKey·saveKey·clearKey",
+      "by": "20261222-pr65-local-storage-in-three-stores.md"
+    }
+  ],
+  "decisions": {
+    "20261204-pr46-local-storage-in-two-stores.md": [
+      {
+        "quote": "localStorage는 store 두 파일에서만 접근한다",
+        "state": "gone"
+      },
+      {
+        "quote": "`localStorage` 등 플랫폼별 스토리지는 추상화 계층 없이 `src/store/authStore.ts`와 `src/store/paymentApprovalStore.ts`에서만 접근한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "나중에 React Native 앱 추가 시 이 레이어들을 그대로 재사용하고, UI 레이어(`components/`, `pages/`)만 교체한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`src/api/`, `src/hooks/`, `src/store/`를 웹 전용 API 없이 유지한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "hook이 가져오는 `src/mocks/`도 같은 제약을 따른다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`localStorage` 등 플랫폼별 스토리지는 추상화 계층 없이",
+        "state": "alive"
+      },
+      {
+        "quote": "`paymentApprovalStore.ts`는 결제 승인 요청 기록만 다룬다.",
+        "state": "alive"
+      }
+    ]
+  }
+}

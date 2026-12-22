@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
 import { addMockCartItem, fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
-import { resetMockOrders } from '../mocks/orders'
+import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
@@ -395,6 +395,67 @@ describe('주문 내역과 주문 상세 오가기', () => {
     expect(pathOf(app)).toBe('/login')
     expect(screen.queryByRole('heading', { name: '주문 상세' })).toBeNull()
   })
+})
+
+describe('취소 결과 화면의 주소', () => {
+  /** 처음부터 있는 일부 취소한 주문이다. 취소 환불이 69,000원이고 완료됐다. */
+  const RESULT_PATH_OF_THIRD = '/orders/3/cancel-result'
+
+  it('주소를 열면 주문 상세가 아니라 취소 결과 화면이 보인다', async () => {
+    renderApp(RESULT_PATH_OF_THIRD)
+    await advance(0)
+
+    expect(screen.getByRole('heading', { name: '취소 결과' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '주문 상세' })).toBeNull()
+    expect(screen.getByText('69,000원')).toBeTruthy()
+    expect(screen.getByText('환불 완료')).toBeTruthy()
+  })
+
+  it('로그인하지 않고 주소를 열면 로그인 화면으로 간다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp(RESULT_PATH_OF_THIRD)
+    await advance(0)
+
+    expect(pathOf(app)).toBe('/login')
+    expect(screen.queryByRole('heading', { name: '취소 결과' })).toBeNull()
+  })
+
+  it.each([
+    ['조회한 값을 보이던', null],
+    [
+      '취소 응답으로 열린',
+      {
+        visitId: '3f0c1c52-6f0e-4b0a-9d6e-0f5b1f1c2a34',
+        result: { orderId: 3, status: 'CANCELED', refundStatus: 'SUCCEEDED', refundedAmount: 69000, remainingAmount: 0 },
+      },
+    ],
+  ])(
+    '%s 화면에서 로그아웃하고 다른 회원으로 로그인해 그 주소를 열면 앞 회원의 환불 없이 주문을 찾을 수 없다고 보인다',
+    async (_, state) => {
+      // 주문 번호는 주문 mock을 먼저 부른 회원부터 매겨진다. 3번이 앞 회원의 주문이 되게 한다.
+      await getMockOrderHistory('buyer@example.com')
+      const app = renderApp({ pathname: RESULT_PATH_OF_THIRD, state })
+      await advance(0)
+      expect(screen.getByText('69,000원')).toBeTruthy()
+
+      await click(button('로그아웃'))
+      expect(pathOf(app)).toBe('/login')
+      expect(screen.queryByText('69,000원')).toBeNull()
+      fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'other@example.com' } })
+      fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
+      await click(button('로그인'))
+      await act(async () => {
+        await app.router.navigate(RESULT_PATH_OF_THIRD)
+      })
+      expect(screen.queryByText('69,000원')).toBeNull()
+      await advance(0)
+
+      expect(pathOf(app)).toBe(RESULT_PATH_OF_THIRD)
+      expect(screen.getByText('주문을 찾을 수 없습니다.')).toBeTruthy()
+      expect(screen.queryByText('69,000원')).toBeNull()
+      expect(screen.queryByText('환불 완료')).toBeNull()
+    },
+  )
 })
 
 describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () => {

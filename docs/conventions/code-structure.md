@@ -34,10 +34,10 @@
 
 ## 플랫폼 독립 레이어
 
-`src/api/`, `src/hooks/`, `src/store/`는 나중에 React Native 앱에서 그대로 다시 쓴다([ADR](../adr/20261204-pr46-local-storage-in-two-stores.md)).
+`src/api/`, `src/hooks/`, `src/store/`는 나중에 React Native 앱에서 그대로 다시 쓴다([ADR](../adr/20261222-pr65-local-storage-in-three-stores.md)).
 
 - 이 세 폴더와 hook이 가져오는 `src/mocks/`에서 `window`, `document`를 직접 참조하지 않는다.
-- `localStorage` 같은 브라우저 저장소는 `src/store/authStore.ts`와 `src/store/paymentApprovalStore.ts`에서만 접근한다. 저장소를 바꿀 때 이 두 파일만 고치면 되게 하려는 것이다. `paymentApprovalStore.ts`는 결제 승인 요청 기록만 다룬다.
+- `localStorage` 같은 브라우저 저장소는 `src/store/authStore.ts`, `src/store/paymentApprovalStore.ts`, `src/store/cancelKeyStore.ts`에서만 접근한다. 저장소를 바꿀 때 이 세 파일만 고치면 되게 하려는 것이다. `paymentApprovalStore.ts`는 결제 승인 요청 기록만, `cancelKeyStore.ts`는 결과를 모르는 취소의 취소 멱등 키만 다룬다.
 
 ---
 
