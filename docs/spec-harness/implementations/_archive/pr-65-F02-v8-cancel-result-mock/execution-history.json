@@ -1,0 +1,110 @@
+{
+  "spec": "F02-v8-cancel-result-mock",
+  "exported_at": "2026-12-23T00:27:10.818134+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-22T22:55:59.092040+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "cancel-key-record",
+          "status": "completed",
+          "summary": "src/store/cancelKeyStore.ts의 useCancelKeyStore(getKey·saveKey·clearKey)가 결과를 모르는 취소의 취소 멱등 키를 localStorage에 키마다 한 항목으로 기록하고, useCancelOrder가 페이지 ref → 기록 → 새 UUID 순으로 키를 골라 보낸 뒤 성공·거부(UNAUTHORIZED 제외)면 그 키만 지운다. 취소의 거부 code 목록과 안내 문구에 FORBIDDEN·REFUND_NOT_FOUND·REFUND_NOT_RETRYABLE이 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T22:43:34.581478+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "step 문서에 없는 파일 둘을 고쳤다. src/pages/orders/OrdersPage.test.tsx와 OrderDetailPage.test.tsx는 localStorage를 비우지 않아 결과를 모르는 취소의 키 기록이 다음 테스트로 넘어갈 수 있어, beforeEach에 localStorage.clear() 한 줄씩 더했다. 설계에 없는 예외는 만나지 않아 common-handling-checks.md는 그대로다. ADR 충돌 없음."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "cancel-result-page",
+          "status": "completed",
+          "summary": "취소 결과 화면(/orders/:orderId/cancel-result, CancelResultPage)이 방문 기록 state의 취소 응답을 한 번 보인 뒤 replace로 응답만 지우고, 다시 열거나 브라우저가 되살리면 useCancelResultDetail로 새로 조회한 취소 환불을 보인다. step3은 src/components/order/cancelResult.ts의 cancelResultPath(orderId)와 CancelResultState({ visitId: UUID, result?: OrderCancelResult })로 이동한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T22:51:29.810448+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "verify-ac를 두 번 돌렸다. 첫 번째는 전체 npm test에서 src/router/index.test.tsx의 원래 있던 ’1시간이 넘게 지나도 확인 중… 3초 간격으로 조회’ 테스트가 5초 제한을 넘겨(5057ms) 뒤 테스트까지 34개가 연쇄 실패했다. 코드를 바꾸지 않고 다시 돌린 두 번째가 통과했고 ac는 그 결과다. HEAD 코드와 번갈아 전체 테스트를 3번씩 돌리니 모두 통과했고 그 테스트는 HEAD 3.3~4.2초, 지금 3.5~4.2초라 이번 변경 탓이 아니라 기기 부하에 따른 것으로 본다. 부하가 크면 다시…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": false,
+              "failed": [
+                {
+                  "command": "npm test",
+                  "expectExit": 0,
+                  "actualExit": 1
+                }
+              ]
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "show-result-after-cancel",
+          "status": "completed",
+          "summary": "목록과 주문 상세가 useShowCancelResult(src/components/order/useShowCancelResult.ts)를 불러, 취소를 누른 뒤 같은 주소로 계속 떠 있었으면 새 방문 값과 취소 응답을 state로 실어 취소 결과 화면으로 가고, 한 번이라도 떠났으면 '주문을 취소했습니다.' toast와 state 없이 여는 '취소 결과' 버튼을 보인다. CancelOrderControl은 성공 toast 대신 페이지가 준 trackCancel을 부른다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T22:55:54.572945+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "같은 주소인지는 pathname으로 본다. 그래서 목록에서 주문 내역을 다시 눌러 같은 주소를 또 연 것은 떠난 것으로 보지 않고 취소 결과 화면으로 간다(테스트 있음). 새로 공통 처리를 따른 예외는 없어 common-handling-checks.md는 고치지 않았다. ac.results에서는 verify-ac의 stdout·stderr를 길어서 뺐다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
