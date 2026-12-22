@@ -1,0 +1,1573 @@
+{
+  "generated_at": "2026-12-22T18:05:11+09:00",
+  "closed_at": "2026-12-22T18:17:04.221569+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "round": {
+    "number": 4,
+    "kind": "이어 보기"
+  },
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "대응 시나리오가 없는 기능 요구사항: 없음 (P-FR-011은 작업 절차)",
+      "확인 방법이 없는 완료 기준: 없음. 출시 후 지표라 제외한 것도 없음",
+      "불변 시나리오에 대응하는 AC가 없는 것: 없음. 각 step이 검증 대상을 테스트로 옮기고 npm test를 돌린다",
+      "어떤 시나리오에도 대응하지 않는 AC: 없음. 빌드·lint·test는 P-SCN-020",
+      "대응 step이 0개인 요구, 요구·시나리오에 걸리지 않는 step, 검증 대상 절이 없는 step: 없음",
+      "P-SCN-024와 브라우저 확인: 실행 뒤 메인 세션이 하기로 사용자가 정했다",
+      "실제 동시 요청(F06-SCN-020, F01-SCN-057·063의 겹침)과 로그인 필요 응답 뒤 화면: spec.md가 이번 범위에서 뺐다",
+      "활성 방법론: 없음"
+    ],
+    "domain": [
+      "미확정이거나 임의 가정으로 메운 위험영역 값: 없음. 수량 1~99, 가득 참 20, 판정 순서, 살 수 있는지의 우선순위는 upstream/contract.md에 있고 step1이 그것과 data-layer.md 'mock'을 가리킨다",
+      "위험영역 요구가 유동 시나리오로만 표시됨: 없음. 유동인 F06-SCN-025~029는 거부 뒤의 화면이고 같은 요구의 데이터 결과는 불변 시나리오가 확인한다. P-SCN-006(유동)은 헤더의 표시이고 실제로 빠지는 것은 F01-SCN-056~060·063·064(불변)가 확인한다. P-SCN-024(유동)는 데모 mock의 한계다",
+      "전이 규칙이 비어 있음: 없음. 화면별 상태의 들어오는 조건은 screens.md에, 응답 뒤의 순서와 막는 기간, 따로 둔 수를 버리는 때는 data-layer.md '캐시 · 오프라인'에 있고 step3~5가 그것을 가리킨다",
+      "도달할 수 없거나 빠져나올 수 없는 상태: 없음. 바꾸는 중은 다시 조회가 끝나거나 끝내 실패하면 풀리고, 불러오지 못함에는 다시 불러오기와 상품 목록 링크가 있다. 품절·재고 부족·판매 종료인 상품도 수량을 바꾸거나 지울 수 있다",
+      "금지할 전이를 막는 규칙 없음: 없음. src/mocks/payments.ts에서 실행 중 SUCCEEDED로 바꾸는 곳은 revealApproval 하나이고 PENDING이며 주문이 INIT이고 다른 완료 시도가 없을 때만 들어간다. 실패·받아들이지 않음·중단·만료·포기·취소는 이 자리를 지나지 않고, 바로 주문은 CART 조건으로 걸러진다. 처음부터 있는 완료 주문은 DIRECT다",
+      "되돌릴 수 없는 전이의 진입 조건: 있음. 고른 상품 삭제와 비우기는 확인을 거치고 누른 때의 상품 번호만 지운다. 한 줄 삭제를 묻지 않는 것은 P-FR-008이 정했다",
+      "식별·유일성 규칙: 있음. 회원 이메일마다 장바구니 하나, 상품 번호마다 한 줄이고, 조회 응답에 같은 번호가 두 번 오면 모양이 어긋난 것으로 본다. 주문서도 같은 상품이 두 번 든 state를 받지 않는다",
+      "주문 경로가 유지되는지: 주문서·이어서 하기·다시 주문하기가 모두 OrderSheetState의 orderSource를 그대로 쓰고, step5가 새로고침·뒤로 가기·이어서 하기·다시 주문하기를 확인한다",
+      "완료된 주문을 일부만 취소하거나 빠지기 전에 취소하는 경우(F01-SCN-060 일부): mock은 완료와 함께 바로 빼고 취소는 남은 수량 전부만 받아 만들 수 없는 상황이다",
+      "한 탭에서 회원이 바뀐 뒤 앞 회원의 주문서로 결제하는 것: 사용자가 이번에 막지 않기로 정했고 새 실패 시나리오가 없다",
+      "수량 변경·삭제의 결과를 모를 때 버튼을 다시 여는 것과 늦은 처리가 뒤의 변경을 덮는 것: 사용자가 정했고 새 실패 시나리오가 없다",
+      "MEDIUM 이하: 닫기 전 회차라 올리지 않았다",
+      "활성 방법론: 없음"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 반영 실패: C6 밖에는 없음. 다시 조회가 실패하면 응답의 수를 남기고 장바구니 화면은 불러오지 못함이 된다. 결제 완료와 장바구니에서 빼기는 step 2가 revealApproval의 같은 자리에서 기다림 없이 잇는다",
+      "같은 장바구니를 동시에 바꿀 때의 결과: 정해져 있음. 한 탭은 P-FR-005로 막고, 다른 탭·기기는 contract.md '요청 규칙'이 하나씩 차례로 처리한 것과 같다고 정했다. step 1은 판정과 반영 사이의 await와 타이머를 금지하고 잇달은 담기(F06-SCN-020)를 확인한다",
+      "결제 완료로 두 번 빠지는 것: 없음. 실행 중에 SUCCEEDED로 바꾸는 곳은 src/mocks/payments.ts의 revealApproval 하나이고 PENDING일 때만 들어간다. step 2가 확인 중, 늦게 처리됨, 여러 번 보낸 승인 요청, 확인 중에 회원이 바뀐 경우를 확인한다",
+      "같은 요청이 두 번 와도 되는지: 정해져 있음. 담기·수량 변경·삭제는 저절로 다시 보내지 않고, step 3·4가 연달아 눌러도 한 번만 나가는지 확인하며 component의 state나 ref만으로 막는 것을 금지한다",
+      "AC가 실제 겹침을 재현하는지: 한 탭 안의 겹침은 실제 QueryClient와 mock을 이어 응답과 조회를 늦춘 테스트(P-SCN-003·004·013·023)로 확인한다. 서버의 실제 동시 처리(F06-SCN-020, F01-SCN-057·063의 겹침)는 spec.md가 서버 몫으로 적었다",
+      "화면을 옮기는 동안 다시 부르기가 끊겨 막기가 풀리는 것: 없음. 새 헤더가 같은 조회를 구독하면 query.ts의 fetch가 continueRetry로 이어 간다. 경로에 lazy 화면도 없다. step 3의 P-SCN-003·004가 확인한다",
+      "버린 조회의 늦은 답이 따로 둔 수를 지우는 것: data-layer.md '캐시 · 오프라인'이 조회 함수 안에서 버리지 않게 하고 step 3·4의 P-SCN-004가 순서까지 확인한다",
+      "결제 완료의 다시 조회가 수량 변경의 다시 조회를 버리는 것: step 5가 결제 결과 화면이 떠 있는 동안으로 한정했고, 장바구니 화면은 연 뒤 받은 조회만 쓴다",
+      "탭으로 돌아올 때의 조회가 변경 뒤 다시 조회를 취소하는 것: 없음. query.ts의 onFocus는 cancelRefetch: false다",
+      "결과를 모르는 수량 변경·삭제가 늦게 처리되어 뒤의 변경을 덮는 것과 버튼을 다시 여는 것: 사용자가 정했고 새 실패 시나리오가 없다",
+      "한 탭에서 회원이 바뀐 뒤 앞 회원의 주문서로 결제하는 것: 사용자가 이번에 막지 않기로 정했고 새 실패 시나리오가 없다",
+      "재시도·타임아웃 정책: 이번 회차에는 올리지 않는다. 응답 없음으로 볼 시간은 spec.md가 장바구니 서버 연결의 몫으로 적었다",
+      "활성 방법론: 없음"
+    ],
+    "access": [
+      "호출 주체 미정: 없음. contract.md '엔드포인트'가 네 동작을 모두 회원으로 정했고 openapi.yaml의 네 동작에 bearerAuth가 있다. /cart는 step 3이 로그인 필요 경로(PrivateRoute)에 더한다",
+      "신원 확인 수단 미정: 없음. 로그인한 이메일로 회원을 가르고, 로그인하지 않은 호출은 hook이 mock을 부르지 않고 UNAUTHORIZED로 거절한다(step 3 구현 지시 3, step 4 구현 지시 2). 로그인이 mock인 것은 사용자가 정한 범위다",
+      "식별자만 알면 남의 데이터가 보이는 경로: 없음. 장바구니 요청에 회원이나 장바구니 식별자가 없고 상품 번호는 자기 장바구니 안에서만 찾는다. step 1이 F06-SCN-017로 확인한다",
+      "소유자로 걸러지지 않는 목록: 없음. mock은 회원 이메일마다 장바구니를 두고, 조회의 query key와 따로 둔 장바구니 상품 수의 key에 모두 회원 이메일이 있다. step 3이 P-SCN-016으로 확인한다",
+      "상태를 바꾸는 요청에 권한 검사 없음: 없음. 담기·수량 변경·삭제는 보낸 때의 회원 장바구니만 바꾸고, 결제 완료 때 빼기는 주문의 회원(MockOrder.memberEmail)으로 하며 step 2가 지금 로그인한 회원으로 빼는 것을 금지한다",
+      "확인 중에 회원이 바뀐 뒤의 결제 완료: step 2 구현 지시 1이 A의 장바구니에서만 빠지는지 테스트하게 한다",
+      "결제 결과 화면의 장바구니 다시 조회(step 5 구현 지시 4): 누구의 장바구니인지 적혀 있지 않지만 결제 조회의 key에 회원이 있고 남의 결제는 PAYMENT_NOT_FOUND라 다른 회원의 장바구니가 드러나는 길이 없다",
+      "공개해도 되는 화면: 상품 상세와 헤더는 로그인 없이 열린다. 상품 조회는 openapi.yaml에서 security가 빈 공개 조회이고, 장바구니 수는 로그인한 동안만 보이며, 담기 결과는 로그아웃하면 지운다(step 4 구현 지시 4)",
+      "비회원·게스트 흐름: 없음. 비회원 장바구니는 upstream/spec.md '범위'에서 제외다",
+      "관리자·운영자 기능 분리: 이번 범위에 관리자 기능이 없다",
+      "한 탭에서 회원이 바뀐 뒤 앞 회원의 주문서가 보이는 것(설계 검사 A1): 사용자가 이번에 막지 않기로 정했고 새 실패 시나리오가 없어 다시 열지 않는다",
+      "로그인 필요 응답을 받은 뒤의 화면과 다시 보내기: spec.md가 장바구니를 서버에 연결하는 구현 spec의 몫으로 뺐다",
+      "응답의 불필요한 필드, 권한 실패와 없는 자원의 응답 차이: 기본 심각도가 MEDIUM이라 닫기 전 회차에서는 올리지 않는다",
+      "읽지 않은 문서: upstream/glossary.md와 F01·F07 _archive 사본은 열지 않았다. F01·F07 요구는 step 2·5, spec.md, verification.md에 옮겨진 내용으로만 봤다",
+      "활성 방법론: 없음"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향 위반: 없음. step 3~5가 화면에서 src/mocks/를 가져오지 못하게 하고, step 2가 결제 → 장바구니 → 주문·상품 방향을 지키게 한다. 지금 src/mocks/orders.ts와 products.ts에도 거꾸로 가져오는 곳이 없다",
+      "상태 관리 규칙: 위반 없음. 응답에서 따로 둔 장바구니 상품 수는 회원 이메일을 넣은 다른 key로 TanStack Query 안에 두고 step 3이 store와 모듈 변수를 금지한다. 고른 상태는 화면의 state다",
+      "플랫폼 독립 레이어: 위반 없음. hook과 mock에 window·document·브라우저 저장소를 쓰라는 지시가 없고 화면 이동과 toast는 상품 상세의 담기 component가 한다",
+      "예외 처리 규약 위반: 없음. 담기·수량 변경·삭제를 저절로 다시 보내지 않고 조회로 확인한다. 수량 변경·삭제의 버튼을 다시 여는 것은 사용자가 정했고, 담기의 결과를 모른 뒤 다시 담을지는 기능 spec Edge Cases가 구매자에게 맡겼다",
+      "common-handling-checks.md: 다섯 step 모두 먼저 읽고 공통 처리를 따를 때마다 적으라고 하며, 고칠 수 있는 파일에도 들어 있다",
+      "금전 안전 원칙 위반: 없음. 합계를 주문서나 결제에 넘기지 않고, 장바구니에서 빼는 자리는 PENDING에서 SUCCEEDED로 바꾸는 revealApproval 한 곳이다",
+      "핵심 산출물 누락: 없음. spec.md, plan.md, verification.md, upstream/scenarios.md가 있다",
+      "step이 spec·plan에 없는 파일·컴포넌트를 참조: 기본 심각도가 MEDIUM이라 이번 회차에는 올리지 않는다",
+      "규칙 문서끼리의 충돌: CRITICAL·HIGH로 올릴 실패 시나리오가 있는 것은 없음",
+      "루트 문서(docs/architecture.md의 라우팅 표 등) 갱신: CLAUDE.md대로 Root Sync 단계에서 한다",
+      "upstream/openapi.yaml과 upstream/glossary.md: 이번 회차에 열지 않았다. 응답 모양은 contract.md와 data-layer.md로만 대조해 openapi 필드와의 일치는 확인하지 않았다",
+      "사용자가 정한 것(mock으로 하기, 앞 회원의 주문서, 버튼 다시 열기, 공통 처리 표와 정상 흐름, 브라우저 확인은 메인 세션): 새 실패 시나리오가 없어 다시 열지 않는다",
+      "활성 방법론: 없음"
+    ],
+    "clarity": [
+      "거의 같은 요구사항, 서로 충돌하는 요구사항: step1~5를 서로, 그리고 spec.md·screens.md·data-layer.md·plan.md·verification.md와 대조했고 HIGH 이상 없음",
+      "보안·성능 속성의 측정 기준 없는 형용사: 해당 표현 없음",
+      "step 순서 모순: 없음. 뒤 step의 산출물을 앞 step이 요구하지 않음",
+      "AC가 spec과 다른 것을 확인: 다섯 step 모두 build·lint·test로 P-SCN-020과 일치",
+      "미해소 표시: step 문서에 없음",
+      "MEDIUM 이하: 닫기 전 회차라 올리지 않음",
+      "사용자가 정한 항목(mock 사용, 앞 회원의 주문서, 버튼 다시 열기, 공통 처리 표와 정상 흐름, 브라우저 확인 시점): 새 실패 시나리오가 없어 다시 열지 않음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F06-FR-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-003",
+        "F06-SCN-020",
+        "F06-SCN-021",
+        "F06-SCN-022",
+        "F06-SCN-025",
+        "F06-SCN-026",
+        "P-SCN-021"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": "실제 겹침은 서버"
+    },
+    {
+      "key": "F06-FR-002",
+      "scenarios": [
+        "F06-SCN-004",
+        "F06-SCN-005",
+        "F06-SCN-010",
+        "F06-SCN-022",
+        "F06-SCN-027"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-003",
+      "scenarios": [
+        "F06-SCN-006",
+        "F06-SCN-020",
+        "F06-SCN-022",
+        "F06-SCN-028"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-004",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-023",
+        "P-SCN-019",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-005",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-010",
+        "F06-SCN-014",
+        "P-SCN-015"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-006",
+      "scenarios": [
+        "F06-SCN-011",
+        "F06-SCN-012",
+        "F06-SCN-022",
+        "F06-SCN-025",
+        "F06-SCN-026",
+        "F06-SCN-029",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-007",
+      "scenarios": [
+        "F06-SCN-013",
+        "F06-SCN-025",
+        "P-SCN-008",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-008",
+      "scenarios": [
+        "F06-SCN-014",
+        "F06-SCN-015",
+        "P-SCN-001",
+        "P-SCN-015"
+      ],
+      "steps": [
+        "step3",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-009",
+      "scenarios": [
+        "F06-SCN-016"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-010",
+      "scenarios": [
+        "F06-SCN-017",
+        "F06-SCN-018",
+        "P-SCN-016",
+        "P-SCN-018",
+        "P-SCN-021"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step4"
+      ],
+      "note": "로그인 필요 응답 뒤 화면은 범위 밖"
+    },
+    {
+      "key": "F06-FR-011",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "F06-SCN-024",
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-012",
+      "scenarios": [
+        "F06-SCN-019",
+        "P-SCN-007"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-013",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-019",
+      "scenarios": [
+        "F01-SCN-056",
+        "F01-SCN-057",
+        "F01-SCN-058",
+        "F01-SCN-059",
+        "F01-SCN-063"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-020",
+      "scenarios": [
+        "F01-SCN-060",
+        "F01-SCN-064"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F07-FR-014",
+      "scenarios": [
+        "F07-SCN-029"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-011",
+        "F06-SCN-013",
+        "P-SCN-022"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-002",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-003",
+      "scenarios": [
+        "F06-SCN-015"
+      ],
+      "steps": [
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-004",
+      "scenarios": [
+        "F06-SCN-016"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-005",
+      "scenarios": [
+        "F06-SCN-003",
+        "F06-SCN-004",
+        "F06-SCN-006",
+        "F06-SCN-019",
+        "F06-SCN-026",
+        "F06-SCN-027",
+        "F06-SCN-028"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-SC-011",
+      "scenarios": [
+        "F01-SCN-056",
+        "F01-SCN-057",
+        "F01-SCN-059",
+        "F01-SCN-060",
+        "F01-SCN-063",
+        "F01-SCN-064"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F07-SC-011",
+      "scenarios": [
+        "F07-SCN-049",
+        "F07-SCN-050",
+        "F07-SCN-051"
+      ],
+      "steps": [
+        "step2",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-003",
+        "F06-SCN-004",
+        "F06-SCN-005",
+        "F06-SCN-006",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "F06-SCN-010",
+        "F06-SCN-011",
+        "F06-SCN-012",
+        "F06-SCN-013",
+        "F06-SCN-022",
+        "F06-SCN-023"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-024"
+      ],
+      "steps": [
+        "step5"
+      ],
+      "note": "브라우저 확인, AC 밖"
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "F01-SCN-056",
+        "F01-SCN-057",
+        "F01-SCN-058",
+        "F01-SCN-059",
+        "F01-SCN-060",
+        "F01-SCN-063",
+        "F01-SCN-064"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-001",
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "P-SCN-003",
+        "P-SCN-023"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "P-SCN-004",
+        "P-SCN-005",
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step3",
+        "step4",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [
+        "P-SCN-007"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-008",
+      "scenarios": [
+        "P-SCN-008"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-009",
+      "scenarios": [
+        "P-SCN-009",
+        "P-SCN-010"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-010",
+      "scenarios": [
+        "P-SCN-011",
+        "P-SCN-012",
+        "P-SCN-013",
+        "P-SCN-014",
+        "P-SCN-017"
+      ],
+      "steps": [
+        "step3",
+        "step4",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-011",
+      "scenarios": [],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step4",
+        "step5"
+      ],
+      "note": "작업 절차라 시나리오 대상이 아니다"
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "T1",
+          "category": "traceability/partial-scenario",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step5.md#검증 대상",
+          "summary": "F07-SCN-049·050의 '뒤로가기로 돌아와 주문' 경로가 step5 검증 대상에서 빠졌다.",
+          "scenario": "구매자가 주문서를 열고 다른 화면에 갔다가 뒤로가기로 돌아와 주문해 결제한다 → step5대로 만든 테스트는 새로고침 뒤 주문과 이어서 하기만 봐서, 이 경로에서 장바구니 빼기가 틀려도 통과한다 (흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "F07 사본 upstream/scenarios.md F07-SCN-049·050 '주문서를 새로고침하거나 뒤로가기로 돌아와 주문해도'. step5.md '주문서 새로고침 뒤 주문과 이어서 하기도 같다'. verification.md의 두 행에도 뒤로가기가 없다",
+          "same_kind": [
+            "F07-SCN-050"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step5의 F07-SCN-049·050 검증 대상에 '뒤로가기로 돌아와 주문'을 더해 앱 테스트로 확인한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "F07-SCN-049·050을 뒤로 가기로 돌아와 주문하는 경우까지 앱 테스트로 확인한다",
+            "reason": "가져온 시나리오가 정한 경우다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/_archive/pr-54-F07-v7-order-mock/upstream/scenarios.md:60",
+                "quote": "주문서를 새로고침하거나 뒤로가기로 돌아와 주문해도"
+              }
+            ],
+            "relies_on": [
+              "주문서의 값은 방문 기록의 state에 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          },
+          "merged": [
+            {
+              "id": "D7",
+              "summary": "주문 경로가 유지되는지 보는 F07-SCN-049·050에서 '뒤로 가기로 돌아와 주문'이 step의 검증 대상에 빠졌다",
+              "scenario": "구매자가 장바구니에서 주문서를 열고 다른 화면에 갔다가 뒤로 가기로 돌아와 결제한다 → 주문 경로가 유지돼 주문한 상품만 빠져야 한다 → step대로 새로고침과 이어서 하기만 테스트하면 이 길에서 경로가 달라져도 드러나지 않는다. 출처: 흐름 안의 사람 행동",
+              "evidence": "_archive/pr-54-F07-v7-order-mock/upstream/scenarios.md F07-SCN-049·050 '주문서를 새로고침하거나 뒤로가기로 돌아와 주문해도, 이어서 하기로 결제해도 같다' / step5.md '주문서 새로고침 뒤 주문과 이어서 하기도 같다'. 주문서 값이 방문 기록의 state에 있어 지금 구조로는 유지될 것으로 보이며, 빠진 것은 확인이다",
+              "recommendation": "step5.md의 F07-SCN-049·050 두 줄에 '뒤로 가기로 돌아와 주문'을 더해 앱 테스트로 확인한다"
+            }
+          ]
+        },
+        {
+          "id": "T2",
+          "category": "traceability/unverified-rule",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md, step4.md#검증 대상·구현 지시",
+          "summary": "오프라인이어도 담기·수량 변경·삭제를 미루지 않는다는 규칙을 확인하는 검증이 없다.",
+          "scenario": "구현자가 networkMode 'always'를 빠뜨린다 → 오프라인에서 담기를 누른다 → 요청이 대기하다 연결 복구 뒤 저절로 나가는데 응답 없음만 흉내 내는 테스트는 통과한다 (인프라 장애)",
+          "conditions": 2,
+          "evidence": "data-layer.md '요청 규칙 지키기' '요청은 오프라인이어도 미루지 않는다'. 대응하는 시나리오·step 검증이 없고, 기존 src/hooks/useOrders.ts·usePayments.ts는 networkMode 'always'를 요청마다 붙인다",
+          "same_kind": [
+            "수량 변경",
+            "삭제"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step3·step4 구현 지시에 오프라인에서 보낸 담기·수량 변경·삭제가 미뤄지지 않고 연결 복구 뒤 mock이 다시 불리지 않는지 테스트하라고 적는다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "오프라인에서 보낸 담기·수량 변경·삭제가 연결이 돌아온 뒤 다시 나가지 않는지 테스트한다",
+            "reason": "규칙은 있는데 확인이 없었다",
+            "evidence": [
+              {
+                "source": "data-layer.md:48",
+                "quote": "오프라인이어도 미루지 않는다"
+              }
+            ],
+            "relies_on": [
+              "TanStack Query는 기본값으로는 오프라인의 요청을 미룬다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "T3",
+          "category": "traceability/unverified-instruction",
+          "severity": "LOW",
+          "location": "phases/1-main/step5.md#구현 지시",
+          "summary": "결제 완료 뒤 다시 조회가 한 번인지와 승인 응답 경로를 직접 확인하는 검증 대상이 없다.",
+          "scenario": "구현자가 결과 화면이 다시 그려질 때마다 장바구니를 조회하게 만든다 → P-SCN-004·006은 통과한다 (구현 쪽)",
+          "conditions": 1,
+          "evidence": "step5.md 구현 지시 4 '한 번만 다시 조회한다. 승인 응답으로 완료를 받은 경우와 조회로 완료를 받은 경우가 모두 든다'. P-SCN-006은 확인 중→완료만, 승인 응답 경로는 P-SCN-004의 전제에만 있다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step5 구현 지시 1에 두 완료 경로 각각에서 장바구니 조회 mock이 한 번 더 불리는지 확인한다고 적는다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "두 완료 경로마다 장바구니 조회가 한 번만 더 나가는지 테스트한다",
+            "reason": "규칙은 있는데 확인이 없었다",
+            "evidence": [
+              {
+                "source": "data-layer.md:46",
+                "quote": "완료를 본 뒤 한 번만 다시 조회한다"
+              }
+            ],
+            "relies_on": [
+              "완료는 승인 응답이나 조회로 온다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "T4",
+          "category": "traceability/unverified-instruction",
+          "severity": "LOW",
+          "location": "phases/1-main/step3.md#구현 지시, step5.md#검증 대상",
+          "summary": "1280px·375px 가로 넘침 지시에 대응하는 확인이 없다.",
+          "scenario": "375px에서 장바구니 상품 줄이 가로로 넘친다 → jsdom 테스트는 통과하고 브라우저 확인 목록에도 넘침 항목이 없어 남는다 (구현 쪽)",
+          "conditions": 2,
+          "evidence": "step3.md 구현 지시 5 '1280px와 375px에서 가로로 넘치지 않게 한다'. 폭을 적은 P-SCN-014는 뒤로·앞으로·새로고침만 본다",
+          "same_kind": [
+            "상품 상세의 담기 버튼 배치"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step5의 브라우저 확인 줄에 장바구니 화면과 상품 상세의 1280px·375px 가로 넘침을 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "장바구니 화면과 상품 상세의 1280px·375px 가로 넘침을 실행 뒤 브라우저로 본다",
+            "reason": "jsdom 테스트로는 볼 수 없다",
+            "evidence": [
+              {
+                "source": "phases/1-main/step3.md:66",
+                "quote": "1280px와 375px에서 가로로 넘치지 않게 한다"
+              }
+            ],
+            "relies_on": [
+              "브라우저 확인은 실행 뒤 메인 세션이 한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "D5",
+          "category": "금지할 전이",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#구현 지시, screens.md#삭제",
+          "summary": "삭제 확인 문구가 떠 있는 동안 고르기를 바꿔도 문구가 닫히지 않아, 방금 푼 상품까지 지워진다",
+          "scenario": "셔츠·바지·블레이저가 골라진 채 '고른 상품 삭제'를 눌러 '상품 3개를 장바구니에서 지울까요?'가 보인다 → 구매자가 블레이저의 고르기를 풀고 지우기를 누른다 → 누른 때 기억한 세 상품 번호가 나가 블레이저도 지워진다. 출처: 흐름 안의 사람 행동",
+          "conditions": 2,
+          "evidence": "screens.md '삭제' '누른 때의 상품 번호를 기억했다가 지우기를 누르면 그 번호로 한 번에 보낸다. 그사이 다른 수량 변경이나 삭제를 누르면 확인 문구를 닫는다'에 고르기와 전체 선택이 없다. step3.md 구현 지시와 주의사항에도 없다. 고르기는 '바꾸는 중'에만 막힌다. 문구에 3개라고 남고 다시 담을 수 있어 MEDIUM으로 두었다",
+          "same_kind": [
+            "확인 문구가 떠 있는 동안 전체 선택을 누르는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "확인 문구가 떠 있는 동안 고르기나 전체 선택을 눌러도 문구를 닫는다고 step3.md 구현 지시와 screens.md '삭제'에 적고, 장바구니 화면이 지키며 CartPage.test.tsx로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "삭제를 확인하는 문구가 보일 때 고르기나 전체 선택을 누르면 문구를 닫는다",
+            "reason": "방금 푼 상품까지 지워지지 않게 한다",
+            "evidence": [
+              {
+                "source": "verification.md:64",
+                "quote": "물을 때 보인 상품만 지운다"
+              }
+            ],
+            "relies_on": [
+              "지우기는 삭제를 누른 때 기억한 상품 번호로 보낸다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T18:07:51+09:00"
+            },
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "C1",
+          "category": "늦은 답과 테스트의 순서",
+          "severity": "HIGH",
+          "location": "phases/1-main/step3.md#구현 지시, phases/1-main/step4.md#검증 대상",
+          "summary": "버린 조회의 늦은 답이 따로 둔 장바구니 상품 수를 지울 수 있는데, 버리는 때가 구현에 맡겨졌고 테스트가 늦은 답이 다시 조회보다 먼저 오는 순서를 정하지 않았다",
+          "scenario": "헤더의 첫 장바구니 조회가 느리게 나가 있다 → 담기가 성공해 그 조회를 버리고 따로 둔 수가 1이 되고 다시 조회가 나간다 → 다시 조회가 끝나기 전에 버린 조회의 답이 온다 → queryFn 안에서 따로 둔 수를 지우게 만들었으면 1이 지워져 헤더가 옛 수나 아이콘만 보이고, 다시 조회가 끝내 실패하면 그대로 남는다. 테스트가 다시 조회가 끝난 뒤에 늦은 답을 보내면 이 버그가 있어도 통과한다. 출처: 인프라 장애(지연)",
+          "conditions": 3,
+          "evidence": "data-layer.md '따로 둔 수는 그 회원의 장바구니 조회를 새로 받으면 버린다' / step3.md 구현 지시 2 '따로 둔 수를 버리는 때 ... data-layer.md를 따른다' / step4.md P-SCN-004 '담기보다 먼저 나간 조회의 늦은 답이 헤더의 수를 덮지 않는다'에 다시 조회와의 앞뒤가 없다. step3.md 검증 대상에는 늦은 답이 없다. step 3이 참고하라는 src/hooks/usePayments.ts의 fetchPayment는 queryFn 안에서 store를 지운다. query-core 5.100.10 retryer.ts의 cancel은 promise만 거절하고 도는 queryFn을 멈추지 않는다",
+          "same_kind": [
+            "step 3의 수량 변경·삭제 응답 뒤에 오는 앞 조회의 늦은 답",
+            "따로 둔 수를 data가 바뀐 것으로만 버리면, 다시 조회한 값이 앞과 같을 때 TanStack Query가 같은 객체를 유지해 버려지지 않는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 3 구현 지시 2에 따로 둔 수는 cache가 새 조회를 받아들인 때(값이 앞과 같아도)만 버리고 queryFn 안에서 버리지 않는다고 적는다. step 3(수량 변경·삭제)과 step 4(담기)의 검증 대상에 앞 조회의 늦은 답을 다시 조회가 끝나기 전에 보내고, 다시 조회가 실패해도 응답의 수가 남는지 보는 테스트를 둔다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "따로 둔 수는 장바구니 조회 cache가 새 조회 결과를 받아들인 때만(값이 앞과 같아도) 버리고 조회 함수 안에서 버리지 않는다. 늦은 답이 다시 조회보다 먼저 오는 순서로 테스트한다",
+            "reason": "버린 조회의 함수는 끝까지 돌아 따로 둔 수를 지울 수 있다",
+            "evidence": [
+              {
+                "source": "verification.md:60",
+                "quote": "앞서 나간 조회의 늦은 답이 와도 헤더의 수는 담기 뒤의 수다"
+              }
+            ],
+            "relies_on": [
+              "조회를 버리면 cache가 그 답을 받지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "C2",
+          "category": "막는 기간의 테스트",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#검증 대상, phases/1-main/step4.md#검증 대상",
+          "summary": "응답을 받은 뒤 다시 조회가 도는 동안 화면을 옮겨도 막혀 있는지 확인하는 테스트가 정해져 있지 않다",
+          "scenario": "수량 변경의 응답을 받고 다시 조회가 도는 중이다 → 구매자가 상품 상세로 간다 → queryFn이 signal을 읽게 만들었으면 화면이 바뀔 때 그 조회가 취소되고 기다리던 쪽은 끝난 것으로 본다 → 다시 조회가 끝나지 않았는데 담기가 열려 P-FR-005와 다르다. 응답을 기다리는 동안에만 화면을 옮기는 테스트는 통과한다. 출처: 흐름 안의 사람 행동, 인프라 장애(지연)",
+          "conditions": 2,
+          "evidence": "step3.md P-SCN-003 '다른 화면에 갔다 돌아와도 막혀 있으며'와 step4.md P-SCN-003 '수량을 바꾸는 동안 상품 상세로 가면'에 응답 전인지 다시 조회 중인지가 없다. step4.md 구현 지시 2 '다시 조회가 끝날 때까지 남은 요청으로 본다'를 확인하는 검증 대상이 없다. query.ts의 removeObserver는 signal을 읽은 조회를 { revert: true }로 취소한다. 장바구니 화면은 연 뒤 받은 조회만 써서 틀린 수량의 주문으로는 이어지지 않는다",
+          "same_kind": [
+            "담기의 성공 안내가 보인 뒤 다시 조회가 끝나기 전의 담기 버튼(P-SCN-013)",
+            "삭제를 보내고 다시 조회 중에 화면을 옮긴 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 3·4의 P-SCN-003과 P-SCN-013 줄에 응답을 기다리는 동안과 응답 뒤 다시 조회를 기다리는 동안 둘 다에서 화면을 옮겨 막혀 있는지 확인한다고 적는다. 조회의 답을 따로 늦춘 화면 테스트로 확인할 수 있다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "응답을 기다리는 동안과 응답 뒤 다시 조회를 기다리는 동안 모두 화면을 옮겨 막혀 있는지 테스트한다",
+            "reason": "막는 기간에 다시 조회가 들어 있다",
+            "evidence": [
+              {
+                "source": "spec.md:52",
+                "quote": "이어 시작한 조회까지 끝나기 전에는"
+              }
+            ],
+            "relies_on": [
+              "남은 요청은 앱 전체에서 본다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "C3",
+          "category": "결제 완료와 수량 변경이 겹침",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step5.md#구현 지시",
+          "summary": "결제 완료 때 장바구니를 다시 조회하는 자리가 결제 결과 화면이 떠 있는 동안으로 한정되지 않아, 화면을 떠난 뒤 온 승인 응답이 수량 변경의 다시 조회를 버리고 버튼을 일찍 열 수 있다",
+          "scenario": "결제 결과 화면에서 승인 응답을 기다리다 장바구니로 간다 → 셔츠를 2개에서 3개로 바꿔 응답을 받고 다시 조회가 도는 중이다 → 승인 응답이 완료로 와서 settleApproval에 넣은 코드가 장바구니 조회를 버린다 → 수량 변경이 기다리던 조회가 옛 값 2개로 끝난 것이 되어 버튼이 열린다 → 주문하기를 누르면 2개로 주문서가 열린다. 출처: 흐름 안의 사람 행동, 인프라 장애(지연). mock은 바로 답해 지금은 잘 드러나지 않는다",
+          "conditions": 3,
+          "evidence": "step5.md 구현 지시 4 'usePayments.ts는 결제 상태가 완료가 되면 ... 승인 응답으로 완료를 받은 경우와 조회로 완료를 받은 경우가 모두 든다' / data-layer.md '결제 결과 화면에서 결제 상태가 완료가 되면 나가 있는 장바구니 조회를 버리고'. usePayments.ts의 승인 mutationFn은 화면을 떠나도 끝까지 돌고 settleApproval을 부른다. query.ts의 fetch는 revert로 취소되면 앞 data로 promise를 끝낸다. 설계 검사가 문제없다고 본 근거('장바구니 화면은 연 뒤 받은 조회만 쓴다')는 이미 열린 장바구니 화면에는 맞지 않는다",
+          "same_kind": [
+            "settleApproval과 fetchPayment 두 곳에 넣으면 승인 응답과 이어지는 결제 상태 조회에서 장바구니 조회가 두 번 나가는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 5 구현 지시 4에 결제 결과 화면이 떠 있는 동안 그 결제가 완료로 바뀐 것을 본 때 한 번만 하고 승인 응답을 처리하는 코드나 결제 조회 함수 안에서 하지 않는다고 적는다. 승인 응답으로 완료된 경우와 조회로 완료된 경우 각각 장바구니 조회 횟수를 세는 테스트로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "결제 결과 화면이 떠 있는 동안 완료로 바뀐 것을 본 때만 장바구니를 한 번 다시 조회한다. 화면을 떠난 뒤 온 완료로는 하지 않는다",
+            "reason": "화면을 떠난 뒤 하면 수량 변경의 다시 조회를 버려 옛 수량으로 주문서가 열릴 수 있다",
+            "evidence": [
+              {
+                "source": "spec.md:53",
+                "quote": "결제 결과 화면이 완료를 보이면 한 번 다시 조회한다"
+              }
+            ],
+            "relies_on": [
+              "화면을 떠난 뒤의 완료는 다음 조회부터 보인다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T18:07:51+09:00"
+            },
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "C4",
+          "category": "다시 조회 실패",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step4.md#검증 대상",
+          "summary": "범위 밖 거부 뒤의 다시 조회가 실패했을 때 옛 수량을 지금 수량으로 보이지 않는지 확인하는 테스트가 없다",
+          "scenario": "헤더가 셔츠 50개인 장바구니를 받아 두었다 → 다른 기기가 98개로 늘린다 → 상품 상세에서 2개를 담아 범위 밖이라는 거부를 받는다 → 다시 조회가 3번 다시 불러도 실패한다 → 실패를 모른 채 cache를 읽으면 '지금 장바구니에 50개 있습니다.'가 보인다. 출처: 다른 기기, 인프라 장애",
+          "conditions": 3,
+          "evidence": "step4.md 구현 지시 5 '조회가 실패하면 더하지 않는다'는 있으나 검증 대상 F06-SCN-026은 '범위와 지금 장바구니 수량이 보인다'만 적었다. queryClient.ts의 refetchQueries는 throwOnError가 없으면 실패를 삼켜 기다리는 쪽이 성공과 구분하지 못하고, query.ts의 error는 앞 data를 남긴다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step 4의 F06-SCN-026 줄에 앞서 받은 장바구니가 있는 채 다시 조회가 실패하면 범위만 보인다를 더해 화면 테스트로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "앞서 받은 장바구니가 있어도 다시 조회가 실패하면 범위만 보이는지 테스트한다",
+            "reason": "옛 수량을 지금 수량으로 보이지 않게 한다",
+            "evidence": [
+              {
+                "source": "spec.md:70",
+                "quote": "그 조회가 실패하면 범위만 보인다"
+              }
+            ],
+            "relies_on": [
+              "다시 조회가 실패해도 cache에는 앞서 받은 값이 남는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "A3",
+          "category": "로그인 확인 지시 누락",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#구현 지시, phases/1-main/step4.md#구현 지시",
+          "summary": "로그인하지 않은 호출을 hook이 UNAUTHORIZED로 거절한다는 지시가 step 3·4에 없고, 로그인하지 않은 동안 헤더의 조회를 보낼지가 갈린다",
+          "scenario": "로그인하지 않은 구매자가 헤더가 있는 공개 화면(상품 목록)을 연다 → 검증 대상 '로그인하지 않은 조회가 UNAUTHORIZED로 끝난다'를 글자대로 읽은 구현은 늘 조회를 보내 공개 화면마다 로그인 필요 오류가 나고, useOrders.ts처럼 enabled로 막은 구현은 조회가 나가지 않아 그 검증을 어떻게 만들지 알 수 없다. 출처: 흐름 안의 사람 행동",
+          "conditions": 1,
+          "evidence": "step1.md 주의사항 'mock에 로그인 확인을 넣기. 이유: hook이 한다' / step3.md 구현 지시 2와 step4.md 구현 지시 2에 로그인 확인이 없다 / data-layer.md 'mock'의 '로그인하지 않은 호출은 UNAUTHORIZED로 거절한다'가 정본인데 step 3·4의 관련 문서가 읽으라는 절에 'mock'이 없다 / src/hooks/useOrders.ts는 signedIn(email)과 enabled: email !== null을 함께 쓴다. 검증 대상 F06-SCN-017과 useOrders.ts 참조가 있어 HIGH로 보지 않았다",
+          "same_kind": [
+            "step 4의 담기 hook"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 3의 구현 지시 2에 '로그인하지 않은 호출은 mock을 부르지 않고 UNAUTHORIZED로 거절한다. 로그인하지 않은 동안 헤더는 조회를 저절로 보내지 않고, hook 테스트는 조회를 직접 불러(refetch) 확인한다'를 더하고, step 4의 구현 지시 2에 담기도 같다고 적으며, 두 step이 읽을 data-layer.md 절에 'mock'을 넣는다. hook이 지키고 F06-SCN-017의 hook 테스트로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "로그인하지 않은 호출은 hook이 UNAUTHORIZED로 거절하고, 로그인하지 않은 동안 헤더는 조회를 저절로 보내지 않는다",
+            "reason": "공개 화면마다 로그인 필요 오류가 나지 않게 한다",
+            "evidence": [
+              {
+                "source": "data-layer.md:75",
+                "quote": "로그인하지 않은 호출은 `UNAUTHORIZED`로 거절한다"
+              }
+            ],
+            "relies_on": [
+              "주문 hook도 로그인하지 않은 동안 조회를 보내지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "A4",
+          "category": "회원이 바뀐 경우의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step2.md#검증 대상, phases/1-main/step4.md#검증 대상",
+          "summary": "결제 확인 중에 회원이 바뀐 때 주문한 회원의 장바구니에서만 빠지는지와, 담기 결과가 보이는 채로 로그아웃하면 지워지는지가 step의 검증 대상에 없다",
+          "scenario": "회원 A가 장바구니 주문을 결제해 확인 중이 된다 → A가 로그아웃하고 같은 탭에서 회원 B가 로그인한다 → 10초 뒤 완료된다 → 구현이 지금 로그인한 회원으로 빼면 B의 장바구니에서 상품이 사라지는데, 검증 대상이 모두 한 회원만 다뤄 테스트가 통과한다. 출처: 흐름 안의 사람 행동",
+          "conditions": 3,
+          "evidence": "step2.md 주의사항 '확인 중에 회원이 바뀔 수 있다. 주문의 회원으로 뺀다'는 있으나 검증 대상 F01-SCN-056~060·063·064와 F07-SCN-029·052에 두 회원의 경우가 없다. step4.md 검증 대상의 P-SCN-017은 '응답 전에 떠나거나 로그아웃하거나 다른 상품으로 옮김'이고 verification.md P-SCN-017의 '담기 결과가 보이는 채로 로그아웃하면 그 결과가 사라진다'가 빠졌다. 두 규칙 모두 step의 지시나 주의사항에는 있어 HIGH로 보지 않았다",
+          "same_kind": [
+            "step 4: A가 '지금 장바구니에 98개 있습니다.'를 본 채 로그아웃하면 공개 화면인 상품 상세에 A의 장바구니 수량이 남는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 2의 구현 지시 1에 '두 회원이 같은 상품을 담은 상태에서 A의 주문이 확인 중을 거쳐 완료되면 A의 장바구니만 바뀌고, 그사이 B가 로그인해 있어도 B의 것은 그대로다'를 mock 테스트로 더하고, step 4의 P-SCN-017 줄에 '결과가 보이는 채로 로그아웃하면 사라진다'를 더한다. spec.md와 verification.md는 고치지 않는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "확인 중에 회원이 바뀐 경우와 담기 결과가 보이는 채로 로그아웃한 경우를 테스트한다",
+            "reason": "규칙은 있는데 확인이 없었다",
+            "evidence": [
+              {
+                "source": "verification.md:73",
+                "quote": "담기 결과가 보이는 채로 로그아웃하면 그 결과가 사라진다"
+              },
+              {
+                "source": "data-layer.md:76",
+                "quote": "그 주문의 회원과 품목으로 장바구니에서 뺀다"
+              }
+            ],
+            "relies_on": [
+              "주문에 회원 이메일이 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "R1",
+          "category": "상태 관리 규칙",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#구현 지시",
+          "summary": "응답에서 따로 두는 장바구니 상품 수를 어디에 둘지 없어 TanStack Query 밖에 둘 수 있다",
+          "scenario": "구현하는 쪽이 step 3의 setQueryData 금지를 전체 금지로 읽는다 → 수를 useCart.ts의 모듈 변수나 Zustand store에 둔다 → 서버 데이터를 TanStack Query로 관리한다는 규칙을 어기고, 새 QueryClient로 그리는 앱 테스트의 새로고침 뒤에도 앞의 수가 남는다. 새 store 파일이면 plan.md에 없는 파일이라 blocked가 된다 (구현 쪽에서 생기는 상황)",
+          "conditions": 1,
+          "evidence": "code-structure.md '상태 관리' '서버 상태(API 응답 데이터)는 TanStack Query로 관리한다', '데모 단계' 'mock 데이터를 store에 두지 않는다' / step3.md 구현 지시 2번 '응답의 수를 따로 두기', 주의사항 '조회 cache를 응답의 수나 짐작한 목록으로 바꾸기(setQueryData)' / data-layer.md '캐시 · 오프라인' '회원별로 따로 둔다'. 두는 자리가 어디에도 없다",
+          "same_kind": [
+            "phases/1-main/step4.md 구현 지시 2번(담기가 앞 step의 응답 뒤 순서를 그대로 쓴다)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 3에 따로 둔 수는 회원 이메일을 넣은, 장바구니 조회와 다른 key로 TanStack Query 안에 두고 store나 모듈 변수에 두지 않는다고 적는다. setQueryData 금지는 장바구니 조회의 key에만 해당한다고 좁히고, gcTime 0이라 보는 곳이 없으면 바로 지워지는 것도 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "응답의 장바구니 상품 수는 TanStack Query 안에 장바구니 조회와 다른, 회원 이메일을 넣은 key로 둔다",
+            "reason": "서버가 준 값이다",
+            "evidence": [
+              {
+                "source": "docs/conventions/code-structure.md:9",
+                "quote": "TanStack Query로 관리한다"
+              }
+            ],
+            "relies_on": [
+              "헤더가 그 key를 보고 있는 동안 값이 남는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "R2",
+          "category": "archive step 관례",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#Acceptance Criteria",
+          "summary": "step 3이 모든 화면의 헤더를 바꾸는데 AC는 일부 화면만 돌리고, 타입 검사는 step 5에만 있다",
+          "scenario": "step 3이 헤더에 장바구니 조회를 넣는다 → 주문·결제 화면 테스트가 깨지거나 타입 오류가 나도 step 3·4의 AC는 통과한다 → step 5에서 한꺼번에 드러나 앞 step의 문제를 주문·결제 흐름을 잇는 step이 고친다 (구현 쪽에서 생기는 상황)",
+          "conditions": 2,
+          "evidence": "step3.md AC 'npx vitest run src/hooks src/components src/pages/cart src/router'에 src/pages/orders·src/pages/payments가 없다 / package.json 'build': 'tsc -b && vite build'만 타입을 검사한다 / _archive의 pr-46·54·58은 모든 step에서 npm test·build·lint를 돌렸고 pr-62는 마지막 step에서만 돌렸다. AC에 빌드·lint를 넣으라는 규칙 문서는 없다",
+          "same_kind": [
+            "phases/1-main/step1.md AC(타입 검사 없음)",
+            "phases/1-main/step2.md AC(타입 검사 없음)",
+            "phases/1-main/step4.md AC(타입 검사 없음, 주문·결제 화면 없음)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 3 AC를 npm test와 npm run build로 넓히고 step 1·2·4에도 npm run build를 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "모든 step의 AC에서 빌드·lint·전체 테스트를 돌린다",
+            "reason": "헤더가 모든 화면에 있어 앞 step의 문제가 뒤에서 드러나지 않게 한다",
+            "evidence": [
+              {
+                "source": "verification.md:80",
+                "quote": "`npm run build`, `npm run lint`, `npm test`가 통과한다"
+              }
+            ],
+            "relies_on": [
+              "타입 검사는 빌드에만 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "R3",
+          "category": "공통 처리 기록",
+          "severity": "LOW",
+          "location": "phases/1-main/step1.md#주의사항",
+          "summary": "구조 결정에 없는 파일을 고치지 말라는 금지의 예외에 common-handling-checks.md가 없다",
+          "scenario": "구현하는 쪽이 공통 처리를 따르고 기록하려 한다 → 금지 문구를 글자 그대로 읽으면 이 파일은 표에 없고 테스트 파일도 아니다 → blocked로 멈추거나 응답에만 적는다. 바로 다음 줄이 이 파일에 적으라고 해 가능성은 낮다 (구현 쪽에서 생기는 상황)",
+          "conditions": 2,
+          "evidence": "step1~5.md 주의사항 'plan.md 구조 결정에 없는 파일(테스트 파일 제외)을 고치기. 꼭 고쳐야 하면 blocked로 멈춘다' / common-handling.md '기록하고 확인받기' '공통 처리를 따를 때마다 적으라고 쓴다'",
+          "same_kind": [
+            "step2.md~step5.md의 같은 줄",
+            "src/test/의 도우미를 고쳐야 하는 경우"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "다섯 step의 괄호를 '(테스트 파일, src/test/의 도우미, common-handling-checks.md 제외)'로 바꾼다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "고칠 수 있는 파일에 테스트 도우미와 common-handling-checks.md를 넣는다",
+            "reason": "공통 처리를 따를 때마다 적어야 한다",
+            "evidence": [
+              {
+                "source": "docs/conventions/common-handling.md:71",
+                "quote": "공통 처리를 따를 때마다 적으라고 쓴다"
+              }
+            ],
+            "relies_on": [
+              "이 파일은 plan.md의 구조 결정에 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "R4",
+          "category": "spec 내부 ID 금지",
+          "severity": "LOW",
+          "location": "phases/1-main/step2.md#주의사항",
+          "summary": "spec 내부 ID 금지의 예에 step 2·5가 주로 다루는 F01·F07 ID가 없다",
+          "scenario": "step 2의 검증 대상 9개는 모두 F01·F07 시나리오다 → 구현하는 쪽이 금지 예의 F06만 피하고 테스트 이름에 F01-SCN-059를 남긴다 → CLAUDE.md 핵심 규칙 4번을 어긴다 (구현 쪽에서 생기는 상황)",
+          "conditions": 2,
+          "evidence": "step2.md·step5.md 주의사항 '(`P-FR-…`, `P-SCN-…`, `F06-…`)' / CLAUDE.md 핵심 규칙 4 '코드 주석·테스트명에 spec·ADR 내부 ID(`FR-###` 등)를 남기지 않는다'",
+          "same_kind": [
+            "phases/1-main/step5.md의 같은 줄(F07-SCN-049~051)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 2와 step 5의 예에 F01-…, F07-…을 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "spec 내부 ID 금지의 예에 F01과 F07을 넣는다",
+            "reason": "step이 다루는 시나리오가 그 번호다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md:21",
+                "quote": "코드 주석·테스트명에 spec·ADR 내부 ID"
+              }
+            ],
+            "relies_on": [
+              "step 2와 5는 F01·F07 시나리오를 확인한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        },
+        {
+          "id": "CL1",
+          "category": "두 해석이 가능한 요구",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F06-v5.1-cart-mock/phases/1-main/step4.md#구현 지시 6",
+          "summary": "다시 조회한 재고로 줄인 고른 수량이 재고가 회복돼도 남는지, 화면에서만 잘라 보이는지 정해지지 않았다.",
+          "scenario": "상세에서 5개를 고른다 -> 다른 구매자의 주문으로 재고가 3이 되고 다시 조회한다 -> 재고가 50으로 늘고 다시 조회한다 -> state를 줄인 구현은 3개, 표시만 자른 구현은 5개를 담거나 주문한다. 출처: 흐름 안의 사람 행동",
+          "conditions": 2,
+          "evidence": "step4.md '고른 수량을 다시 조회한 재고 수량으로 줄이되 1보다 작아지지 않게 한다'; spec.md P-FR-007 같은 문장; verification.md P-SCN-007은 줄어드는 경우만 확인; src/pages/products/ProductDetailPage.tsx는 maxQty를 버튼 누를 때만 적용",
+          "same_kind": [
+            "재고가 0이 되어 1로 줄었다가 다시 늘어난 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step4 지시 6에 줄인 값이 고른 수량이 되어 재고가 다시 늘어도(0이었던 경우 포함) 되돌아가지 않는다고 적고 화면 테스트로 확인한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "재고에 맞춰 줄인 수량이 그 뒤의 고른 수량이고, 재고가 다시 늘어도 되돌리지 않는다",
+            "reason": "화면에 보이던 수량이 저절로 늘면 원하지 않는 수량을 담거나 주문한다",
+            "evidence": [
+              {
+                "source": "spec.md:54",
+                "quote": "고른 수량을 재고 수량으로 줄이되 1보다 작아지지 않는다"
+              }
+            ],
+            "relies_on": [
+              "상품 상세는 탭으로 돌아오면 다시 조회한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          },
+          "merged": [
+            {
+              "id": "D6",
+              "summary": "재고에 맞춰 줄인 수량이 고른 수량 자체인지 보이는 값만인지 정해지지 않아, 줄어든 뒤의 −와 재입고 뒤의 수량이 구현마다 다르다",
+              "scenario": "상세에서 5개를 고른다 → 탭으로 돌아와 다시 조회한 재고가 3이다 → state를 3으로 바꾼 구현은 −를 누르면 2가 되고, state 5를 두고 보일 때만 줄인 구현은 −를 눌러도 화면이 3 그대로다. 재고가 10으로 늘면 앞은 3, 뒤는 5를 보인다. 출처: 흐름 안의 사람 행동",
+              "evidence": "step4.md 구현 지시 6 '고른 수량을 다시 조회한 재고 수량으로 줄이되 1보다 작아지지 않게 한다'. src/pages/products/ProductDetailPage.tsx의 수량 줄이기는 'setQuantity((v) => Math.max(1, v - 1))'로 state만 본다. verification.md P-SCN-007은 3과 1이 보이는지만 확인해 두 구현이 모두 통과한다",
+              "recommendation": "줄인 값이 그 뒤의 고른 수량이고 −·+·담기·주문하기가 모두 그 값에서 시작하며 재고가 늘어도 되돌리지 않는다고 step4.md에 적고, 줄어든 뒤 −를 누르면 2가 되는지 ProductDetailPage.test.tsx로 확인한다"
+            }
+          ]
+        },
+        {
+          "id": "CL2",
+          "category": "같은 규칙을 여러 곳에 따로 적음",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F06-v5.1-cart-mock/phases/1-main/step4.md#구현 지시 3, data-layer.md#캐시 · 오프라인",
+          "summary": "재고 정보가 없는 상품을 재고 0으로 본다는 규칙이 mock 절에만 있고 상품 hook의 품절 판정에는 없다.",
+          "scenario": "테스트에서 재고 정보를 없앤 상품의 상세를 연다 -> mock은 담기를 품절로 거부하는데, 문구대로 0만 보는 hook은 버튼을 연다. 출처: 테스트 작성 쪽",
+          "conditions": 2,
+          "evidence": "data-layer.md 'mock' '재고 정보가 없는 상품은 주문 mock처럼 재고 0으로 본다'; data-layer.md '캐시 · 오프라인'과 step4.md '판매 상태가 SOLD_OUT이거나 재고 수량이 0인 것'",
+          "same_kind": [
+            "step4 지시 6에서 재고 정보가 없을 때 고른 수량을 줄이는지"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step4 지시 3에 재고 정보가 없으면 0으로 본다고 더하고 지시 6도 같은 값을 쓰게 한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "상품 상세에서도 재고 정보가 없으면 재고 0으로 본다",
+            "reason": "mock의 판정과 같게 한다",
+            "evidence": [
+              {
+                "source": "data-layer.md:73",
+                "quote": "재고 정보가 없는 상품은 주문 mock처럼 재고 0으로 본다"
+              }
+            ],
+            "relies_on": [
+              "지금 데모 상품에는 재고 정보가 없는 상품이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:05:11+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "C5",
+          "category": "따로 둔 수를 버리는 때의 테스트",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md#검증 대상",
+          "summary": "따로 둔 장바구니 상품 수를 새 조회를 받아들인 때만 버리는지를, 화면을 옮긴 경우와 다시 조회한 값이 앞과 같은 경우에 확인하는 테스트가 없다",
+          "scenario": "가) 헤더가 1을 받아 둔 상태에서 담기에 성공해 따로 둔 수가 2가 된다 → 다시 조회가 실패해 다시 부르는 동안 구매자가 홈으로 간다 → 버리는 일을 헤더의 effect에서 dataUpdatedAt을 보고 하게 만들었으면 새 헤더가 뜰 때 effect가 돌아 새로 받은 것이 없는데도 2를 버린다 → 헤더가 1로 돌아가고 다시 조회가 끝내 실패하면 그대로 남는다. 나) 담기 응답으로 2를 따로 둔다 → 다른 탭이 그 상품을 지워 다시 조회한 값이 앞과 같은 1이다 → removeQueries로 버리게 만들었으면 구독 중인 헤더가 알지 못하고 받은 값도 같아 다시 그려지지 않을 수 있어 2가 남는다. 출처: 흐름 안의 사람 행동, 다른 탭, 인프라 장애",
+          "conditions": 3,
+          "evidence": "data-layer.md '그 회원의 장바구니 조회 cache가 새 조회 결과를 받아들인 때(값이 앞과 같아도) 버린다' / step3.md·step4.md의 P-SCN-004는 '다시 조회가 실패해도 남는다'까지만 있고 화면을 옮기는 것과 값이 같은 경우가 없다 / spec.md P-FR-006 '조회가 실패하면 앞서 받은 수를 그대로 두고'. 헤더는 PageLayout 안에 있어 화면마다 새로 뜬다. query-core 5.100.10 queryClient.ts의 setQueryData는 undefined면 아무것도 하지 않고, removeQueries는 cache에서 빼기만 하고 구독 중인 observer의 결과를 바꾸지 않는다",
+          "same_kind": [
+            "담기의 다시 조회가 도는 동안 장바구니 보기 링크로 화면을 옮기는 경우(step 4)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step 3의 P-SCN-004 줄에 응답 뒤 다시 조회가 실패해 다시 부르는 동안 헤더가 있는 다른 화면으로 옮겨도 응답의 수가 남고, 다시 조회한 값이 앞서 받은 장바구니와 같으면 그 장바구니의 수로 돌아온다를 더해 화면 테스트로 확인한다. 담기는 같은 코드를 쓰므로 step 3에서 확인하면 된다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "화면을 옮겨도 따로 둔 수가 남는 것과, 다시 조회한 장바구니가 앞서 받은 것과 같아도 그 장바구니의 수가 되는 것을 테스트한다",
+            "reason": "규칙은 있는데 확인이 없었다",
+            "evidence": [
+              {
+                "source": "data-layer.md:55",
+                "quote": "값이 앞과 같아도 버린다"
+              }
+            ],
+            "relies_on": [
+              "헤더는 화면마다 새로 그려진다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:07:51+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          },
+          "merged": [
+            {
+              "id": "T5",
+              "summary": "새 조회 결과의 값이 앞과 같아도 따로 둔 장바구니 상품 수를 버린다는 규칙을 확인하는 검증 대상이 없다.",
+              "scenario": "구현자가 조회 데이터가 바뀔 때만 따로 둔 수를 버린다 → 담기 응답 뒤 다시 조회하기 전에 다른 탭에서 상품이 지워져 조회 결과가 앞서 받은 것과 같다 → 헤더에 담기 응답의 수가 계속 남는다 (흐름 안의 사람 행동)",
+              "evidence": "data-layer.md '캐시 · 오프라인' '새 조회 결과를 받아들인 때(값이 앞과 같아도) 버린다'. step3~5의 P-SCN-004는 늦은 답, 다시 조회 실패, 다시 로그인만 본다",
+              "recommendation": "step3에 다시 조회 결과가 앞서 받은 것과 같아도 헤더가 조회의 수를 따르는지 hook이나 Header 테스트로 확인한다고 적는다."
+            }
+          ]
+        },
+        {
+          "id": "CL3",
+          "category": "두 해석이 가능한 요구",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F06-v5.1-cart-mock/data-layer.md#캐시 · 오프라인, phases/1-main/step5.md#구현 지시 4",
+          "summary": "결과 화면이 처음 받은 결제 상태가 이미 완료일 때도 '완료로 바뀐 것'으로 보고 장바구니를 다시 조회하는지 갈린다.",
+          "scenario": "결제가 완료된 결과 화면에 새로고침이나 뒤로 가기로 들어온다 -> 한 구현은 장바구니를 한 번 더 조회하고, 다른 구현은 상태 변화가 없다고 보고 조회하지 않는다. 헤더가 화면을 열 때 스스로 조회해 보이는 수는 같다. 출처: 흐름 안의 사람 행동",
+          "conditions": 1,
+          "evidence": "spec.md P-FR-006 '결제 결과 화면이 완료를 보이면 한 번 다시 조회한다'; data-layer.md '결제 상태가 완료로 바뀐 것을 보면'; step5.md 지시 4 '완료로 바뀐 것을 본 때'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step5 지시 4에 처음 받은 상태가 완료인 경우를 조회 대상에 넣는지 한 구절로 적는다.",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "결제 결과 화면이 처음 받은 상태가 완료여도 장바구니를 한 번 다시 조회한다",
+            "reason": "응답이 끊겨 첫 조회에서 바로 완료를 받는 경우도 빠지지 않는다",
+            "evidence": [
+              {
+                "source": "spec.md:53",
+                "quote": "결제 결과 화면이 완료를 보이면 한 번 다시 조회한다"
+              }
+            ],
+            "relies_on": [
+              "헤더가 화면을 열 때도 조회해 보이는 수는 같다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T18:07:51+09:00",
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        }
+      ],
+      "resolved": {
+        "traceability": [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ],
+        "domain": [
+          "D5",
+          "D6",
+          "D7"
+        ],
+        "concurrency": [
+          "C1",
+          "C2",
+          "C3",
+          "C4"
+        ],
+        "access": [
+          "A3",
+          "A4"
+        ],
+        "rules": [
+          "R1",
+          "R2",
+          "R3",
+          "R4"
+        ],
+        "clarity": [
+          "CL1",
+          "CL2"
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전",
+      "findings": [
+        {
+          "id": "C6",
+          "category": "오프라인에서 멈춘 다시 조회",
+          "severity": "HIGH",
+          "location": "phases/1-main/step3.md#구현 지시",
+          "summary": "오프라인에서 장바구니 조회를 미룰지가 step 3에 없어, 앱 기본값으로 만들면 수량을 바꾼 뒤 다시 조회가 끝나지 않았는데 옛 수량인 채로 버튼이 열린다",
+          "scenario": "장바구니에 셔츠 2개가 보이는 상태에서 연결이 끊긴다 → 구매자가 +를 눌러 3개로 바꾸고, 수량 변경은 미루지 않으므로 mock이 3개로 바꿔 성공을 돌려준다 → 이어진 다시 조회는 앱 기본 networkMode(online)라 시작되지 않고 멈추고, refetchQueries는 멈춘 조회를 기다리지 않고 바로 끝난다 → 수량 변경이 끝난 것으로 보여 화면이 2개인 채 버튼이 열리고, 주문하기를 누르면 바꾸기 전인 2개로 주문서가 열린다. 서버를 연결한 뒤에는 결과를 모른다는 안내가 다시 조회하지 못한 옛 장바구니와 함께 보이고 불러오지 못함으로 넘어가지 않는다. 출처: 인프라 장애(네트워크 끊김), 흐름 안의 사람 행동",
+          "conditions": 2,
+          "evidence": "step3.md 구현 지시 4 '수량 변경·삭제는 오프라인이어도 미루지 않는다'에 조회가 없고, 함께 적은 테스트는 mock이 다시 불리지 않는지만 본다 / data-layer.md '요청 규칙 지키기' '요청은 오프라인이어도 미루지 않는다'는 조회까지 읽을 수 있으나 이유가 '미뤄 둔 담기가 나중에 저절로 나가지 않게'뿐이고, '캐시 · 오프라인'은 조회에 '앱의 기본값을 그대로 쓴다'고 적었다 / src/queryClient.ts 기본값에 networkMode가 없다 / query-core queryClient.ts refetchQueries 'query.state.fetchStatus === paused ? Promise.resolve() : promise', retryer.ts start는 오프라인이고 networkMode가 always가 아니면 조회 함수를 부르지 않고 멈춘다 / 깨지는 요구: spec.md P-FR-005 '이어 시작한 조회까지 끝나기 전에는', '공통 처리로 정한 상황' '조회도 안 되면 불러오기 실패와 같다' / src/hooks/useOrders.ts의 주문 내역·상세 조회는 networkMode always를 붙이고 useInProgressOrder의 기본 설정은 붙이지 않는다",
+          "same_kind": [
+            "step 4의 담기 뒤 다시 조회(담기가 일찍 열리고, 범위 밖 거부 뒤 옛 수량을 지금 수량으로 보일 수 있다)",
+            "오프라인에서 장바구니 화면을 처음 열거나 다시 불러오기를 누른 경우(불러오지 못함이 되지 않고 불러오는 중에 머문다)",
+            "step 5의 결제 완료 뒤 다시 조회"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step3.md 구현 지시 4에 장바구니 조회도 오프라인이어도 미루지 않는다(networkMode: 'always')고 적는다. 조회 hook 하나가 지키므로 step 4·5에도 적용된다. 오프라인에서 수량을 바꾸면 다시 조회까지 끝난 뒤 바뀐 수량으로 버튼이 열리는 것과, 오프라인에서 조회가 계속 실패하면 3번 다시 부른 뒤 불러오지 못함이 되는 것을 step 3의 테스트로 확인한다. spec.md와 verification.md는 고치지 않는다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "장바구니 조회도 오프라인이어도 미루지 않는다",
+            "reason": "미루면 다시 조회가 멈춘 채 끝난 것으로 보여, 화면에 남은 옛 수량으로 주문서가 열릴 수 있다",
+            "evidence": [
+              {
+                "source": "spec.md:52",
+                "quote": "이어 시작한 조회까지 끝나기 전에는"
+              }
+            ],
+            "relies_on": [
+              "TanStack Query의 기본값은 오프라인에서 조회를 시작하지 않고, 멈춘 조회의 refetchQueries는 바로 끝난다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-22T18:10:39+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T18:12:08+09:00"
+            },
+            "rechecked_at": "2026-12-22T18:14:13+09:00",
+            "confirmed_at": "2026-12-22T18:17:04.136081+09:00"
+          }
+        }
+      ],
+      "resolved": {
+        "traceability": [],
+        "domain": [],
+        "concurrency": [
+          "C5"
+        ],
+        "access": [
+          "A3",
+          "A4"
+        ],
+        "rules": [],
+        "clarity": []
+      }
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "7ed436db8dfb",
+    "verification.md": "677be62e4aa8",
+    "plan.md": "c97633359579",
+    "screens.md": "812638c33c5b",
+    "data-layer.md": "f15e19cd754e",
+    "phases/1-main/step1.md": "df0b42535cad",
+    "phases/1-main/step2.md": "c30994e0ed55",
+    "phases/1-main/step3.md": "8b3aa452137b",
+    "phases/1-main/step4.md": "a704e37473cc",
+    "phases/1-main/step5.md": "ff435c83af7d",
+    "upstream/contract.md": "a7a0757bc21f",
+    "upstream/glossary.md": "51596a90495a",
+    "upstream/interview.md": "02e268f709b9",
+    "upstream/openapi.yaml": "f813ce3aceb6",
+    "upstream/scenarios.md": "12db48531565",
+    "upstream/spec.md": "daef0ceafadd"
+  },
+  "resolved": {
+    "concurrency": [
+      "C6"
+    ]
+  },
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "phases/1-main/step5.md",
+      "plan.md",
+      "screens.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-22T18:17:04.204624+09:00"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "feature": "F06",
+  "version": "F06-v5.1",
+  "folder": "features/F06-cart",
+  "source": {
+    "commit": "417ecf4d5714da33c8dc82afa800c45bdc627e95",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "a7a0757bc21f",
+    "glossary.md": "51596a90495a",
+    "interview.md": "02e268f709b9",
+    "openapi.yaml": "f813ce3aceb6",
+    "scenarios.md": "12db48531565",
+    "spec.md": "daef0ceafadd"
+  },
+  "imported_at": "2026-12-22T17:09:17.098469+09:00"
+}
