@@ -653,6 +653,34 @@ describe('삭제', () => {
     expect(removeItems).toHaveBeenCalledTimes(2)
   })
 
+  describe('더블클릭의 두 번째 클릭', () => {
+    const secondClick = (target: HTMLElement) =>
+      act(async () => {
+        fireEvent.click(target, { detail: 2 })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+    it.each(['비우기', '고른 상품 삭제'])('%s 자리에 놓인 지우기에 들어가도 지우지 않는다', async (name) => {
+      await renderCart()
+      await click(button(name))
+
+      await secondClick(button('지우기'))
+
+      expect(removeItems).not.toHaveBeenCalled()
+      expect(confirmation()).toBeTruthy()
+    })
+
+    it('지운 상품 자리로 올라온 다음 상품의 삭제에 들어가도 지우지 않는다', async () => {
+      await renderCart()
+      await click(remove(KNIT))
+
+      await secondClick(remove(SHIRT))
+
+      expect(removeItems).toHaveBeenCalledExactlyOnceWith(BUYER, [2])
+      expect(screen.getByText(SHIRT)).toBeTruthy()
+    })
+  })
+
   it('INVALID_REQUEST를 받으면 요청이 잘못됐다고 보이고 장바구니는 그대로다', async () => {
     await renderCart()
     removeItems.mockRejectedValueOnce(new CartError('INVALID_REQUEST'))
