@@ -1,12 +1,7 @@
-import { type RefundStatus, type RefundSummary } from '../../api/orders'
-import { formatWon } from './orderHistoryFormat'
+import { type RefundSummary } from '../../api/orders'
+import { REFUND_STATUS_LABELS, formatWon } from './orderHistoryFormat'
 
 const KIND_LABELS = { cancel: '취소 환불', rejected: '불성립 환불' } as const
-
-const STATUS_LABELS: Record<RefundStatus, string> = {
-  PENDING: '환불 진행 중',
-  SUCCEEDED: '환불 완료',
-}
 
 interface RefundLineProps {
   kind: keyof typeof KIND_LABELS
@@ -17,7 +12,7 @@ interface RefundLineProps {
 export default function RefundLine({ kind, refund }: RefundLineProps) {
   return (
     <p className="text-sm">
-      {`${KIND_LABELS[kind]} ${formatWon(refund.amount)} · ${STATUS_LABELS[refund.status]}`}
+      {`${KIND_LABELS[kind]} ${formatWon(refund.amount)} · ${REFUND_STATUS_LABELS[refund.status]}`}
     </p>
   )
 }
