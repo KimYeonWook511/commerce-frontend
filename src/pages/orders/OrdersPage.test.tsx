@@ -139,6 +139,7 @@ async function payForBoots(email: string) {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   resetMockOrders()
   resetMockProducts()
   getOrders.mockReset()

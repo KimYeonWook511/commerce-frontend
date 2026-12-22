@@ -122,6 +122,7 @@ const ordersLink = () => main().getByRole('link', { name: '주문 내역' })
 const rowOf = (productName: string) => screen.getByText(productName).closest('tr') as HTMLElement
 
 beforeEach(() => {
+  localStorage.clear()
   resetMockOrders()
   resetMockProducts()
   getDetail.mockReset()

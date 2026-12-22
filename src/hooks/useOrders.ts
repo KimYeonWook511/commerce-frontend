@@ -33,6 +33,7 @@ import {
   subscribeMockOrderOptions,
 } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
+import { useCancelKeyStore } from '../store/cancelKeyStore'
 
 const RETRY_LIMIT = 3
 const RETRY_DELAY_MS = 3_000
@@ -267,7 +268,7 @@ const cancelFailureOf = (error: unknown) => toCancelFailure(orderFailureOf('canc
 /**
  * 품목을 싣지 않아 남은 수량 전부를 취소한다. 한 번에 한 취소만 보낸다.
  * 응답을 못 받았거나 `INTERNAL_ERROR`나 계약에 없는 응답이면 같은 취소 멱등 키로 3초 간격으로 최대 3번 다시 보내고,
- * 그래도 모르면 그 키를 기억해 다음 `cancel`이 다시 쓴다. 키는 이 hook을 부른 페이지가 떠 있는 동안만 기억한다.
+ * 그래도 모르면 다음 `cancel`이 그 키를 다시 쓴다. 키를 기기에도 기록해 새로고침한 화면과 다른 탭도 같은 키로 보낸다.
  * 오프라인이어도 미루지 않고, 페이지가 사라지면 남은 재시도를 보내지 않는다.
  */
 export function useCancelOrder() {
@@ -275,7 +276,7 @@ export function useCancelOrder() {
   const email = useMemberEmail()
   const mountedRef = useMountedRef()
   const sendingRef = useRef(false)
-  /** 주문 번호마다 아직 결과를 모르는 취소의 취소 멱등 키 */
+  /** 주문 번호마다 이 페이지가 보냈지만 결과를 모르는 취소의 취소 멱등 키. 기록에 다른 탭의 키가 있어도 이것을 먼저 쓴다 */
   const keysRef = useRef(new Map<number, string>())
 
   const mutation = useMutation({
@@ -307,19 +308,25 @@ export function useCancelOrder() {
       sendingRef.current = true
       const sender = email
       const keys = keysRef.current
-      const cancelIdempotencyKey = keys.get(orderId) ?? uuidv4()
+      const { getKey, saveKey, clearKey } = useCancelKeyStore.getState()
+      const cancelIdempotencyKey = keys.get(orderId) ?? getKey(orderId) ?? uuidv4()
       keys.set(orderId, cancelIdempotencyKey)
+      saveKey(orderId, cancelIdempotencyKey)
+      const forgetKey = () => {
+        keys.delete(orderId)
+        clearKey(orderId, cancelIdempotencyKey)
+      }
 
       let outcome: CancelResponse
       try {
         const result = await mutateAsync({ sender, orderId, cancelIdempotencyKey })
-        keys.delete(orderId)
+        forgetKey()
         outcome = { kind: 'succeeded', result }
       } catch (error) {
         const failure = cancelFailureOf(error)
         if (failure.kind === 'rejected') {
           // 로그인 필요 응답은 서버가 취소를 따지기 전에 거절한 것이라 키를 남긴다.
-          if (failure.code !== 'UNAUTHORIZED') keys.delete(orderId)
+          if (failure.code !== 'UNAUTHORIZED') forgetKey()
           outcome = { kind: 'rejected', code: failure.code }
         } else {
           outcome = { kind: 'unknown' }
