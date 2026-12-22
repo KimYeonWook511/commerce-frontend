@@ -3,6 +3,7 @@ import { focusManager, notifyManager, onlineManager } from '@tanstack/react-quer
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CartError, type Cart, type CartItemChange, type CartItemCount } from '../api/cart'
 import {
+  addMockCartItem,
   changeMockCartItemQuantity,
   fillMockCart,
   getMockCart,
@@ -18,7 +19,10 @@ import {
   useChangeCartItemQuantity,
   useIsCartChanging,
   useRemoveCartItems,
+  useAddCartItem,
+  type CartAddResult,
   type CartChangeOutcome,
+  type CartChangeResponse,
 } from './useCart'
 
 vi.mock('../mocks/cart', async (importOriginal) => {
@@ -26,6 +30,7 @@ vi.mock('../mocks/cart', async (importOriginal) => {
   return {
     ...actual,
     getMockCart: vi.fn(actual.getMockCart),
+    addMockCartItem: vi.fn(actual.addMockCartItem),
     changeMockCartItemQuantity: vi.fn(actual.changeMockCartItemQuantity),
     removeMockCartItems: vi.fn(actual.removeMockCartItems),
   }
@@ -35,6 +40,7 @@ vi.mock('../mocks/cart', async (importOriginal) => {
 notifyManager.setScheduler(queueMicrotask)
 
 const getCart = vi.mocked(getMockCart)
+const addItem = vi.mocked(addMockCartItem)
 const changeQuantity = vi.mocked(changeMockCartItemQuantity)
 const removeItems = vi.mocked(removeMockCartItems)
 
@@ -67,6 +73,7 @@ const renderCart = () =>
     cart: useCart(),
     itemCount: useCartItemCount(),
     isChanging: useIsCartChanging(),
+    add: useAddCartItem(),
     change: useChangeCartItemQuantity(),
     remove: useRemoveCartItems(),
   }))
@@ -100,6 +107,7 @@ const REQUESTS = [
 beforeEach(() => {
   vi.useFakeTimers()
   getCart.mockReset()
+  addItem.mockReset()
   changeQuantity.mockReset()
   removeItems.mockReset()
   resetMockProducts()
@@ -442,5 +450,153 @@ describe('헤더에 보일 수', () => {
     refetched.resolve(cartOf(2))
     await advance(0)
     expect(rendered.result.current.itemCount).toBe(2)
+  })
+})
+
+describe('담기', () => {
+  /** 셔츠 3개를 담고, 먼저 알린 응답과 끝난 뒤의 결과를 담을 자리를 돌려준다. */
+  const sendAdd = async ({ result }: Rendered) => {
+    const sent: { response?: CartChangeResponse<'add'>; result?: CartAddResult } = {}
+    await act(async () => {
+      void result.current
+        .add({ productId: 1, quantity: 3 }, (response) => {
+          sent.response = response
+        })
+        .then((value) => {
+          sent.result = value
+        })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    return sent
+  }
+
+  it('로그인하지 않았으면 mock을 부르지 않고 로그인 필요로 끝난다', async () => {
+    signIn(null)
+    const sent = await sendAdd(renderCart())
+
+    expect(sent.response).toEqual({ kind: 'unauthorized' })
+    expect(sent.result).toEqual({ outcome: { kind: 'unauthorized' }, refetchedQuantity: undefined })
+    expect(addItem).not.toHaveBeenCalled()
+  })
+
+  it('보낸 회원과 값으로 한 번 보내고, 다시 조회가 끝나기 전에 응답과 헤더의 수를 알리되 그때까지 남은 요청으로 본다', async () => {
+    const rendered = renderCart()
+    await advance(0)
+    const refetched = deferred<Cart>()
+    getCart.mockReturnValueOnce(refetched.promise)
+    addItem.mockResolvedValueOnce({ productId: 1, quantity: 5, itemCount: 7 })
+
+    const sent = await sendAdd(rendered)
+    expect(addItem).toHaveBeenCalledExactlyOnceWith(BUYER, { productId: 1, quantity: 3 })
+    expect(sent.response).toEqual({ kind: 'succeeded', itemCount: 7 })
+    expect(sent.result).toBeUndefined()
+    expect(rendered.result.current.itemCount).toBe(7)
+    expect(rendered.result.current.isChanging).toBe(true)
+
+    const second = await sendAdd(rendered)
+    expect(second.response).toBeUndefined()
+    expect(second.result?.outcome).toEqual({ kind: 'notSent' })
+    for (const { mock, request } of REQUESTS) {
+      expect((await send(rendered, request)).outcome).toEqual({ kind: 'notSent' })
+      expect(mock).not.toHaveBeenCalled()
+    }
+    expect(addItem).toHaveBeenCalledTimes(1)
+
+    refetched.resolve(cartOf(8))
+    await advance(0)
+    expect(sent.result?.outcome).toEqual({ kind: 'succeeded', itemCount: 7 })
+    expect(rendered.result.current.itemCount).toBe(8)
+    expect(rendered.result.current.isChanging).toBe(false)
+  })
+
+  it.each([
+    ['INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+    ['CART_QUANTITY_OUT_OF_RANGE', { kind: 'rejected', code: 'CART_QUANTITY_OUT_OF_RANGE' }],
+    ['CART_PRODUCT_NOT_FOR_SALE', { kind: 'rejected', code: 'CART_PRODUCT_NOT_FOR_SALE' }],
+    ['CART_PRODUCT_SOLD_OUT', { kind: 'rejected', code: 'CART_PRODUCT_SOLD_OUT' }],
+    ['CART_FULL', { kind: 'rejected', code: 'CART_FULL' }],
+    ['UNAUTHORIZED', { kind: 'unauthorized' }],
+    ['INTERNAL_ERROR', { kind: 'unknown' }],
+  ])('%s를 받으면 다시 보내지 않고 다시 조회한다', async (code, response) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    addItem.mockRejectedValueOnce(new CartError(code))
+    const rendered = renderCart()
+    await advance(0)
+
+    const sent = await sendAdd(rendered)
+    await advance(60_000)
+
+    expect(sent.response).toEqual(response)
+    expect(sent.result).toEqual({ outcome: response, refetchedQuantity: 2 })
+    expect(addItem).toHaveBeenCalledTimes(1)
+    expect(getCart).toHaveBeenCalledTimes(2)
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['계약에 없는 code', () => Promise.reject(new CartError('CART_ITEM_NOT_FOUND'))],
+    ['다른 상품 번호가 온 응답', () => Promise.resolve({ productId: 2, quantity: 3, itemCount: 2 })],
+  ])('%s를 받으면 결과를 모름이고 console에 남긴다', async (_, respond) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    addItem.mockImplementationOnce(respond)
+    const rendered = renderCart()
+    await advance(0)
+
+    const sent = await sendAdd(rendered)
+
+    expect(sent.response).toEqual({ kind: 'unknown' })
+    expect(consoleError).toHaveBeenCalledTimes(1)
+  })
+
+  it('다시 조회한 장바구니에 그 상품이 없으면 수량이 0이고, 다시 조회가 실패하면 앞서 받은 장바구니가 있어도 수량이 없다', async () => {
+    addItem.mockRejectedValue(new CartError('CART_QUANTITY_OUT_OF_RANGE'))
+    const rendered = renderCart()
+    await advance(0)
+
+    fillMockCart(BUYER, [{ productId: 2, quantity: 1 }])
+    expect((await sendAdd(rendered)).result?.refetchedQuantity).toBe(0)
+
+    getCart.mockRejectedValue(LOST())
+    const sent = await sendAdd(rendered)
+    expect(sent.response).toEqual({ kind: 'rejected', code: 'CART_QUANTITY_OUT_OF_RANGE' })
+    await advance(9_000)
+    expect(rendered.result.current.cart.data).toBeDefined()
+    expect(sent.result).toEqual({
+      outcome: { kind: 'rejected', code: 'CART_QUANTITY_OUT_OF_RANGE' },
+      refetchedQuantity: undefined,
+    })
+  })
+
+  it('오프라인에서도 바로 나가고, 연결이 돌아와도 다시 나가지 않는다', async () => {
+    const rendered = renderCart()
+    await advance(0)
+    onlineManager.setOnline(false)
+    addItem.mockRejectedValueOnce(LOST())
+
+    const sent = await sendAdd(rendered)
+    expect(addItem).toHaveBeenCalledTimes(1)
+    expect(sent.response).toEqual({ kind: 'unknown' })
+
+    act(() => onlineManager.setOnline(true))
+    await advance(60_000)
+    expect(addItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('먼저 나간 조회의 늦은 답이 다시 조회 전에 와도 헤더의 수는 응답의 수이고, 다시 조회가 실패해도 남는다', async () => {
+    const early = deferred<Cart>()
+    getCart.mockReturnValueOnce(early.promise).mockRejectedValue(LOST())
+    addItem.mockResolvedValueOnce({ productId: 1, quantity: 5, itemCount: 3 })
+    const rendered = renderCart()
+
+    await sendAdd(rendered)
+    early.resolve(cartOf(2))
+    await advance(0)
+    expect(rendered.result.current.itemCount).toBe(3)
+    expect(rendered.result.current.isChanging).toBe(true)
+
+    await advance(9_000)
+    expect(rendered.result.current.cart.isError).toBe(true)
+    expect(rendered.result.current.isChanging).toBe(false)
+    expect(rendered.result.current.itemCount).toBe(3)
   })
 })

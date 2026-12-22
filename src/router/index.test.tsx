@@ -2,9 +2,10 @@ import { StrictMode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-router-dom'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
-import { fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
+import { addMockCartItem, fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
 import { resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
@@ -27,11 +28,22 @@ vi.mock('../mocks/payments', async (importOriginal) => {
   }
 })
 
+vi.mock('../mocks/cart', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../mocks/cart')>()
+  return {
+    ...actual,
+    getMockCart: vi.fn(actual.getMockCart),
+    addMockCartItem: vi.fn(actual.addMockCartItem),
+  }
+})
+
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
 const approve = vi.mocked(approveMockPayment)
 const getPayment = vi.mocked(getMockPayment)
+const getCart = vi.mocked(getMockCart)
+const addItem = vi.mocked(addMockCartItem)
 
 const SHEET_PATH = '/order-sheet'
 const DETAIL_PATH = '/products/1'
@@ -152,6 +164,8 @@ afterEach(() => {
   vi.mocked(useProduct).mockReset()
   approve.mockReset()
   getPayment.mockReset()
+  getCart.mockReset()
+  addItem.mockReset()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -488,7 +502,7 @@ describe('장바구니 오가기', () => {
   const BUYER = 'buyer@example.com'
   const OTHER_BUYER = 'other@example.com'
 
-  const cartLink = () => screen.getByRole('link', { name: /^장바구니/ })
+  const cartLink = () => screen.getByRole('link', { name: /^장바구니(,|$)/ })
   const cartLabel = () => cartLink().getAttribute('aria-label')
 
   const logIn = async (email: string) => {
@@ -558,5 +572,89 @@ describe('장바구니 오가기', () => {
     expect(screen.getAllByText('87,000원').length).toBeGreaterThan(0)
     expect(screen.queryByText('와이드 데님 팬츠')).toBeNull()
     expect((await getMockCart(BUYER)).itemCount).toBe(2)
+  })
+
+  it('상품 상세에서 담으면 장바구니 보기 링크로 담은 상품이 있는 장바구니가 열린다', async () => {
+    const app = renderApp('/products/2')
+    await advance(0)
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+    await click(button('장바구니 담기'))
+    expect(screen.getByText('장바구니에 담았습니다.')).toBeTruthy()
+    expect(cartLabel()).toBe('장바구니, 상품 3개')
+
+    await click(link('장바구니 보기'))
+
+    expect(pathOf(app)).toBe('/cart')
+    expect(screen.getByText('울 블렌드 크루넥 니트')).toBeTruthy()
+  })
+
+  it('로그인하지 않고 담기를 누르면 로그인한 뒤 그 상품 상세로 돌아오고, 담기는 다시 눌러야 나간다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp('/products/2')
+    await advance(0)
+
+    await click(button('장바구니 담기'))
+    expect(pathOf(app)).toBe('/login')
+    await logIn(BUYER)
+
+    expect(pathOf(app)).toBe('/products/2')
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+    expect(addItem).not.toHaveBeenCalled()
+
+    await click(button('장바구니 담기'))
+    expect(addItem).toHaveBeenCalledExactlyOnceWith(BUYER, { productId: 2, quantity: 1 })
+  })
+
+  it('담기의 응답을 받지 못하면 다시 조회한 장바구니가 보이고, 다시 누르기 전에는 담기가 다시 나가지 않는다', async () => {
+    const warn = vi.spyOn(toast, 'warning').mockReturnValue('')
+    let app = renderApp('/products/2')
+    await advance(0)
+    // 서버는 담았지만 응답이 끊겼다.
+    const actualAdd = addItem.getMockImplementation()!
+    addItem.mockImplementationOnce(async (...args) => {
+      await actualAdd(...args)
+      throw new Error('응답을 받지 못했습니다')
+    })
+    await click(button('수량 늘리기'))
+
+    await click(button('장바구니 담기'))
+    expect(pathOf(app)).toBe('/cart')
+    expect(button('울 블렌드 크루넥 니트 수량 늘리기').previousElementSibling?.textContent).toBe('2')
+    expect(warn).toHaveBeenCalledExactlyOnceWith('담았는지 확인하지 못했습니다. 장바구니를 확인해 주세요.')
+
+    app = await refresh(app)
+    await advance(60_000)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(addItem).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await app.router.navigate('/products/2')
+    })
+    await advance(0)
+    await click(button('장바구니 담기'))
+    expect(addItem).toHaveBeenCalledTimes(2)
+  })
+
+  it('장바구니 조회가 계속 실패해도 상품 상세와 주문 내역을 쓸 수 있고, 담으면 응답의 수가 보인다', async () => {
+    getCart.mockRejectedValue(new Error('응답을 받지 못했습니다'))
+    const app = renderApp('/orders')
+    await advance(9_000)
+    expect(cartLabel()).toBe('장바구니')
+    expect(screen.getByRole('heading', { name: '주문 내역' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: '주문 취소' }).length).toBeGreaterThan(0)
+
+    await act(async () => {
+      await app.router.navigate('/products/2')
+    })
+    await advance(9_000)
+    expect(cartLabel()).toBe('장바구니')
+    await click(button('장바구니 담기'))
+    expect(screen.getByText('장바구니에 담았습니다.')).toBeTruthy()
+    expect(cartLabel()).toBe('장바구니, 상품 3개')
+
+    await advance(9_000)
+    expect(cartLabel()).toBe('장바구니, 상품 3개')
+    await click(button('주문하기'))
+    expect(pathOf(app)).toBe(SHEET_PATH)
   })
 })
