@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { MalformedResponseError } from './errors'
 import {
-  MalformedResponseError,
   PAYMENT_ERROR_CODES,
   PaymentError,
   classifyApprovalData,

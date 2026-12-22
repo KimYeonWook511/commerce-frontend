@@ -1,3 +1,5 @@
+import { MalformedResponseError } from './errors'
+
 export const PAYMENT_STATUSES = ['READY', 'PENDING', 'SUCCEEDED', 'FAILED', 'REJECTED', 'EXPIRED'] as const
 
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
@@ -60,14 +62,6 @@ export class PaymentError extends Error {
     super(message)
     this.name = 'PaymentError'
     this.code = code
-  }
-}
-
-/** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
-export class MalformedResponseError extends Error {
-  constructor() {
-    super('응답의 모양이 계약과 다릅니다')
-    this.name = 'MalformedResponseError'
   }
 }
 

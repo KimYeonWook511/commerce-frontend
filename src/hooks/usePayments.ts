@@ -10,8 +10,8 @@ import {
   type QueryKey,
   matchQuery,
 } from '@tanstack/react-query'
+import { MalformedResponseError } from '../api/errors'
 import {
-  MalformedResponseError,
   PaymentError,
   classifyApprovalData,
   classifyApprovalError,
