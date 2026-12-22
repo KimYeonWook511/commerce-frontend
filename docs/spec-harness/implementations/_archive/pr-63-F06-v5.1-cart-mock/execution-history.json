@@ -1,0 +1,158 @@
+{
+  "spec": "F06-v5.1-cart-mock",
+  "exported_at": "2026-12-22T19:39:03.788628+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-22T18:45:57.806946+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "cart-mock",
+          "status": "completed",
+          "summary": "회원별 장바구니 mock(src/mocks/cart.ts: getMockCart, addMockCartItem, changeMockCartItemQuantity, removeMockCartItems, 테스트용 resetMockCarts·fillMockCart)과 장바구니 타입·CartError·오류 분류(classifyCartQueryError, classifyCartChangeError)·응답 검사(parseCart, parseCartItemChange, parseCartItemCount)를 src/api/cart.ts에 두고, MalformedResponseError를 src/api/errors.ts로 모으고, 상품 mock에 addMockProduct를 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T18:22:19.726438+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌 없음. 공통 처리를 새로 따른 예외도 없어 common-handling-checks.md는 그대로 둠. 문서에 없어 정한 것: 재고 부족이 아닌데 실려 온 재고 수량은 계약상 null이므로 거부하지 않고 버림. MalformedResponseError를 옮기며 src/hooks/usePayments.ts와 src/api/payments.test.ts는 import만 바꿈."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "remove-paid-items",
+          "status": "completed",
+          "summary": "결제 mock의 revealApproval이 시도를 SUCCEEDED로 바꾸는 자리에서 주문 경로가 CART면 주문의 회원·품목으로 장바구니 mock의 subtractOrderedItems(src/mocks/cart.ts)를 불러 주문 수량만큼 한 번만 빼고, 주문·결제·장바구니를 잇는 테스트를 src/mocks/payments.test.ts에 둔다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T18:24:30.005862+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": null
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "cart-screen",
+          "status": "completed",
+          "summary": "장바구니 hook(src/hooks/useCart.ts: useCart, useCartItemCount, useIsCartChanging, useChangeCartItemQuantity, useRemoveCartItems)과 헤더의 장바구니 링크·수, 장바구니 화면(/cart, src/pages/cart/CartPage.tsx)을 둔다. 담기는 useCart.ts의 useCartChange(보내기 → 나간 조회 버리기 → 응답의 수 두기 → 다시 조회)를 이어 쓰되, 지금은 결과를 다시 조회가 끝난 뒤 돌려주므로 담기만 먼저 알리게 더해야 한다. 주소는 src/components/cart/paths.ts의 CART_PATH다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T18:34:20.111283+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 공통 처리로 새로 정한 예외는 없다. 수량 변경·삭제의 결과는 언제 알릴지 문서에 없어, 다시 조회한 장바구니와 안내가 함께 보이도록 다시 조회가 끝난 뒤 돌려준다. 남은 요청은 useIsMutating 대신 mutation cache를 직접 구독해 본다(useIsMutating은 회원이 바뀐 직후 앞 회원 기준의 값이 남을 수 있다). 1280px·375px에서 가로로 넘치지 않는 것을 headless Chromium으로 확인했다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "product-detail-add",
+          "status": "completed",
+          "summary": "상품 상세에 장바구니 담기를 둔다. useCart.ts의 useAddCartItem(결과는 onResponse로 먼저 알리고 다시 조회가 끝나면 그 상품의 장바구니 수량을 돌려줌), useProduct의 isSoldOut, 결과 안내·화면 이동·toast를 맡는 src/components/cart/useCartAddition.ts와 AddToCartButton.tsx를 더하고, 고른 수량을 다시 조회한 재고로 줄인다. 담기 앱 테스트는 src/router/index.test.tsx의 '장바구니 오가기'에 있고, 거기서 getMockCart·addMockCartItem은 vi.fn이다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T18:40:33.001699+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "담기의 진행과 결과를 버튼 component에 두면 답을 기다리는 동안 상품 다시 조회가 실패해 버튼이 내려갈 때 결과를 놓친다. 그래서 페이지에서 쓰는 hook(useCartAddition)에 두고, 회원·상품이 바뀌거나 화면을 떠나면 layout effect 정리에서 알릴 담기를 비운다. 다른 상품으로 갔다가 응답 전에 처음 상품으로 돌아온 경우에도 결과를 보이지 않는다. 공통 처리를 새로 따른 예외는 없어 common-handling-checks.md는 그대로다. 브라우저 확인(1280px·375px)은 하지 않았다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "cart-order-flow",
+          "status": "completed",
+          "summary": "장바구니에서 연 주문서(CART)의 살 수 없는 상품·재고 거부 안내를 장바구니 링크로 바꾸고(src/pages/orders/OrderSheetPage.tsx), usePaymentApproval(src/hooks/usePayments.ts)이 결제 결과 화면에서 완료를 처음 보면 나가 있는 장바구니 조회를 버리고 한 번만 다시 조회하며, 상품 상세부터 주문 내역까지의 흐름을 src/router/index.test.tsx의 '장바구니 오가기 > 주문과 결제' 앱 테스트로 확인한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-22T18:45:53.399281+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 새로 따른 공통 처리는 없어 common-handling-checks.md는 그대로 둠. 화면을 열 때의 첫 장바구니 조회가 안 끝난 채 완료되면 invalidateQueries만으로는 새로 조회하지 않아 cancelQueries를 먼저 부름(그 줄을 빼면 실패하는 테스트를 둠). 브라우저 확인(새로고침하면 장바구니가 빔, 1280px·375px)은 step 문서대로 하지 않았고 메인 세션 몫으로 남음."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
