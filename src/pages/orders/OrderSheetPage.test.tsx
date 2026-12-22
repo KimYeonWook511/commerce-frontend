@@ -470,6 +470,22 @@ describe('주문 생성의 거부', () => {
     expect(payButton()).toBeTruthy()
   })
 
+  it.each([
+    ['ORDER_PRODUCT_NOT_ORDERABLE', '살 수 없는 상품이 있어 주문하지 못했습니다.'],
+    ['ORDER_OUT_OF_STOCK', '주문하려는 수량만큼 살 수 없는 상품이 있어 주문하지 못했습니다.'],
+  ])('장바구니에서 연 주문서가 %s를 받으면 안내의 링크가 상품 목록 대신 장바구니로 간다', async (code, message) => {
+    createOrder.mockRejectedValueOnce(new OrderError(code))
+    await renderSheet({ ...SHEET, orderSource: 'CART' })
+
+    await clickPay()
+
+    expect(alertBox().textContent).toContain(message)
+    const links = within(alertBox()).getAllByRole('link')
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['장바구니', '/cart']])
+    expect(checkout()).toBeNull()
+    expect(payButton()).toBeTruthy()
+  })
+
   it('주문 멱등 키가 다른 주문에 쓰였다는 거부 뒤 다시 누르면 새 키로 보낸다', async () => {
     createOrder.mockRejectedValueOnce(new OrderError('ORDER_IDEMPOTENCY_KEY_CONFLICT'))
     await renderSheet()
