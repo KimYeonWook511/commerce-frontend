@@ -15,13 +15,15 @@ import {
   parseCart,
   parseCartItemChange,
   parseCartItemCount,
+  type Cart,
   type CartChangeKind,
+  type CartItemAddRequest,
   type CartItemCount,
   type CartRejectionCode,
 } from '../api/cart'
 import { MalformedResponseError } from '../api/errors'
 import { logError } from '../logError'
-import { changeMockCartItemQuantity, getMockCart, removeMockCartItems } from '../mocks/cart'
+import { addMockCartItem, changeMockCartItemQuantity, getMockCart, removeMockCartItems } from '../mocks/cart'
 import { useAuthStore } from '../store/authStore'
 
 const RETRY_LIMIT = 3
@@ -91,7 +93,7 @@ export function useCartItemCount(): number | undefined {
   return responded ?? cart?.itemCount
 }
 
-type CartChangeResponse<R extends CartChangeKind> =
+export type CartChangeResponse<R extends CartChangeKind> =
   | { kind: 'succeeded'; itemCount: number }
   | { kind: 'rejected'; code: CartRejectionCode<R> }
   | { kind: 'unauthorized' }
@@ -115,18 +117,30 @@ const responseOf = async <R extends CartChangeKind>(
   }
 }
 
-/** 요청보다 먼저 나간 조회의 답이 바뀐 수를 덮지 않도록 버리고 새로 조회한다. 조회가 끝나야 끝난다. */
-const refreshCart = async (queryClient: QueryClient, email: string | null, response: CartChangeResponse<CartChangeKind>) => {
+/**
+ * 요청보다 먼저 나간 조회의 답이 바뀐 수를 덮지 않도록 버리고 새로 조회한다. 조회가 끝나야 끝난다.
+ * `onRefetching`은 새 조회를 시작하면 끝나기를 기다리지 않고 부른다.
+ */
+const refreshCart = async (
+  queryClient: QueryClient,
+  email: string | null,
+  response: CartChangeResponse<CartChangeKind>,
+  onRefetching?: () => void,
+) => {
   const filter = { queryKey: cartQueryKey(email), exact: true }
   await queryClient.cancelQueries(filter)
   if (response.kind === 'succeeded') queryClient.setQueryData(respondedItemCountKey(email), response.itemCount)
-  await queryClient.invalidateQueries(filter)
+  const refetched = queryClient.invalidateQueries(filter)
+  onRefetching?.()
+  await refetched
 }
 
-interface CartChangeVariables<V> {
+interface CartChangeVariables<R extends CartChangeKind, V> {
   /** 보낸 때의 회원 */
   sender: string | null
   input: V
+  /** 다시 조회를 기다리지 않고 응답을 먼저 알린다 */
+  onResponse?: (response: CartChangeResponse<R>) => void
 }
 
 /**
@@ -142,19 +156,19 @@ function useCartChange<R extends CartChangeKind, V>(
 
   const { mutateAsync } = useMutation({
     mutationKey: cartChangeKey(email),
-    mutationFn: async ({ sender, input }: CartChangeVariables<V>) => {
+    mutationFn: async ({ sender, input, onResponse }: CartChangeVariables<R, V>) => {
       const response = await responseOf(request, async () => send(signedIn(sender), input))
-      await refreshCart(queryClient, sender, response)
+      await refreshCart(queryClient, sender, response, () => onResponse?.(response))
       return response
     },
     retry: false,
     networkMode: 'always',
   })
 
-  return async (input: V): Promise<CartChangeOutcome<R>> => {
+  return async (input: V, onResponse?: CartChangeVariables<R, V>['onResponse']): Promise<CartChangeOutcome<R>> => {
     // 렌더된 값은 버튼이 막히기 전의 두 번째 누름을 막지 못한다.
     if (hasPendingChange(queryClient, email)) return { kind: 'notSent' }
-    return mutateAsync({ sender: email, input })
+    return mutateAsync({ sender: email, input, onResponse })
   }
 }
 
@@ -170,6 +184,37 @@ export function useIsCartChanging(): boolean {
     [queryClient],
   )
   return useSyncExternalStore(subscribe, () => hasPendingChange(queryClient, email))
+}
+
+export interface CartAddResult {
+  outcome: CartChangeOutcome<'add'>
+  /** 다시 조회한 장바구니에 든 그 상품의 수량이다. 보내지 않았거나 다시 조회가 실패했으면 `undefined`다 */
+  refetchedQuantity: number | undefined
+}
+
+/** 담기의 결과는 `onResponse`로 먼저 알리고, 돌려주는 값은 이어서 하는 조회까지 끝나야 받는다. */
+export function useAddCartItem() {
+  const email = useMemberEmail()
+  const queryClient = useQueryClient()
+  const add = useCartChange('add', async (sender, item: CartItemAddRequest) => {
+    const change = parseCartItemChange(await addMockCartItem(sender, item), item.productId)
+    if (!change) throw new MalformedResponseError()
+    return change
+  })
+
+  return async (
+    item: CartItemAddRequest,
+    onResponse: (response: CartChangeResponse<'add'>) => void,
+  ): Promise<CartAddResult> => {
+    const outcome = await add(item, onResponse)
+    const cart = queryClient.getQueryState<Cart>(cartQueryKey(email))
+    // 다시 조회하지 못했으면 앞서 받은 장바구니가 남아 있어도 쓰지 않는다.
+    if (outcome.kind === 'notSent' || cart?.status !== 'success' || cart.isInvalidated) {
+      return { outcome, refetchedQuantity: undefined }
+    }
+    const line = cart.data?.items.find(({ productId }) => productId === item.productId)
+    return { outcome, refetchedQuantity: line?.quantity ?? 0 }
+  }
 }
 
 export interface CartQuantityChange {

@@ -25,6 +25,9 @@ const productQuery = (productId: number) => ({
   queryFn: () => getMockProduct(productId),
 })
 
+/** 재고 정보가 없으면 재고 0으로 본다. */
+const looksSoldOut = ({ status, stockQuantity }: Product) => status === 'SOLD_OUT' || (stockQuantity ?? 0) === 0
+
 export function useProduct(productId: number) {
   const query = useQuery(productQuery(productId))
 
@@ -32,6 +35,8 @@ export function useProduct(productId: number) {
     ...query,
     /** 없거나 구매자에게 보이지 않는 상품이다. 그 밖의 실패는 불러오지 못한 것이다. */
     isNotFound: isNotFoundResponse(query.error),
+    /** 품절로 보이는 상품이다. 아직 받지 못했으면 `false`다. */
+    isSoldOut: query.data !== undefined && looksSoldOut(query.data),
   }
 }
 
