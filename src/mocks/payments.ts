@@ -6,6 +6,7 @@ import {
   type PaymentStart,
   type PaymentStartRequest,
 } from '../api/payments'
+import { subtractOrderedItems } from './cart'
 import {
   type MockOrder,
   type MockPaymentAttempt,
@@ -156,8 +157,13 @@ const revealApproval = (order: MockOrder, attempt: MockPaymentAttempt, acceptabl
     status === 'PENDING' &&
     mockOrderStatus(order) === 'INIT' &&
     !order.attempts.some((a) => a !== attempt && a.payment.status === 'SUCCEEDED')
-  if (canSucceed) setPayment(attempt, { paymentNumber, status: 'SUCCEEDED' })
-  else rejectMockPaymentAttempt(attempt)
+  if (!canSucceed) {
+    rejectMockPaymentAttempt(attempt)
+    return
+  }
+  setPayment(attempt, { paymentNumber, status: 'SUCCEEDED' })
+  // 확인 중에 로그인한 회원이 바뀔 수 있어 주문의 회원으로 뺀다.
+  if (order.orderSource === 'CART') subtractOrderedItems(order.memberEmail, order.items)
 }
 
 const settlePending = (order: MockOrder, attempt: MockPaymentAttempt, outcome: MockSettledOutcome) => {

@@ -122,3 +122,15 @@ export async function removeMockCartItems(email: string, productIds: readonly nu
   cartsByMember.set(email, rest)
   return { itemCount: rest.length }
 }
+
+/** 결제가 완료된 주문의 품목을 주문 수량만큼 뺀다. 장바구니 수량이 주문 수량 이하면 그 상품이 없어진다. */
+export function subtractOrderedItems(email: string, orderedItems: readonly MockCartLine[]): void {
+  const rest = linesOf(email).map(({ productId, quantity }) => {
+    const ordered = orderedItems.find((i) => i.productId === productId)
+    return { productId, quantity: quantity - (ordered?.quantity ?? 0) }
+  })
+  cartsByMember.set(
+    email,
+    rest.filter(({ quantity }) => quantity > 0),
+  )
+}
