@@ -1,0 +1,75 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-access-token-in-memory.md",
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md",
+    "20261204-pr46-approval-send-record-in-local-storage.md",
+    "20261204-pr46-local-storage-in-two-stores.md",
+    "20261204-pr46-member-in-query-key.md",
+    "20261204-pr46-vitest-testing-library.md",
+    "20261215-pr54-mock-order-settings.md",
+    "20261215-pr54-order-sheet-in-history-state.md",
+    "20261216-pr54-no-query-cache.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261216-pr54-no-query-cache.md",
+      "quote": "조회 결과를 cache로 다시 쓰지 않는다",
+      "code": "src/hooks/useCart.ts의 useCartItemCount, src/components/layout/Header.tsx의 Header",
+      "by": "20261222-pr63-header-cart-count-keeps-last-value.md"
+    },
+    {
+      "adr": "20261216-pr54-no-query-cache.md",
+      "quote": "화면이 닫히면 받은 값을 지운다.",
+      "code": "src/hooks/useCart.ts의 useCartItemCount, src/components/layout/Header.tsx의 Header",
+      "by": "20261222-pr63-header-cart-count-keeps-last-value.md"
+    },
+    {
+      "adr": "20261216-pr54-no-query-cache.md",
+      "quote": "화면에 보이는 값은 그 화면을 연 뒤 받은 값이다.",
+      "code": "src/hooks/useCart.ts의 useCartItemCount, src/components/layout/Header.tsx의 Header",
+      "by": "20261222-pr63-header-cart-count-keeps-last-value.md"
+    }
+  ],
+  "decisions": {
+    "20261216-pr54-no-query-cache.md": [
+      {
+        "quote": "조회 결과를 cache로 다시 쓰지 않는다",
+        "state": "gone"
+      },
+      {
+        "quote": "화면이 닫히면 받은 값을 지운다.",
+        "state": "gone"
+      },
+      {
+        "quote": "화면에 보이는 값은 그 화면을 연 뒤 받은 값이다.",
+        "state": "gone"
+      },
+      {
+        "quote": "앱 전체 조회의 기본값(`src/queryClient.ts`)을 `staleTime: 0`, `gcTime: 0`으로 둔다.",
+        "state": "alive"
+      },
+      {
+        "quote": "화면을 열 때마다 서버에 새로 묻고,",
+        "state": "alive"
+      },
+      {
+        "quote": "주문·포기 뒤 상품을 따로 새로 부르게 할 필요가 없다.",
+        "state": "alive",
+        "rewritten": "화면을 열 때마다 새로 묻기 때문에, 주문하거나 주문을 포기한 뒤 다른 화면의 상품을 따로 다시 부르게 하지 않는다."
+      },
+      {
+        "quote": "결제창처럼 지켜야 할 화면은 앞서 받은 값으로 계속 보이게 따로 막는다.",
+        "state": "alive",
+        "rewritten": "결제창이 열린 화면처럼 도중에 바뀌면 안 되는 화면은, 다시 부른 조회가 실패해도 오류 안내로 바뀌지 않고 앞서 받은 값을 계속 보이게 따로 막는다."
+      },
+      {
+        "quote": "요청이 문제가 되면 조회마다 `staleTime`을 따로 정한다.",
+        "state": "alive"
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # 조회 결과를 cache로 다시 쓰지 않는다
 
-- Status: accepted
+- Status: superseded by [20261222-pr63-header-cart-count-keeps-last-value](20261222-pr63-header-cart-count-keeps-last-value.md)
 - Date: 2026-12-16
 
 ## Context

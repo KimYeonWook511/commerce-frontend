@@ -37,13 +37,17 @@ src/
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
 | 주문서의 상품·수량·주문 경로 | 브라우저 방문 기록의 state. `pages/`·`components/`에서만 읽고 쓴다 |
 | 결과를 모르는 주문 취소의 취소 멱등 키 | `useCancelOrder`의 ref, 주문 번호별. 그 hook을 부른 페이지가 사라지면 함께 사라진다 |
+| 헤더의 장바구니 상품 수 | 장바구니 조회 결과. 담기·수량 변경·삭제의 성공 응답을 받으면, 다음 조회 결과를 받을 때까지 TanStack Query의 다른 key에 둔 응답의 수를 보인다 |
+| 장바구니에서 고르지 않은 상품 | 장바구니 화면의 state. 화면을 떠나면 사라진다 |
 | 폼 상태 | React Hook Form |
 
-조회 결과는 cache로 다시 쓰지 않는다. `queryClient.ts`의 기본값(`staleTime: 0`, `gcTime: 0`)대로 화면을 열 때마다 서버에 새로 묻고, 화면이 닫히면 받은 값을 지운다.
+헤더의 장바구니 상품 수 말고는 조회 결과를 cache로 다시 쓰지 않는다. `queryClient.ts`의 기본값(`staleTime: 0`, `gcTime: 0`)대로 화면을 열 때마다 서버에 새로 묻고, 다음 화면이 같은 조회를 쓰지 않으면 받은 값은 지워진다.
+
+장바구니 조회는 헤더와 장바구니 화면이 cache 하나를 함께 쓴다. 헤더가 있는 화면끼리 옮기면 앞서 받은 장바구니가 지워지지 않는다. 헤더의 수는 새 결과가 올 때까지 앞서 받은 수를 보이고, 장바구니 화면은 화면을 연 뒤 받은 결과만 보인다([ADR](adr/20261222-pr63-header-cart-count-keeps-last-value.md)). 담기·수량 변경·삭제가 끝났을 때와 결제 결과 화면에서 결제 완료를 처음 봤을 때는 나가 있던 장바구니 조회를 버리고 다시 조회한다. 담기·수량 변경·삭제는 이 조회까지 끝나야 끝난 것으로 보고, 그 전에는 같은 회원의 다른 담기·수량 변경·삭제를 보내지 않는다.
 
 회원의 것을 조회하는 query key는 앞부분에 회원 이메일을 넣는다. 로그아웃한 뒤 같은 탭에서 다른 회원이 로그인해도 앞 회원의 결과를 읽지 않는다.
 
-조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
+조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문·장바구니 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`, `hooks/useCart.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
 
 ## 인증 흐름
 
@@ -56,7 +60,7 @@ src/
 | 경로 | 접근 제어 |
 |---|---|
 | `/`, `/products/:id`, `/login`, `/signup` | 공개 |
-| `/orders`, `/orders/:orderId`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
+| `/cart`, `/orders`, `/orders/:orderId`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
 | `/admin/*` | ROLE_ADMIN |
 | `*` | 404 |
 
