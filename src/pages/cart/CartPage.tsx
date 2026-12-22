@@ -46,12 +46,14 @@ function RemoveControls({ items, selectedItems, disabled, confirmingIds, onAsk, 
     return (
       <div role="group" aria-label="삭제 확인" className="flex flex-wrap items-center justify-end gap-2">
         <p className="text-sm">상품 {confirmingIds.length}개를 장바구니에서 지울까요?</p>
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onAsk(null)}>
-          돌아가기
-        </Button>
-        <Button size="sm" disabled={disabled} onClick={() => onRemove(confirmingIds)}>
-          지우기
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onAsk(null)}>
+            돌아가기
+          </Button>
+          <Button size="sm" disabled={disabled} onClick={() => onRemove(confirmingIds)}>
+            지우기
+          </Button>
+        </div>
       </div>
     )
   }
