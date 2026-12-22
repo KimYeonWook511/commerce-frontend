@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { type OrderCancelResult } from '../../api/orders'
 import { type CancelOrderOutcome, type CancelRejectedCode } from '../../hooks/useOrders'
 import { renderWithProviders } from '../../test/render'
 import CancelOrderControl from './CancelOrderControl'
@@ -17,12 +18,18 @@ const ROUTES = [
 
 type Cancel = (orderId: number) => Promise<CancelOrderOutcome>
 
+const showResult = vi.fn<(result: OrderCancelResult) => void>()
+const trackCancel = vi.fn(() => showResult)
+
 function renderControl(cancel: Cancel, isSending = false) {
-  return renderWithProviders(<CancelOrderControl orderId={ORDER_ID} cancel={cancel} isSending={isSending} />, {
-    route: `/orders/${ORDER_ID}`,
-    path: '/orders/:orderId',
-    routes: ROUTES,
-  })
+  return renderWithProviders(
+    <CancelOrderControl orderId={ORDER_ID} cancel={cancel} trackCancel={trackCancel} isSending={isSending} />,
+    {
+      route: `/orders/${ORDER_ID}`,
+      path: '/orders/:orderId',
+      routes: ROUTES,
+    },
+  )
 }
 
 const button = (name: string) => screen.queryByRole('button', { name })
@@ -62,7 +69,7 @@ function SendingPage({ cancel }: { cancel: Cancel }) {
       setSending(false)
     }
   }
-  return <CancelOrderControl orderId={ORDER_ID} cancel={send} isSending={isSending} />
+  return <CancelOrderControl orderId={ORDER_ID} cancel={send} trackCancel={trackCancel} isSending={isSending} />
 }
 
 const resolved = (outcome: CancelOrderOutcome) => vi.fn<Cancel>().mockResolvedValue(outcome)
@@ -87,6 +94,8 @@ const actionOf = (show: typeof toast.error) => {
 }
 
 beforeEach(() => {
+  showResult.mockClear()
+  trackCancel.mockClear()
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()
   vi.mocked(toast.warning).mockReset()
@@ -107,6 +116,7 @@ describe('확인', () => {
     expect(group.getByText('이 주문을 취소할까요? 남은 상품이 모두 취소됩니다.')).toBeTruthy()
     expect(group.getByRole('button', { name: '취소하기' })).toBeTruthy()
     expect(group.getByRole('button', { name: '돌아가기' })).toBeTruthy()
+    expect(confirmGroup()?.textContent).not.toMatch(/\d|원/)
     expect(cancel).not.toHaveBeenCalled()
   })
 
@@ -183,20 +193,32 @@ describe('보내는 중', () => {
 
     await settle(succeeded('SUCCEEDED'))
 
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(showResult).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('결과 안내', () => {
-  it.each([
-    ['SUCCEEDED', '주문을 취소했습니다. 환불이 완료되었습니다.'],
-    ['PENDING', '주문을 취소했습니다. 환불이 진행 중입니다.'],
-  ] as const)('취소가 받아들여지고 환불이 %s면 "%s"를 알린다', async (refundStatus, message) => {
-    renderControl(resolved(succeeded(refundStatus)))
+  it('취소하기를 누를 때 페이지를 지켜보기 시작하고, 받아들여지면 받은 응답을 페이지에 넘기며 스스로 알리지 않는다', async () => {
+    const { cancel, settle } = heldCancel()
+    renderControl(cancel)
 
-    await openAndConfirm()
+    await click(button('주문 취소') as HTMLElement)
+    expect(trackCancel).not.toHaveBeenCalled()
+    await click(button('취소하기') as HTMLElement)
+    expect(trackCancel).toHaveBeenCalledTimes(1)
+    expect(showResult).not.toHaveBeenCalled()
 
-    expect(toast.success).toHaveBeenCalledWith(message)
+    await settle(succeeded('PENDING'))
+
+    expect(showResult).toHaveBeenCalledExactlyOnceWith({
+      orderId: ORDER_ID,
+      status: 'CANCELED',
+      refundStatus: 'PENDING',
+      refundedAmount: 58000,
+      remainingAmount: 0,
+    })
+    expect(trackCancel).toHaveBeenCalledTimes(1)
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -217,6 +239,7 @@ describe('결과 안내', () => {
     expect(vi.mocked(toast.error).mock.lastCall?.[0]).toBe(message)
     expect(actionOf(toast.error)?.label).toBe('주문 내역')
     expect(confirmGroup()).toBeNull()
+    expect(showResult).not.toHaveBeenCalled()
   })
 
   it('결과를 모르면 확인하지 못했다는 안내와 주문 내역 버튼을 알린다', async () => {
@@ -228,6 +251,7 @@ describe('결과 안내', () => {
       '취소됐는지 확인하지 못했습니다. 주문 내역을 다시 확인해 주세요.',
     )
     expect(actionOf(toast.warning)?.label).toBe('주문 내역')
+    expect(showResult).not.toHaveBeenCalled()
   })
 
   it('로그인 필요 응답은 toast로 알리지 않는다', async () => {
@@ -248,6 +272,7 @@ describe('결과 안내', () => {
 
     await openAndConfirm()
 
+    expect(showResult).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.warning).not.toHaveBeenCalled()

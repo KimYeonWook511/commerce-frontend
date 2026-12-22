@@ -18,6 +18,7 @@ import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
+import CancelResultPage from './CancelResultPage'
 import OrderDetailPage from './OrderDetailPage'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
@@ -64,7 +65,13 @@ const ROUTES: RouteObject[] = [
   {
     errorElement: <ErrorPage />,
     children: [
-      { element: <PrivateRoute />, children: [{ path: '/orders/:orderId', element: <OrderDetailPage /> }] },
+      {
+        element: <PrivateRoute />,
+        children: [
+          { path: '/orders/:orderId', element: <OrderDetailPage /> },
+          { path: '/orders/:orderId/cancel-result', element: <CancelResultPage /> },
+        ],
+      },
       { path: '/orders', element: <p>주문 내역 화면</p> },
       { path: '/', element: <p>상품 목록 화면</p> },
       { path: '/login', element: <p>로그인 화면</p> },
@@ -81,6 +88,36 @@ async function renderDetail(orderIdParam: string | number) {
   await advance(0)
   return rendered
 }
+
+type Rendered = Awaited<ReturnType<typeof renderDetail>>
+
+const navigate = (router: Rendered['router'], to: string | number) =>
+  act(async () => {
+    await (typeof to === 'number' ? router.navigate(to) : router.navigate(to))
+    await vi.advanceTimersByTimeAsync(0)
+  })
+
+/** mock은 취소를 바로 처리하고, 응답만 돌려준 함수를 부를 때까지 붙잡아 둔다. */
+function holdCancelResponse() {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  cancelOrder.mockImplementationOnce(async (...args) => {
+    const result = await actualMocks.cancel!(...args)
+    await released
+    return result
+  })
+  return () =>
+    act(async () => {
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+}
+
+const valueOf = (label: string) => screen.getByText(label).nextElementSibling?.textContent
+const linkTargets = () =>
+  within(screen.getByRole('main'))
+    .getAllByRole('link')
+    .map((link) => [link.textContent, link.getAttribute('href')])
 
 /** 이 기기의 시간대로 2026.11.18 10:05에 주문한 것이다. */
 const ORDERED_AT = new Date(2026, 10, 18, 10, 5).toISOString()
@@ -372,6 +409,12 @@ describe('주문 취소', () => {
   const toastActionOf = (show: typeof toast.warning) =>
     vi.mocked(show).mock.lastCall?.[1]?.action as { label: string; onClick: (event: unknown) => void }
 
+  const pressToastAction = () =>
+    act(async () => {
+      toastActionOf(toast.success).onClick({})
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
   const sentKeys = () => cancelOrder.mock.calls.map(([, , key]) => key)
 
   /** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만들고 그 주문 번호를 돌려준다. */
@@ -389,19 +432,141 @@ describe('주문 취소', () => {
     return orderId
   }
 
-  it('처음부터 있는 결제 완료 주문을 취소하면 다시 조회한 주문 상세에 전부 취소, 취소된 수량, 취소 환불이 보이고 결과를 알린다', async () => {
-    await renderDetail(1)
-    expect(within(rowOf('오버핏 코튼 티셔츠')).getByText('0')).toBeTruthy()
+  it.each([
+    ['결제한', 1, '승인 금액 전부의', '29,000원'],
+    ['일부 취소한', 3, '이번 취소의', '188,000원'],
+  ])('%s 주문 %i을 취소하면 취소 결과 화면에 %s 환불 금액 %s과 환불 상태, 두 링크가 보인다', async (_, orderId, __, amount) => {
+    const { router } = await renderDetail(orderId)
 
     await confirmCancel()
 
+    expect(router.state.location.pathname).toBe(`/orders/${orderId}/cancel-result`)
+    expect(screen.getByText('주문을 취소했습니다.')).toBeTruthy()
+    expect(valueOf('환불 금액')).toBe(amount)
+    expect(valueOf('환불 상태')).toBe('환불 진행 중')
+    expect(linkTargets()).toEqual([
+      ['주문 상세', `/orders/${orderId}`],
+      ['주문 내역', '/orders'],
+    ])
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('취소 결과 화면에서 뒤로 가면 주문 상세에 전부 취소가, 앞으로 가면 다시 조회한 취소 결과가 보이고 취소는 다시 보내지 않는다', async () => {
+    const { router } = await renderDetail(1)
+    expect(within(rowOf('오버핏 코튼 티셔츠')).getByText('0')).toBeTruthy()
+    await confirmCancel()
+
+    await navigate(router, -1)
+
+    expect(router.state.location.pathname).toBe('/orders/1')
     expect(screen.getByText('전부 취소')).toBeTruthy()
     const row = within(rowOf('오버핏 코튼 티셔츠'))
     expect(row.getAllByText('1')).toHaveLength(2)
     expect(screen.getByText('취소 환불 29,000원 · 환불 진행 중')).toBeTruthy()
     expect(cancelButton()).toBeNull()
+
+    await navigate(router, 1)
+
+    expect(valueOf('취소 환불 금액')).toBe('29,000원')
+    expect(screen.queryByText('주문을 취소했습니다.')).toBeNull()
+    expect(linkTargets()).toHaveLength(2)
     expect(cancelOrder).toHaveBeenCalledTimes(1)
-    expect(toast.success).toHaveBeenCalledWith('주문을 취소했습니다. 환불이 진행 중입니다.')
+  })
+
+  it.each([
+    ['다른 주문의 주문 상세로 옮겨 있으면', ['/orders/2'], '/orders/2'],
+    ['다른 주문의 주문 상세에 갔다가 돌아와 있으면', ['/orders/2', '/orders/1'], '/orders/1'],
+    ['목록에 갔다가 돌아와 있으면', ['/orders', '/orders/1'], '/orders/1'],
+  ])('응답을 기다리는 동안 %s 화면을 바꾸지 않고 알리며, 취소 결과 버튼은 다시 조회한 값을 보인다', async (_, moves, stay) => {
+    const release = holdCancelResponse()
+    const { router } = await renderDetail(1)
+    await confirmCancel()
+    for (const to of moves) await navigate(router, to)
+
+    await release()
+
+    expect(router.state.location.pathname).toBe(stay)
+    expect(vi.mocked(toast.success).mock.calls.map(([message]) => message)).toEqual(['주문을 취소했습니다.'])
+    expect(toastActionOf(toast.success).label).toBe('취소 결과')
+
+    await pressToastAction()
+
+    expect(router.state.location.pathname).toBe('/orders/1/cancel-result')
+    expect(router.state.location.state).toBeNull()
+    expect(valueOf('취소 환불 금액')).toBe('29,000원')
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['다른 주문', 4, '318,000원'],
+    ['같은 주문', 1, '29,000원'],
+  ])('%s의 취소 결과 화면이 떠 있을 때 알림의 버튼을 누르면 앞서 보이던 값을 치우고 다시 조회한 값을 보인다', async (_, shownId, shown) => {
+    const release = holdCancelResponse()
+    const { router } = await renderDetail(1)
+    await confirmCancel()
+    await navigate(router, `/orders/${shownId}/cancel-result`)
+    await release()
+    expect(valueOf('취소 환불 금액')).toBe(shown)
+
+    let answer!: () => void
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    getDetail.mockImplementationOnce(async (...args) => {
+      await answered
+      return actualMocks.getDetail!(...args)
+    })
+    await pressToastAction()
+    expect(screen.getByRole('status', { name: '불러오는 중' })).toBeTruthy()
+    expect(screen.queryByText('취소 환불 금액')).toBeNull()
+
+    await act(async () => {
+      answer()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('주문 번호 1')).toBeTruthy()
+    expect(valueOf('취소 환불 금액')).toBe('29,000원')
+  })
+
+  it('다시 보내는 동안 다시 조회한 주문이 전부 취소로 보여 취소 확인이 사라져도, 받아들여지면 취소 결과 화면으로 간다', async () => {
+    cancelOrder.mockImplementationOnce(async (...args) => {
+      await actualMocks.cancel!(...args)
+      throw LOST()
+    })
+    const { router } = await renderDetail(1)
+    await confirmCancel()
+
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('전부 취소')).toBeTruthy()
+    expect(screen.queryByText(CONFIRM_TEXT)).toBeNull()
+    expect(router.state.location.pathname).toBe('/orders/1')
+
+    await advance(3000)
+
+    expect(cancelOrder).toHaveBeenCalledTimes(2)
+    expect(router.state.location.pathname).toBe('/orders/1/cancel-result')
+    expect(valueOf('환불 금액')).toBe('29,000원')
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['다른 회원으로 바뀌면', () => useAuthStore.setState({ user: { email: OTHER_BUYER, role: 'USER' } }), '/orders/1'],
+    ['로그아웃하면', () => useAuthStore.setState({ user: null }), '/login'],
+  ])('응답을 기다리는 동안 %s 취소가 받아들여져도 이동과 알림이 없다', async (_, switchMember, stay) => {
+    const release = holdCancelResponse()
+    const { router } = await renderDetail(1)
+    await confirmCancel()
+    await act(async () => {
+      switchMember()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    await release()
+
+    expect(router.state.location.pathname).toBe(stay)
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('주문 취소를 누르면 확인이 열리고, 돌아가기는 요청 없이 닫으며, 취소하기를 눌러야 요청이 나간다', async () => {
@@ -411,6 +576,7 @@ describe('주문 취소', () => {
 
     await click(button('주문 취소'))
     expect(screen.getByText(CONFIRM_TEXT)).toBeTruthy()
+    expect(screen.getByRole('group', { name: '주문 취소 확인' }).textContent).not.toMatch(/\d|원/)
 
     await click(button('돌아가기'))
     expect(screen.queryByText(CONFIRM_TEXT)).toBeNull()
@@ -497,7 +663,7 @@ describe('주문 취소', () => {
 
     expect(cancelOrder).toHaveBeenCalledTimes(5)
     expect(new Set(sentKeys()).size).toBe(1)
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(valueOf('환불 금액')).toBe('139,000원')
     expect(findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds)).toHaveLength(1)
     expect(findMockProduct(8)?.stockQuantity).toBe(stockBefore)
   })
@@ -512,7 +678,7 @@ describe('주문 취소', () => {
   ])('취소가 %s로 거절되면 "%s"와 주문 내역 버튼이 보이고 주문 상세를 다시 조회하며 오류 화면으로 가지 않는다', async (code, message) => {
     getDetail.mockResolvedValue(detail())
     cancelOrder.mockRejectedValue(new OrderError(code))
-    await renderDetail(14)
+    const { router } = await renderDetail(14)
     const queried = getDetail.mock.calls.length
 
     await confirmCancel()
@@ -521,6 +687,7 @@ describe('주문 취소', () => {
     expect(vi.mocked(toast.error).mock.lastCall?.[0]).toBe(message)
     expect(toastActionOf(toast.error).label).toBe('주문 내역')
     expect(getDetail.mock.calls.length).toBeGreaterThan(queried)
+    expect(router.state.location.pathname).toBe('/orders/14')
     expect(screen.queryByText('문제가 생겼습니다')).toBeNull()
     expect(screen.queryByText(CONFIRM_TEXT)).toBeNull()
   })
