@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { MAX_CART_QUANTITY, MIN_CART_QUANTITY, type CartItem } from '../../api/cart'
 import { formatWon } from '../order/orderHistoryFormat'
 import Button from '../ui/Button'
+import { firstClickOnly } from './firstClickOnly'
 
 /** 고를 수 없는 이유다. 살 수 있는 상품이면 `null`이다. */
 const reasonOf = (item: CartItem): string | null => {
@@ -67,7 +68,7 @@ export default function CartItemRow({ item, selected, disabled, onToggle, onChan
             size="sm"
             aria-label={`${name} 삭제`}
             disabled={disabled}
-            onClick={onRemove}
+            onClick={firstClickOnly(onRemove)}
             className="shrink-0"
           >
             삭제
