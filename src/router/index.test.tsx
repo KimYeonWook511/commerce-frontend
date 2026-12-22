@@ -4,6 +4,7 @@ import { QueryClientProvider, notifyManager } from '@tanstack/react-query'
 import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
+import { fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
 import { resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
@@ -141,6 +142,7 @@ async function openCheckout(deadline?: '1분') {
 beforeEach(() => {
   resetMockOrders()
   resetMockProducts()
+  resetMockCarts()
   localStorage.clear()
   vi.useFakeTimers()
   useAuthStore.setState({ user: { email: 'buyer@example.com', role: 'USER' } })
@@ -479,5 +481,82 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
     app = await refresh(app)
     expectPending(app)
     expect(approve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('장바구니 오가기', () => {
+  const BUYER = 'buyer@example.com'
+  const OTHER_BUYER = 'other@example.com'
+
+  const cartLink = () => screen.getByRole('link', { name: /^장바구니/ })
+  const cartLabel = () => cartLink().getAttribute('aria-label')
+
+  const logIn = async (email: string) => {
+    fireEvent.change(screen.getByLabelText('이메일'), { target: { value: email } })
+    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
+    await click(button('로그인'))
+  }
+
+  beforeEach(() => {
+    fillMockCart(BUYER, [
+      { productId: 1, quantity: 2 },
+      { productId: 3, quantity: 1 },
+    ])
+  })
+
+  it('로그인하지 않고 헤더의 장바구니를 누르면 로그인 화면으로 가고, 로그인하면 장바구니와 헤더의 수가 보인다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp('/')
+    await advance(0)
+    expect(cartLabel()).toBe('장바구니')
+
+    await click(cartLink())
+    expect(pathOf(app)).toBe('/login')
+    await logIn(BUYER)
+
+    expect(pathOf(app)).toBe('/cart')
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
+  })
+
+  it('로그인하지 않고 장바구니 주소를 열면 장바구니를 보이지 않는다', async () => {
+    useAuthStore.setState({ user: null })
+    const app = renderApp('/cart')
+    await advance(0)
+
+    expect(pathOf(app)).toBe('/login')
+    expect(screen.queryByRole('heading', { name: '장바구니' })).toBeNull()
+  })
+
+  it('로그아웃하고 다른 회원으로 로그인하면 앞 회원의 장바구니와 수가 보이지 않는다', async () => {
+    const app = renderApp('/cart')
+    await advance(0)
+    expect(cartLabel()).toBe('장바구니, 상품 2개')
+
+    await click(button('로그아웃'))
+    expect(pathOf(app)).toBe('/login')
+    await logIn(OTHER_BUYER)
+    expect(cartLabel()).toBe('장바구니, 상품 0개')
+
+    await click(cartLink())
+    expect(pathOf(app)).toBe('/cart')
+    expect(screen.getByText('장바구니가 비어 있습니다')).toBeTruthy()
+    expect(screen.queryByText('오버핏 코튼 티셔츠')).toBeNull()
+  })
+
+  it('수량을 바꾸고 하나를 푼 뒤 주문하면 고른 상품과 바뀐 수량, 화면의 합계로 주문서가 열리고 장바구니는 그대로다', async () => {
+    const app = renderApp('/cart')
+    await advance(0)
+    await click(button('오버핏 코튼 티셔츠 수량 늘리기'))
+    await click(screen.getByRole('checkbox', { name: '와이드 데님 팬츠 선택' }))
+    expect(screen.getByText('합계').nextElementSibling?.textContent).toBe('87,000원')
+
+    await click(button('주문하기'))
+
+    expect(pathOf(app)).toBe(SHEET_PATH)
+    expect(screen.getByText('29,000원 × 3')).toBeTruthy()
+    expect(screen.getAllByText('87,000원').length).toBeGreaterThan(0)
+    expect(screen.queryByText('와이드 데님 팬츠')).toBeNull()
+    expect((await getMockCart(BUYER)).itemCount).toBe(2)
   })
 })
