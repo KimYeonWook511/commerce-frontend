@@ -8,6 +8,7 @@ import SignupPage from '../pages/auth/SignupPage'
 import CartPage from '../pages/cart/CartPage'
 import OrdersPage from '../pages/orders/OrdersPage'
 import OrderDetailPage from '../pages/orders/OrderDetailPage'
+import CancelResultPage from '../pages/orders/CancelResultPage'
 import OrderSheetPage from '../pages/orders/OrderSheetPage'
 import PaymentPage from '../pages/payments/PaymentPage'
 import PaymentResultPage from '../pages/payments/PaymentResultPage'
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
           { path: CART_PATH, element: <CartPage /> },
           { path: '/orders', element: <OrdersPage /> },
           { path: '/orders/:orderId', element: <OrderDetailPage /> },
+          { path: '/orders/:orderId/cancel-result', element: <CancelResultPage /> },
           { path: ORDER_SHEET_PATH, element: <OrderSheetPage /> },
           { path: '/orders/:orderId/payment', element: <PaymentPage /> },
           { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },

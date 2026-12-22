@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { MalformedResponseError } from '../api/errors'
@@ -165,18 +165,42 @@ export function useOrderHistory() {
   return { ...query, rejectedCode, isOther }
 }
 
+const fetchOrderDetail = async (email: string | null, orderId: number) => {
+  const detail = parseOrderHistoryDetail(await getMockOrderDetail(signedIn(email), orderId), orderId)
+  if (!detail) throw new MalformedResponseError()
+  return detail
+}
+
 /** `orderId`가 양의 정수가 아니면 mock이 `INVALID_REQUEST`로 거절한다. */
 export function useOrderDetail(orderId: number) {
   const email = useMemberEmail()
 
   const query = useQuery({
     queryKey: [...ordersQueryKey(email), 'detail', orderId],
-    queryFn: async () => {
-      const detail = parseOrderHistoryDetail(await getMockOrderDetail(signedIn(email), orderId), orderId)
-      if (!detail) throw new MalformedResponseError()
-      return detail
-    },
+    queryFn: () => fetchOrderDetail(email, orderId),
     enabled: email !== null,
+    ...requeryOptions('detail'),
+  })
+
+  const { rejectedCode, isOther } = outcomeOf('detail', query.error)
+  return { ...query, rejectedCode, isOther }
+}
+
+/**
+ * 다시 연 취소 결과 화면이 쓰는 주문 상세 조회다. 화면을 열 때와 `refetch`를 부를 때만 조회한다.
+ * key를 화면이 열릴 때마다 새로 정해 열기 전에 시작한 조회의 응답을 받지 않고,
+ * `ordersQueryKey` 밖에 두어 다른 취소가 끝나도 다시 조회하지 않는다.
+ */
+export function useCancelResultDetail(orderId: number) {
+  const email = useMemberEmail()
+  const [openingId] = useState(() => uuidv4())
+
+  const query = useQuery({
+    queryKey: ['cancelResult', email, orderId, openingId],
+    queryFn: () => fetchOrderDetail(email, orderId),
+    enabled: email !== null,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     ...requeryOptions('detail'),
   })
 
