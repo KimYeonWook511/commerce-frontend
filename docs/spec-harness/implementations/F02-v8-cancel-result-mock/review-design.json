@@ -1,0 +1,1075 @@
+{
+  "generated_at": "2026-12-22T21:25:17+09:00",
+  "closed_at": "2026-12-22T22:14:20.837781+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "clarify_decisions": [
+    {
+      "id": "CD1",
+      "summary": "취소 멱등 키 기록을 시간이 지나면 지우나. 처음에는 24시간으로 정했고 F3에서 다시 정했다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "앱은 취소 멱등 키 기록을 시간으로 지우지 않고, 성공 응답이나 거부를 받았을 때만 지운다",
+        "reason": "플랫폼 요구는 가져온 계약을 약하게 할 수 없다. 브라우저가 스스로 지우는 것은 앱이 막을 수 없어 adr.md의 결과에 적었다",
+        "evidence": [
+          {
+            "source": "upstream/contract.md:98",
+            "quote": "취소 멱등 키는 만료되지 않는다"
+          },
+          {
+            "source": "upstream/contract.md:98",
+            "quote": "구매자가 다시 눌렀어도 그 취소의 취소 멱등 키와 품목·수량을 쓴다"
+          }
+        ],
+        "relies_on": [
+          "기록은 결과를 모르는 취소의 키만 남는다"
+        ],
+        "money_data": true,
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-22T22:05:13+09:00"
+        },
+        "decided_at": "2026-12-22T22:03:04+09:00",
+        "rechecked_at": "2026-12-22T22:09:56+09:00",
+        "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "step과 AC는 아직 없다",
+      "서버·관리자 화면의 요구는 다른 구현 spec의 몫",
+      "P-FR-007은 작업 규칙이라 시나리오가 없다"
+    ],
+    "domain": [
+      "기록의 식별: 주문 번호마다 하나이고 지울 때 키까지 비교한다",
+      "저장이 막힌 브라우저에서 새로고침하면 키를 잃는 것: 앱이 지킬 방법이 없고 환불이 두 번 열리지 않는다",
+      "불러오는 중에 갇히는 경로 없음"
+    ],
+    "concurrency": [
+      "성공 응답과 기록 지우기 사이에 끊겨도 다음 취소가 같은 키로 처음 결과를 받는다",
+      "뒤로·앞으로·새로고침으로 취소가 다시 나가는 경로 없음",
+      "취소 응답을 얼마나 기다릴지는 서버를 연결하는 구현 spec이 정한다"
+    ],
+    "access": [
+      "취소와 주문 상세는 로그인한 회원의 자기 주문만",
+      "주문 번호를 바꿔도 남의 주문은 없는 주문과 같다",
+      "회원이 바뀐 뒤 앞 회원의 환불 금액·키가 쓰이는 경로 없음"
+    ],
+    "rules": [
+      "localStorage 접근 파일이 셋이 되는 것은 사용자가 골랐고 새 ADR로 바꾼다",
+      "레이어·의존 방향 위반 없음",
+      "계약 밖의 서버 동작에 기대는 설계 없음"
+    ],
+    "clarity": [
+      "측정 기준 없는 형용사 없음",
+      "미해소 표시 없음",
+      "환불 금액과 취소 환불 금액은 뜻의 차이가 적혀 있다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F02-FR-001",
+      "scenarios": [
+        "F02-SCN-001",
+        "F02-SCN-002",
+        "F02-SCN-005",
+        "P-SCN-001"
+      ],
+      "steps": [],
+      "note": "부분취소 제외"
+    },
+    {
+      "key": "F02-FR-002",
+      "scenarios": [
+        "F02-SCN-021",
+        "F02-SCN-023",
+        "F02-SCN-030",
+        "P-SCN-016"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-003",
+      "scenarios": [
+        "F02-SCN-006",
+        "F02-SCN-007",
+        "F02-SCN-009",
+        "F02-SCN-010",
+        "F02-SCN-029",
+        "F02-SCN-031",
+        "P-SCN-007",
+        "P-SCN-008",
+        "P-SCN-009",
+        "P-SCN-010",
+        "P-SCN-011",
+        "P-SCN-012"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-004, F02-FR-005",
+      "scenarios": [
+        "F02-SCN-012",
+        "F02-SCN-013",
+        "F02-SCN-030",
+        "F02-SCN-034",
+        "F02-SCN-036",
+        "F02-SCN-037"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-006",
+      "scenarios": [
+        "F02-SCN-014",
+        "F02-SCN-015"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-007~009",
+      "scenarios": [
+        "F02-SCN-016",
+        "F02-SCN-017",
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-020",
+        "F02-SCN-021",
+        "P-SCN-004"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-012",
+      "scenarios": [
+        "F02-SCN-026",
+        "P-SCN-001",
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-004",
+        "P-SCN-005",
+        "P-SCN-006"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-014",
+      "scenarios": [
+        "F02-SCN-028",
+        "F02-SCN-029",
+        "F02-SCN-035"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001",
+        "P-SCN-002"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-004",
+        "P-SCN-005",
+        "P-SCN-006"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-007",
+        "P-SCN-008",
+        "P-SCN-009",
+        "P-SCN-010",
+        "P-SCN-011",
+        "P-SCN-012"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-013",
+        "P-SCN-014",
+        "P-SCN-015"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "P-SCN-016"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "P-SCN-017"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [],
+      "steps": [],
+      "note": "작업 규칙"
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "fac67210d452",
+    "verification.md": "35b0a00cb086",
+    "plan.md": "11789c6c7b67",
+    "adr.md": "2c04040397d3",
+    "screens.md": "2f5baf2f91ac",
+    "data-layer.md": "0f3eedd0d3af",
+    "upstream/contract.md": "a870e9eba9a5",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "81b9cad6a813",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "7ace1e4a7e40",
+    "upstream/spec.md": "f670a2a0c241"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "F1",
+          "category": "화면 이동과 남은 응답",
+          "severity": "HIGH",
+          "location": "data-layer.md#취소 응답을 결과 화면에 넘기기",
+          "summary": "취소 결과 화면이 떠 있는 채 다른 주문이나 다른 방문의 주소로 바뀌면 앞서 옮겨 둔 응답을 언제 버리는지 없다",
+          "scenario": "주문 1의 취소를 보내고 목록으로 옮겨 주문 2를 취소해 결과 화면을 보는 중, 늦게 온 주문 1의 알림에서 취소 결과를 누르면 주문 1의 주소에 주문 2의 환불 금액이 보인다",
+          "conditions": 2,
+          "evidence": "data-layer.md는 처음 열릴 때만 적고 PaymentResultPage.tsx는 key로 같은 문제를 막는다",
+          "same_kind": [
+            "브라우저 뒤로 가기 목록에서 다른 주문의 결과로 건너뜀",
+            "같은 주문의 늦은 알림 버튼을 누름",
+            "브라우저가 화면을 통째로 되살리는 뒤로 가기"
+          ],
+          "recommendation": "주문 번호나 방문이 바뀌면 화면의 내용을 새로 만든다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "화면의 내용은 주문 번호와 방문 값이 바뀌면 새로 만들어 앞 응답과 조회한 값을 버린다. 브라우저가 통째로 되살린 화면도 새로 만들어 다시 조회한다",
+            "reason": "결제 결과 화면이 쓰는 방법과 같고, 되살린 화면은 사용자가 고른 '화면을 다시 엶'이다",
+            "evidence": [
+              {
+                "source": "src/pages/payments/PaymentResultPage.tsx:133",
+                "quote": "결제 번호나 주문이 바뀌면 새로 그려 앞 결제의 상태와 결제 멱등 키를 이어 쓰지 않는다."
+              },
+              {
+                "source": "docs/conventions/common-handling.md:15",
+                "quote": "주소에 든 값으로 서버 상태를 다시 읽고 받은 상태의 화면을 보인다"
+              }
+            ],
+            "relies_on": [
+              "응답을 지우는 replace 뒤에도 방문 값은 그대로다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:05:13+09:00"
+            },
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F2",
+          "category": "요구와 설계가 어긋남",
+          "severity": "HIGH",
+          "location": "data-layer.md#API 클라이언트",
+          "summary": "취소 결과 화면은 저절로 조회하지 않는다면서 탭 복귀·재연결에 다시 조회하는 useOrderDetail을 그대로 쓴다",
+          "scenario": "환불 금액을 보던 구매자가 다른 탭에 갔다 돌아오면 다시 조회하고, 그 조회가 실패하면 보이던 금액이 불러오지 못했다는 안내로 바뀐다",
+          "conditions": 1,
+          "evidence": "useOrderDetail과 queryClient.ts에 refetchOnWindowFocus 설정이 없고 staleTime이 0이다",
+          "same_kind": [
+            "네트워크 재연결",
+            "취소 응답으로 열린 화면에서도 조회함",
+            "P-SCN-017이 시간 경과만 확인함"
+          ],
+          "recommendation": "결과 화면의 조회에서 탭 복귀·재연결 조회를 끄고 취소 응답으로 열렸으면 조회하지 않는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소 결과 화면은 다시 열렸을 때와 다시 불러오기를 누를 때만 조회한다. 탭 복귀·재연결의 조회를 끈다",
+            "reason": "확인받은 P-FR-006을 약하게 하지 않는다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "취소 결과 화면은 열려 있는 동안 저절로 다시 조회하지 않는다"
+              },
+              {
+                "source": "src/hooks/useOrders.ts:77",
+                "quote": "refetchOnWindowFocus: false"
+              }
+            ],
+            "relies_on": [
+              "주문 상세 화면의 조회는 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F3",
+          "category": "가져온 약속을 약하게 함",
+          "severity": "HIGH",
+          "location": "spec.md#플랫폼 요구 P-FR-003",
+          "summary": "결과를 모르는 취소의 취소 멱등 키를 24시간 뒤 버려 계약의 취소 멱등보다 약하다",
+          "scenario": "취소가 처리됐지만 응답을 잃고 25시간 뒤, 결제 완료로 보이는 열어 둔 화면에서 다시 취소하면 새 키로 나가 처음 결과 대신 취소할 수 없다는 안내를 받는다",
+          "conditions": 3,
+          "evidence": "contract.md 요청 규칙은 시간 제한 없이 앞 키를 쓰라고 한다",
+          "same_kind": [
+            "P-SCN-011",
+            "data-layer.md의 getKey·요청 규칙 지키기·기기 저장",
+            "adr.md 결정 내용",
+            "페이지가 기억하는 키를 24시간 뒤 쓰는지 문서끼리 다름"
+          ],
+          "recommendation": "24시간 만료를 모든 문서에서 뺀다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "앱은 취소 멱등 키 기록을 시간으로 지우지 않고, 성공 응답이나 거부를 받았을 때만 지운다",
+            "reason": "플랫폼 요구는 가져온 계약을 약하게 할 수 없다. 브라우저가 스스로 지우는 것은 앱이 막을 수 없어 adr.md의 결과에 적었다",
+            "evidence": [
+              {
+                "source": "upstream/contract.md:98",
+                "quote": "취소 멱등 키는 만료되지 않는다"
+              },
+              {
+                "source": "upstream/contract.md:98",
+                "quote": "구매자가 다시 눌렀어도 그 취소의 취소 멱등 키와 품목·수량을 쓴다"
+              }
+            ],
+            "relies_on": [
+              "기록은 결과를 모르는 취소의 키만 남는다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:05:13+09:00"
+            },
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F4",
+          "category": "두 해석",
+          "severity": "MEDIUM",
+          "location": "spec.md#P-FR-004, plan.md#구조 결정",
+          "summary": "결과 화면으로 옮길지를 페이지가 떠 있는지와 방문 기록이 열려 있는지 두 기준으로 적었다",
+          "scenario": "응답을 기다리는 동안 주문 내역 링크를 다시 누르거나 상품 화면에 갔다가 돌아오면 문서에 따라 이동하거나 알림이 뜬다",
+          "conditions": 2,
+          "evidence": "spec.md P-FR-004와 plan.md 구조 결정",
+          "same_kind": [
+            "screens.md 주문 취소",
+            "P-SCN-013",
+            "P-SCN-014"
+          ],
+          "recommendation": "기준 하나로 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소를 누른 페이지가 그동안 사라지지 않고 같은 주소로 떠 있을 때만 이동하고, 그 밖에는 알림을 띄운다",
+            "reason": "확인받은 P-FR-004의 뜻(보고 있던 화면을 갑자기 바꾸지 않는다)과 같고, 어느 쪽이든 결과 화면으로 갈 수 있다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "보고 있던 화면을 갑자기 바꾸지 않는다"
+              }
+            ],
+            "relies_on": [
+              "알림의 버튼으로도 취소 결과 화면이 열린다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F5",
+          "category": "이미 있는 테스트의 범위",
+          "severity": "MEDIUM",
+          "location": "verification.md F02-SCN-015, F02-SCN-028",
+          "summary": "이미 있음으로 적은 테스트가 시나리오의 일부만 확인한다",
+          "scenario": "mock의 판정이 바뀌어 전부 취소한 주문의 결제 시작이나 남의 결제 전·취소된 주문의 결과가 틀려져도 테스트가 통과한다",
+          "conditions": 2,
+          "evidence": "payments.test.ts에 전부 취소 뒤 결제 시작이 없고, orders.test.ts는 남의 결제 완료 주문을 새 키로만 확인한다",
+          "same_kind": [],
+          "recommendation": "빠진 경우를 mock 테스트로 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "빠진 두 경우의 mock 테스트를 더한다",
+            "reason": "실행 중에 새 실패 경로를 만들지 않는다",
+            "evidence": [
+              {
+                "source": "upstream/scenarios.md:27",
+                "quote": "모두 취소된 주문에 새 결제 시작을 보내면 다시 주문해야 한다는 거부가 돌아온다"
+              },
+              {
+                "source": "upstream/scenarios.md:40",
+                "quote": "남의 결제 완료·결제 전·취소된 주문을 취소하면"
+              }
+            ],
+            "relies_on": [
+              "mock의 판정은 이미 맞아 고치지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F6",
+          "category": "사용자 확인 기록",
+          "severity": "MEDIUM",
+          "location": "spec.md#공통 처리로 정한 상황",
+          "summary": "공통 처리 표의 불러오기 실패·볼 수 없음·입력이 잘못됨·그 밖 네 줄은 사용자가 골랐다는 기록이 없다",
+          "scenario": "사용자가 이 네 상황에서 보이는 화면을 확인하지 못한 채 머지된다",
+          "conditions": 1,
+          "evidence": "Clarifications에는 화면을 다시 엶의 답만 있다",
+          "same_kind": [
+            "P-SCN-006"
+          ],
+          "recommendation": "네 줄을 사용자에게 확인받아 Clarifications에 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "fixed",
+            "decision": "사용자가 네 상황을 표대로 확정했다. 주문 상세 화면과 같은 방식이고 환불 금액과 상태를 보이지 않는다. Clarifications에 적었다"
+          }
+        },
+        {
+          "id": "F7",
+          "category": "여러 탭의 키 기록 경합",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#useCancelOrder",
+          "summary": "두 탭이 거의 동시에 처음 누르면 키가 달라, 다른 탭에서 눌러도 같다는 문장을 지킬 수 없다",
+          "scenario": "두 탭이 서로 다른 키를 보내고 기록에는 나중 키만 남는다. 먼저 누른 탭이 응답을 잃고 다시 누르면 다른 탭의 키를 보내 자기 취소의 결과를 못 받는다",
+          "conditions": 4,
+          "evidence": "키를 기록에서 먼저 고르고, 모든 주문을 한 항목에 둔다",
+          "same_kind": [
+            "한 탭이 한 주문의 기록을 지울 때 다른 탭이 쓴 다른 주문의 기록이 사라짐"
+          ],
+          "recommendation": "페이지의 키를 먼저 쓰고, 주문마다 따로 저장하고, 문장을 좁힌다. 탭 사이 잠금은 더하지 않는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "다시 보낼 키는 페이지가 기억하는 키, 기록의 키, 새 UUID 순으로 고르고, 기록은 주문과 키마다 따로 둔다. 결과를 모르는 취소가 여럿이면 먼저 찾은 키를 쓴다",
+            "reason": "잠금 없이도 두 탭의 키가 모두 남는다. 여럿일 때 거부를 받을 수 있는 것은 두 탭이 거의 동시에 누르고 둘 다 응답을 잃은 뒤 새로고침과 다시 누르기 사이에 서버가 처리할 때뿐이고, 환불은 한 번이다",
+            "evidence": [
+              {
+                "source": "upstream/scenarios.md:42",
+                "quote": "품목을 고르지 않은 취소를 서로 다른 취소 멱등 키로 동시에 보내면 하나만 받아들여지고 나머지는 거부되며"
+              },
+              {
+                "source": "upstream/contract.md:98",
+                "quote": "구매자가 다시 눌렀어도 그 취소의 취소 멱등 키와 품목·수량을 쓴다"
+              }
+            ],
+            "relies_on": [
+              "웹은 품목을 고르지 않는 취소만 보낸다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:07:43+09:00"
+            },
+            "decided_at": "2026-12-22T22:05:13+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F8",
+          "category": "먼저 시작한 조회의 늦은 답",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#캐시 · 오프라인",
+          "summary": "취소 전에 시작한 주문 조회의 답이 결과 화면을 연 뒤에 오면 걸러지지 않는다",
+          "scenario": "주문 상세의 조회가 취소 전 상태를 읽고 늦어진 사이 취소가 받아들여지고, 알림에서 결과 화면을 열면 앞 조회에 합쳐져 취소한 내역이 없다고 보인다",
+          "conditions": 4,
+          "evidence": "TanStack Query 5.100.10의 query.ts fetch는 끝나지 않은 조회가 있으면 그 promise를 돌려준다(설치본에서 확인)",
+          "same_kind": [
+            "조회가 실패해도 isFetchedAfterMount가 참이라 앞 값이 보일 수 있음"
+          ],
+          "recommendation": "열기 전에 시작한 조회의 답을 버리고 새로 조회한다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "external": "확인됨",
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소 결과 화면의 조회는 주문 조회와 query key를 따로 두고 회원, 주문 번호, 화면의 내용을 만들 때마다 새로 정하는 UUID를 넣는다. 조회가 성공했을 때의 값만 보인다",
+            "reason": "key가 다르면 끝나지 않은 앞 조회에 합쳐지지 않는다",
+            "evidence": [
+              {
+                "source": "docs/conventions/common-handling.md:15",
+                "quote": "주소에 든 값으로 서버 상태를 다시 읽고 받은 상태의 화면을 보인다"
+              }
+            ],
+            "relies_on": [
+              "query key가 다르면 TanStack Query가 조회를 합치지 않는다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:05:13+09:00"
+            },
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F9",
+          "category": "위험영역 시나리오의 안정성 표시",
+          "severity": "MEDIUM",
+          "location": "verification.md P-SCN-016",
+          "summary": "취소 확인에 금액을 보이지 않는다는 시나리오가 유동이다",
+          "scenario": "확인에 화면이 계산한 금액이 보여도 AC 없이 지나갈 수 있다",
+          "conditions": 1,
+          "evidence": "P-FR-005는 계산한 값이 받은 금액과 다를 수 있다고 한다",
+          "same_kind": [],
+          "recommendation": "불변으로 바꾼다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "P-SCN-016을 불변으로 바꾼다. 다른 주문의 금액을 막는 P-SCN-013과 계약의 약속인 P-SCN-011도 불변으로 둔다",
+            "reason": "테스트로 고정할 뿐 동작은 바뀌지 않는다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "취소 확인에 예상 환불 금액을 보이지 않는다"
+              }
+            ],
+            "relies_on": [
+              "세 시나리오를 화면·저장소 테스트로 확인할 수 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F10",
+          "category": "중복",
+          "severity": "MEDIUM",
+          "location": "data-layer.md, spec.md P-FR-003",
+          "summary": "기록을 지우는 조건이 여러 문서에 따로 적혔다",
+          "scenario": "P-FR-003만 고치면 data-layer.md를 보고 만든 코드가 옛 조건을 쓴다",
+          "conditions": 1,
+          "evidence": "data-layer.md의 네 절",
+          "same_kind": [],
+          "recommendation": "P-FR-003을 정본으로 두고 나머지는 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "지우는 조건은 P-FR-003에만 두고 data-layer.md는 그것을 가리킨다",
+            "reason": "정본을 하나로 둔다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "를 받으면 그 키의 기록만 지우고, 시간이 지났다고 지우지 않는다"
+              }
+            ],
+            "relies_on": [
+              "adr.md의 결정 문장은 결정의 기록이라 남긴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F11",
+          "category": "충돌",
+          "severity": "LOW",
+          "location": "spec.md P-FR-003, screens.md#계약 오류 → 화면 반응",
+          "summary": "취소가 운영자 API의 오류를 받으면 기록을 지우는지 두 문서가 다르다",
+          "scenario": "취소에 FORBIDDEN이 오면 구현에 따라 기록을 지우거나 남긴다",
+          "conditions": 2,
+          "evidence": "P-FR-003은 오류 표의 거부, screens.md는 결과를 모름",
+          "same_kind": [],
+          "recommendation": "취소의 거부 code로 좁힌다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "계약 오류 표의 거부는 UNAUTHORIZED·INTERNAL_ERROR를 빼고 모두 거부로 다뤄 기록을 지운다. 취소가 운영자 API의 오류를 받으면 주문을 취소하지 못했다고 알린다",
+            "reason": "계약 문장을 좁게 읽지 않는다",
+            "evidence": [
+              {
+                "source": "upstream/contract.md:98",
+                "quote": "그 주문에 성공 응답도 `UNAUTHORIZED`·`INTERNAL_ERROR`를 뺀 오류 표의 거부도 받지 못한 앞 취소가 있으면"
+              }
+            ],
+            "relies_on": [
+              "운영자 API의 오류는 아무것도 바꾸지 않는다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:05:13+09:00"
+            },
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F12",
+          "category": "매핑 줄 누락",
+          "severity": "LOW",
+          "location": "verification.md",
+          "summary": "범위 밖 시나리오 일부에 줄이 없다",
+          "scenario": "빠진 것인지 다른 곳이 맡는지 표만으로 알 수 없다",
+          "conditions": 1,
+          "evidence": "F02-SCN-022, 027, 041~048",
+          "same_kind": [],
+          "recommendation": "줄을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "어디서 확인하는지 한 줄씩 더한다",
+            "reason": "범위는 바뀌지 않는다",
+            "evidence": [
+              {
+                "source": "spec.md",
+                "quote": "관리자 화면 구현 spec"
+              }
+            ],
+            "relies_on": [
+              "모두 spec.md가 다른 곳의 몫으로 적은 요구의 시나리오다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F13",
+          "category": "확인 방법 누락",
+          "severity": "LOW",
+          "location": "verification.md#플랫폼 시나리오",
+          "summary": "플랫폼 시나리오에 확인 방법이 없다",
+          "scenario": "step을 쓸 때 시나리오마다 테스트 종류를 따로 고르게 된다",
+          "conditions": 1,
+          "evidence": "표의 열",
+          "same_kind": [],
+          "recommendation": "확인 방법 열을 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "확인 방법 열을 더한다",
+            "reason": "가져온 시나리오의 표와 같은 모양이다",
+            "evidence": [
+              {
+                "source": "plan.md",
+                "quote": "시나리오를 적은 방법으로 확인할 수 있다"
+              }
+            ],
+            "relies_on": [
+              "적은 방법으로 모두 확인할 수 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "F14",
+          "category": "루트 문서 갱신 범위",
+          "severity": "LOW",
+          "location": "plan.md#구조 결정",
+          "summary": "고칠 루트 문서 목록에 방문 기록의 state로 넘기는 취소 응답이 없다",
+          "scenario": "나중에 상태 관리 표를 본 사람이 방문 기록의 state는 주문서만 쓴다고 안다",
+          "conditions": 1,
+          "evidence": "CLAUDE.md 루트 문서",
+          "same_kind": [],
+          "recommendation": "목록에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "목록에 더한다",
+            "reason": "코드가 상태 관리를 바꾸면 같은 작업에서 문서를 고친다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md",
+                "quote": "코드가 위 내용을 바꾸면 같은 작업 안에서 해당 문서를 현재 상태로 갱신한다"
+              }
+            ],
+            "relies_on": [
+              "취소 응답을 방문 기록의 state로 넘긴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T21:25:17+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "G1",
+          "category": "두 해석",
+          "severity": "LOW",
+          "location": "screens.md#취소 결과 화면",
+          "summary": "불러오는 중의 조건이 state 없이인데 다시 연 방문 기록에도 방문 값이 남는다",
+          "scenario": "결과 화면을 새로고침하면 방문 값만 든 state가 남아, state가 있는지로 가른 구현은 조회하지 않는다",
+          "conditions": 2,
+          "evidence": "data-layer.md는 방문 값만 남긴다고 적었다",
+          "same_kind": [],
+          "recommendation": "취소 응답 없이로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소 응답 없이 열렸을 때로 적는다",
+            "reason": "설계의 동작은 그대로다",
+            "evidence": [
+              {
+                "source": "data-layer.md",
+                "quote": "방문 기록의 state에서 응답을 곧바로 지우고 방문 값만 남긴다"
+              }
+            ],
+            "relies_on": [
+              "다시 연 화면의 state에는 취소 응답이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "G2",
+          "category": "예외 처리 규약",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#취소 결과 화면의 조회",
+          "summary": "브라우저가 되살린 화면을 다시 조회하지 않아 공통 처리와 다르다",
+          "scenario": "환불 진행 중을 보다가 다른 사이트에 간 사이 환불이 완료되고, 뒤로 가기로 돌아오면 진행 중이 그대로 보인다",
+          "conditions": 3,
+          "evidence": "common-handling.md 화면을 다시 엶",
+          "same_kind": [],
+          "recommendation": "되살린 화면도 다시 조회한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "화면의 내용은 주문 번호와 방문 값이 바뀌면 새로 만들어 앞 응답과 조회한 값을 버린다. 브라우저가 통째로 되살린 화면도 새로 만들어 다시 조회한다",
+            "reason": "결제 결과 화면이 쓰는 방법과 같고, 되살린 화면은 사용자가 고른 '화면을 다시 엶'이다",
+            "evidence": [
+              {
+                "source": "src/pages/payments/PaymentResultPage.tsx:133",
+                "quote": "결제 번호나 주문이 바뀌면 새로 그려 앞 결제의 상태와 결제 멱등 키를 이어 쓰지 않는다."
+              },
+              {
+                "source": "docs/conventions/common-handling.md:15",
+                "quote": "주소에 든 값으로 서버 상태를 다시 읽고 받은 상태의 화면을 보인다"
+              }
+            ],
+            "relies_on": [
+              "응답을 지우는 replace 뒤에도 방문 값은 그대로다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:05:13+09:00"
+            },
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        },
+        {
+          "id": "G3",
+          "category": "먼저 시작한 조회의 늦은 답",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#취소 결과 화면의 조회",
+          "summary": "방문 값이 뒤로 갔다가 앞으로 와도 같아 떠나기 전에 시작한 조회에 합쳐진다",
+          "scenario": "조회가 끝나기 전에 뒤로 갔다가 환불이 완료된 뒤 앞으로 오면 진행 중으로 보인다",
+          "conditions": 3,
+          "evidence": "query key에 방문 값을 넣는다고 적었다",
+          "same_kind": [],
+          "recommendation": "화면의 내용을 만들 때마다 새로 정하는 값을 넣는다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소 결과 화면의 조회는 주문 조회와 query key를 따로 두고 회원, 주문 번호, 화면의 내용을 만들 때마다 새로 정하는 UUID를 넣는다. 조회가 성공했을 때의 값만 보인다",
+            "reason": "key가 다르면 끝나지 않은 앞 조회에 합쳐지지 않는다",
+            "evidence": [
+              {
+                "source": "docs/conventions/common-handling.md:15",
+                "quote": "주소에 든 값으로 서버 상태를 다시 읽고 받은 상태의 화면을 보인다"
+              }
+            ],
+            "relies_on": [
+              "query key가 다르면 TanStack Query가 조회를 합치지 않는다"
+            ],
+            "money_data": true,
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-22T22:05:13+09:00"
+            },
+            "decided_at": "2026-12-22T22:03:04+09:00",
+            "rechecked_at": "2026-12-22T22:09:56+09:00",
+            "confirmed_at": "2026-12-22T22:14:20.760084+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "last_round": {
+    "round": 3,
+    "kind": "닫기 전",
+    "findings": 0
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기. adr.md의 근거 문장에 결과를 모르는 키가 여럿인 예외를 적었다",
+    "at": "2026-12-22T22:14:20.826509+09:00"
+  }
+}
