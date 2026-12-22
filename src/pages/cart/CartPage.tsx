@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CartError, type Cart, type CartItem, type CartRejectionCode } from '../../api/cart'
 import CartItemRow from '../../components/cart/CartItemRow'
+import { firstClickOnly } from '../../components/cart/firstClickOnly'
 import PageLayout from '../../components/layout/PageLayout'
 import { formatWon } from '../../components/order/orderHistoryFormat'
 import { ORDER_SHEET_PATH, type OrderSheetState } from '../../components/order/orderSheet'
@@ -50,7 +51,7 @@ function RemoveControls({ items, selectedItems, disabled, confirmingIds, onAsk, 
           <Button variant="secondary" size="sm" disabled={disabled} onClick={() => onAsk(null)}>
             돌아가기
           </Button>
-          <Button size="sm" disabled={disabled} onClick={() => onRemove(confirmingIds)}>
+          <Button size="sm" disabled={disabled} onClick={firstClickOnly(() => onRemove(confirmingIds))}>
             지우기
           </Button>
         </div>
