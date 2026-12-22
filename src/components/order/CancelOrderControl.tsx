@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { type CancelOrderOutcome, type CancelRejectedCode } from '../../hooks/useOrders'
 import Button from '../ui/Button'
+import { type TrackCancel } from './useShowCancelResult'
 
 /** 로그인 필요 응답은 페이지가 오류 화면으로 넘긴다. */
 const REJECTED_MESSAGES: Record<Exclude<CancelRejectedCode, 'UNAUTHORIZED'>, string> = {
@@ -20,11 +21,13 @@ const REJECTED_MESSAGES: Record<Exclude<CancelRejectedCode, 'UNAUTHORIZED'>, str
 interface CancelOrderControlProps {
   orderId: number
   cancel: (orderId: number) => Promise<CancelOrderOutcome>
+  /** 받아들여진 취소의 결과는 페이지가 보인다 */
+  trackCancel: TrackCancel
   /** 이 페이지의 어느 주문이든 취소를 보내는 중인지다 */
   isSending: boolean
 }
 
-export default function CancelOrderControl({ orderId, cancel, isSending }: CancelOrderControlProps) {
+export default function CancelOrderControl({ orderId, cancel, trackCancel, isSending }: CancelOrderControlProps) {
   // Toaster가 라우터 밖에 있고 이 component가 사라진 뒤에도 toast가 남으므로 여기서 받은 이동 함수를 toast에 넘긴다.
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
@@ -32,14 +35,13 @@ export default function CancelOrderControl({ orderId, cancel, isSending }: Cance
   /** 이 component에서 누른 뒤 아직 끝나지 않은 `cancel`의 수 */
   const callsRef = useRef(0)
 
-  const notify = (outcome: Exclude<CancelOrderOutcome, { kind: 'notSent' }>) => {
+  const notify = (
+    outcome: Exclude<CancelOrderOutcome, { kind: 'notSent' }>,
+    showResult: ReturnType<TrackCancel>,
+  ) => {
     if (!outcome.bySignedInMember) return
     if (outcome.kind === 'succeeded') {
-      toast.success(
-        outcome.result.refundStatus === 'SUCCEEDED'
-          ? '주문을 취소했습니다. 환불이 완료되었습니다.'
-          : '주문을 취소했습니다. 환불이 진행 중입니다.',
-      )
+      showResult(outcome.result)
       return
     }
     const action = { label: '주문 내역', onClick: () => void navigate('/orders') }
@@ -53,6 +55,7 @@ export default function CancelOrderControl({ orderId, cancel, isSending }: Cance
   const handleConfirm = () => {
     callsRef.current += 1
     setSubmitting(true)
+    const showResult = trackCancel()
     // 화면을 떠나도 알리도록 mutate의 callback이 아니라 promise로 받는다.
     void cancel(orderId).then((outcome) => {
       callsRef.current -= 1
@@ -63,7 +66,7 @@ export default function CancelOrderControl({ orderId, cancel, isSending }: Cance
       }
       setSubmitting(false)
       setConfirming(false)
-      notify(outcome)
+      notify(outcome, showResult)
     })
   }
 

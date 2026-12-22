@@ -8,6 +8,7 @@ import OrderHistoryBadge from '../../components/order/OrderHistoryBadge'
 import OrderHistoryNotice from '../../components/order/OrderHistoryNotice'
 import RefundLine from '../../components/order/RefundLine'
 import { formatOrderedAt, formatWon } from '../../components/order/orderHistoryFormat'
+import { useShowCancelResult, type TrackCancel } from '../../components/order/useShowCancelResult'
 import Button from '../../components/ui/Button'
 import EmptyState from '../../components/ui/EmptyState'
 import Spinner from '../../components/ui/Spinner'
@@ -16,11 +17,12 @@ import { useCancelOrder, useOrderHistory, type CancelOrderOutcome } from '../../
 interface OrderCardProps {
   order: OrderHistoryEntry
   cancel: (orderId: number) => Promise<CancelOrderOutcome>
+  trackCancel: TrackCancel
   isCancelling: boolean
 }
 
 /** 주문 정보 부분만 주문 상세 링크이고, 주문 취소는 링크 밖에 둔다. */
-function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
+function OrderCard({ order, cancel, trackCancel, isCancelling }: OrderCardProps) {
   return (
     <article className="flex flex-col gap-3 border border-(--color-border) rounded-(--radius-lg) p-5">
       <div className="flex items-start justify-between gap-3">
@@ -41,7 +43,12 @@ function OrderCard({ order, cancel, isCancelling }: OrderCardProps) {
       {order.rejectedRefund && <RefundLine kind="rejected" refund={order.rejectedRefund} />}
       {order.historyStatus === 'PAID' && (
         <div className="flex justify-end border-t border-(--color-border) pt-3">
-          <CancelOrderControl orderId={order.orderId} cancel={cancel} isSending={isCancelling} />
+          <CancelOrderControl
+            orderId={order.orderId}
+            cancel={cancel}
+            trackCancel={trackCancel}
+            isSending={isCancelling}
+          />
         </div>
       )}
     </article>
@@ -70,6 +77,7 @@ function Reload({ message, onReload }: { message: string; onReload: () => void }
 function OrderListSection() {
   const history = useOrderHistory()
   const { cancel, isSending, rejectedCode: cancelRejectedCode } = useCancelOrder()
+  const trackCancel = useShowCancelResult()
   // 다시 조회하는 동안에는 isFetchNextPageError가 풀리므로, 마지막 실패가 더 보기였는지 기억해 둔다.
   const [moreFailed, setMoreFailed] = useState(false)
 
@@ -103,7 +111,13 @@ function OrderListSection() {
   return (
     <div className="flex flex-col gap-4">
       {orders.map((order) => (
-        <OrderCard key={order.orderId} order={order} cancel={cancel} isCancelling={isSending} />
+        <OrderCard
+          key={order.orderId}
+          order={order}
+          cancel={cancel}
+          trackCancel={trackCancel}
+          isCancelling={isSending}
+        />
       ))}
       {isFetchNextPageError && (
         <p className="text-center text-sm text-(--color-muted)">주문을 더 불러오지 못했습니다.</p>

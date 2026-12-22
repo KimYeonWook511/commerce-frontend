@@ -7,6 +7,7 @@ import OrderHistoryNotice from '../../components/order/OrderHistoryNotice'
 import RefundLine from '../../components/order/RefundLine'
 import { formatOrderedAt, formatWon } from '../../components/order/orderHistoryFormat'
 import { orderIdOf } from '../../components/order/orderIdParam'
+import { useShowCancelResult, type TrackCancel } from '../../components/order/useShowCancelResult'
 import Button from '../../components/ui/Button'
 import Spinner from '../../components/ui/Spinner'
 import { useCancelOrder, useOrderDetail, type CancelOrderOutcome } from '../../hooks/useOrders'
@@ -36,10 +37,11 @@ function Message({ text, onReload }: { text: string; onReload?: () => void }) {
 interface OrderDetailProps {
   order: OrderHistoryDetail
   cancel: (orderId: number) => Promise<CancelOrderOutcome>
+  trackCancel: TrackCancel
   isCancelling: boolean
 }
 
-function OrderDetail({ order, cancel, isCancelling }: OrderDetailProps) {
+function OrderDetail({ order, cancel, trackCancel, isCancelling }: OrderDetailProps) {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2">
@@ -86,7 +88,12 @@ function OrderDetail({ order, cancel, isCancelling }: OrderDetailProps) {
       <div className="flex items-center justify-between border-t border-(--color-border) pt-4">
         <OrdersLink />
         {order.historyStatus === 'PAID' && (
-          <CancelOrderControl orderId={order.orderId} cancel={cancel} isSending={isCancelling} />
+          <CancelOrderControl
+            orderId={order.orderId}
+            cancel={cancel}
+            trackCancel={trackCancel}
+            isSending={isCancelling}
+          />
         )}
       </div>
     </div>
@@ -97,6 +104,7 @@ function OrderDetailSection({ orderId }: { orderId: number }) {
   const detail = useOrderDetail(orderId)
   // 다시 조회가 실패해 주문이 내려가도 결과를 모르는 취소의 취소 멱등 키를 잃지 않게 여기서 부른다.
   const { cancel, isSending, rejectedCode: cancelRejectedCode } = useCancelOrder()
+  const trackCancel = useShowCancelResult()
 
   // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
   if (detail.isOther || detail.rejectedCode === 'UNAUTHORIZED') throw detail.error
@@ -116,7 +124,7 @@ function OrderDetailSection({ orderId }: { orderId: number }) {
   if (detail.isError || !detail.data) {
     return <Message text="주문을 불러오지 못했습니다." onReload={() => void detail.refetch()} />
   }
-  return <OrderDetail order={detail.data} cancel={cancel} isCancelling={isSending} />
+  return <OrderDetail order={detail.data} cancel={cancel} trackCancel={trackCancel} isCancelling={isSending} />
 }
 
 export default function OrderDetailPage() {
