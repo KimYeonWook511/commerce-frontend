@@ -105,6 +105,9 @@ describe('요청별 오류 코드', () => {
         'ORDER_NOT_CANCELLABLE',
         'CANCEL_ITEMS_INVALID',
         'CANCEL_QUANTITY_EXCEEDED',
+        'FORBIDDEN',
+        'REFUND_NOT_FOUND',
+        'REFUND_NOT_RETRYABLE',
         'INTERNAL_ERROR',
       ].sort(),
     )
@@ -201,6 +204,9 @@ describe('toCancelFailure', () => {
     'ORDER_NOT_CANCELLABLE',
     'CANCEL_ITEMS_INVALID',
     'CANCEL_QUANTITY_EXCEEDED',
+    'FORBIDDEN',
+    'REFUND_NOT_FOUND',
+    'REFUND_NOT_RETRYABLE',
   ])('취소가 받은 계약의 %s는 그 code의 거절이다', (code) => {
     expect(toCancelFailure(classifyOrderError('cancel', new OrderError(code)))).toEqual({ kind: 'rejected', code })
   })

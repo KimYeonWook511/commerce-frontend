@@ -12,6 +12,9 @@ const REJECTED_MESSAGES: Record<Exclude<CancelRejectedCode, 'UNAUTHORIZED'>, str
   CANCEL_IDEMPOTENCY_KEY_CONFLICT: '주문을 취소하지 못했습니다.',
   ORDER_NOT_CANCELLABLE: '이미 취소됐거나 취소할 수 없는 주문입니다.',
   CANCEL_QUANTITY_EXCEEDED: '남은 수량이 바뀌었습니다.',
+  FORBIDDEN: '주문을 취소하지 못했습니다.',
+  REFUND_NOT_FOUND: '주문을 취소하지 못했습니다.',
+  REFUND_NOT_RETRYABLE: '주문을 취소하지 못했습니다.',
 }
 
 interface CancelOrderControlProps {
