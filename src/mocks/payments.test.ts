@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 type PaymentsMock = typeof import('./payments')
 type OrdersMock = typeof import('./orders')
 type ProductsMock = typeof import('./products')
+type CartMock = typeof import('./cart')
 type PaymentsApi = typeof import('../api/payments')
 type OrdersApi = typeof import('../api/orders')
 type MockApprovalCaseId = Parameters<PaymentsMock['createMockPaymentKey']>[0]
@@ -11,6 +12,7 @@ type MockPendingOutcome = Parameters<PaymentsMock['createMockPaymentKey']>[1]
 let payments: PaymentsMock
 let orders: OrdersMock
 let products: ProductsMock
+let carts: CartMock
 let api: PaymentsApi
 let orderApi: OrdersApi
 let keySeq = 0
@@ -22,6 +24,7 @@ beforeEach(async () => {
   payments = await import('./payments')
   orders = await import('./orders')
   products = await import('./products')
+  carts = await import('./cart')
   api = await import('../api/payments')
   orderApi = await import('../api/orders')
 })
@@ -798,6 +801,280 @@ describe('회원', () => {
 
     expect(await historyOf(orderId)).toMatchObject({ historyStatus: 'CANCELED' })
     expect(stockOf(1)).toBe(50)
+  })
+})
+
+describe('주문·결제와 장바구니', () => {
+  const SHIRT = 1
+  const PANTS = 3
+  const COAT = 5
+
+  type Line = [productId: number, quantity: number]
+
+  /** 담은 순서대로 채운다. */
+  const fillCart = (lines: Line[], email = BUYER) =>
+    carts.fillMockCart(
+      email,
+      lines.map(([productId, quantity]) => ({ productId, quantity })),
+    )
+
+  /** 늦게 담은 것부터 온다. */
+  const cartOf = async (email = BUYER): Promise<Line[]> =>
+    (await carts.getMockCart(email)).items.map(({ productId, quantity }) => [productId, quantity])
+
+  const orderLines = (lines: Line[], orderSource: 'CART' | 'DIRECT' = 'CART', email = BUYER) =>
+    orders.createMockOrder(
+      email,
+      {
+        items: lines.map(([productId, quantity]) => ({ productId, quantity })),
+        expectedAmount: lines.reduce(
+          (sum, [productId, quantity]) => sum + (products.findMockProduct(productId)?.price ?? 0) * quantity,
+          0,
+        ),
+        orderSource,
+      },
+      `order-${++keySeq}`,
+    )
+
+  async function startLines(lines: Line[], orderSource?: 'CART' | 'DIRECT') {
+    const { orderId } = await orderLines(lines, orderSource)
+    const { paymentNumber, amount } = await startFor(orderId)
+    return { orderId, paymentNumber, amount }
+  }
+
+  const statusOf = async (paymentNumber: string) => (await payments.getMockPayment(BUYER, paymentNumber)).status
+
+  it('주문을 만든 직후에는 장바구니가 그대로다', async () => {
+    fillCart([[SHIRT, 3]])
+
+    await orderLines([[SHIRT, 2]])
+
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it('장바구니에 없는 상품도 장바구니 주문으로 주문된다', async () => {
+    expect(await orderLines([[SHIRT, 2]])).toMatchObject({ status: 'INIT', totalPrice: 58000 })
+  })
+
+  it.each([
+    { inCart: 5, ordered: 2, left: [[SHIRT, 3]] },
+    { inCart: 2, ordered: 2, left: [] },
+    { inCart: 1, ordered: 2, left: [] },
+  ])('$inCart개 담긴 상품을 $ordered개 주문해 완료되면 주문 수량만큼 빠진다', async ({ inCart, ordered, left }) => {
+    fillCart([[SHIRT, inCart]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, ordered]])
+
+    await approve(paymentNumber, amount, 'SUCCEEDED').request
+
+    expect(await cartOf()).toEqual(left)
+  })
+
+  it('주문한 상품이 모두 저마다 주문 수량만큼 빠지고 주문하지 않은 상품은 그대로다', async () => {
+    fillCart([
+      [SHIRT, 3],
+      [PANTS, 1],
+      [COAT, 4],
+    ])
+    const { paymentNumber, amount } = await startLines([
+      [SHIRT, 2],
+      [PANTS, 1],
+    ])
+
+    await approve(paymentNumber, amount, 'SUCCEEDED').request
+
+    expect(await cartOf()).toEqual([
+      [COAT, 4],
+      [SHIRT, 1],
+    ])
+  })
+
+  it('결제하는 동안 더 담았으면 더한 수량에서 주문 수량을 뺀 만큼 남는다', async () => {
+    fillCart([[SHIRT, 2]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    await approve(paymentNumber, amount, 'PENDING').request
+
+    await carts.addMockCartItem(BUYER, { productId: SHIRT, quantity: 3 })
+    await vi.advanceTimersByTimeAsync(payments.MOCK_PENDING_MS)
+
+    expect(await statusOf(paymentNumber)).toBe('SUCCEEDED')
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it('빠질 상품이 장바구니에 없으면 장바구니는 그대로이고 결제는 완료다', async () => {
+    fillCart([
+      [SHIRT, 2],
+      [PANTS, 1],
+    ])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    await carts.removeMockCartItems(BUYER, [SHIRT])
+
+    expect(await approve(paymentNumber, amount, 'SUCCEEDED').request).toMatchObject({ status: 'SUCCEEDED' })
+
+    expect(await cartOf()).toEqual([[PANTS, 1]])
+  })
+
+  it('확인 중을 거쳐 완료되면 한 번만 빠지고, 그 뒤 승인 요청과 조회를 여러 번 보내도 더 빠지지 않는다', async () => {
+    fillCart([[SHIRT, 9]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    const { paymentKey, request } = approve(paymentNumber, amount, 'PENDING')
+    await request
+    await payments.approveMockPayment(BUYER, paymentNumber, { paymentKey, amount })
+
+    await vi.advanceTimersByTimeAsync(payments.MOCK_PENDING_MS)
+    expect(await cartOf()).toEqual([[SHIRT, 7]])
+
+    for (let i = 0; i < 3; i++) {
+      await payments.approveMockPayment(BUYER, paymentNumber, { paymentKey, amount })
+      await payments.getMockPayment(BUYER, paymentNumber)
+    }
+    await vi.advanceTimersByTimeAsync(payments.MOCK_PENDING_MS)
+
+    expect(await cartOf()).toEqual([[SHIRT, 7]])
+  })
+
+  it('응답이 끊긴 완료에 승인 요청을 다시 보내도 한 번만 빠진다', async () => {
+    fillCart([[SHIRT, 9]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    const { paymentKey, request } = approve(paymentNumber, amount, 'RESPONSE_LOST')
+    await expectResponseLost(request)
+    await expectResponseLost(payments.approveMockPayment(BUYER, paymentNumber, { paymentKey, amount }))
+
+    expect(await statusOf(paymentNumber)).toBe('SUCCEEDED')
+    expect(await cartOf()).toEqual([[SHIRT, 7]])
+  })
+
+  it('늦게 처리된 승인은 완료될 때 한 번만 빠진다', async () => {
+    fillCart([[SHIRT, 9]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    await expectResponseLost(approve(paymentNumber, amount, 'LATE').request)
+
+    await vi.advanceTimersByTimeAsync(payments.MOCK_LATE_STEP_MS)
+    expect(await statusOf(paymentNumber)).toBe('PENDING')
+    expect(await cartOf()).toEqual([[SHIRT, 9]])
+
+    await vi.advanceTimersByTimeAsync(payments.MOCK_LATE_STEP_MS)
+    expect(await statusOf(paymentNumber)).toBe('SUCCEEDED')
+    expect(await cartOf()).toEqual([[SHIRT, 7]])
+  })
+
+  it('다시 보낸 승인 요청으로 완료된 뒤 늦은 앞 요청이 닿아도 한 번만 빠진다', async () => {
+    fillCart([[SHIRT, 9]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    const { paymentKey, request } = approve(paymentNumber, amount, 'LATE')
+    await expectResponseLost(request)
+    await payments.approveMockPayment(BUYER, paymentNumber, { paymentKey, amount })
+    expect(await cartOf()).toEqual([[SHIRT, 7]])
+
+    await vi.advanceTimersByTimeAsync(payments.MOCK_LATE_STEP_MS * 3)
+
+    expect(await cartOf()).toEqual([[SHIRT, 7]])
+  })
+
+  it('확인 중에 다른 회원으로 로그인해 있어도 주문한 회원의 장바구니에서만 빠진다', async () => {
+    const { useAuthStore } = await import('../store/authStore')
+    const login = (email: string) => useAuthStore.setState({ accessToken: 'mock-token', user: { email, role: 'USER' } })
+    fillCart([[SHIRT, 3]])
+    fillCart([[SHIRT, 3]], OTHER_BUYER)
+    login(BUYER)
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+    await approve(paymentNumber, amount, 'PENDING').request
+
+    login(OTHER_BUYER)
+    await vi.advanceTimersByTimeAsync(payments.MOCK_PENDING_MS)
+
+    expect(await statusOf(paymentNumber)).toBe('SUCCEEDED')
+    expect(await cartOf()).toEqual([[SHIRT, 1]])
+    expect(await cartOf(OTHER_BUYER)).toEqual([[SHIRT, 3]])
+  })
+
+  it.each([
+    { caseId: 'FAILED_WITH_REASON', status: 'FAILED' },
+    { caseId: 'FAILED_WITHOUT_REASON', status: 'FAILED' },
+    { caseId: 'REJECTED', status: 'REJECTED' },
+  ] as const)('$caseId로 끝난 결제면 그대로다', async ({ caseId, status }) => {
+    fillCart([[SHIRT, 3]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+
+    expect(await approve(paymentNumber, amount, caseId).request).toMatchObject({ status })
+
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it.each(['FAILED', 'REJECTED'] as const)('확인 중인 동안과 %s로 확정된 뒤에 그대로다', async (outcome) => {
+    fillCart([[SHIRT, 3]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
+
+    expect(await approve(paymentNumber, amount, 'PENDING', outcome).request).toMatchObject({ status: 'PENDING' })
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+
+    await vi.advanceTimersByTimeAsync(payments.MOCK_PENDING_MS)
+    expect(await statusOf(paymentNumber)).toBe(outcome)
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it('새 결제 시작으로 중단된 결제면 그대로다', async () => {
+    fillCart([[SHIRT, 3]])
+    const { orderId, paymentNumber } = await startLines([[SHIRT, 2]])
+
+    await startAgain(orderId)
+
+    expect(await statusOf(paymentNumber)).toBe('EXPIRED')
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it('결제하지 않은 주문이 만료되면 그대로다', async () => {
+    fillCart([[SHIRT, 3]])
+    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
+    const { paymentNumber } = await startLines([[SHIRT, 2]])
+
+    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+
+    expect(await statusOf(paymentNumber)).toBe('EXPIRED')
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it('결제하지 않은 주문을 포기하면 그대로다', async () => {
+    fillCart([[SHIRT, 3]])
+    const { orderId } = await startLines([[SHIRT, 2]])
+
+    expect(await orders.abandonMockOrder(BUYER, orderId)).toMatchObject({ status: 'CANCELED' })
+
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
+  })
+
+  it('완료된 주문을 취소해도 빠진 채 다시 담기지 않는다', async () => {
+    fillCart([
+      [SHIRT, 3],
+      [PANTS, 1],
+    ])
+    const { orderId, paymentNumber, amount } = await startLines([
+      [SHIRT, 2],
+      [PANTS, 1],
+    ])
+    await approve(paymentNumber, amount, 'SUCCEEDED').request
+
+    expect(await orders.cancelMockOrder(BUYER, orderId, newIdempotencyKey())).toMatchObject({ status: 'CANCELED' })
+
+    expect(await cartOf()).toEqual([[SHIRT, 1]])
+  })
+
+  it('같은 상품의 두 주문이 잇달아 완료되면 두 주문 수량의 합만큼 빠진다', async () => {
+    fillCart([[SHIRT, 9]])
+    for (const quantity of [2, 3]) {
+      const { paymentNumber, amount } = await startLines([[SHIRT, quantity]])
+      await approve(paymentNumber, amount, 'SUCCEEDED').request
+    }
+
+    expect(await cartOf()).toEqual([[SHIRT, 4]])
+  })
+
+  it('바로 주문이 완료되면 담긴 수량까지 그대로다', async () => {
+    fillCart([[SHIRT, 3]])
+    const { paymentNumber, amount } = await startLines([[SHIRT, 2]], 'DIRECT')
+
+    expect(await approve(paymentNumber, amount, 'SUCCEEDED').request).toMatchObject({ status: 'SUCCEEDED' })
+
+    expect(await cartOf()).toEqual([[SHIRT, 3]])
   })
 })
 
