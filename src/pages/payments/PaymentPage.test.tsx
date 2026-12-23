@@ -17,6 +17,7 @@ import { changeMockProduct, findMockProduct, resetMockProducts } from '../../moc
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
 import { memberIdOf, signIn, signOut } from '../../test/member'
+import { answerMockProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import OrderSheetPage from '../orders/OrderSheetPage'
 import PaymentPage from './PaymentPage'
@@ -156,6 +157,7 @@ beforeEach(() => {
   getInProgressOrder.mockResolvedValue(ORDER)
   startPayment.mockResolvedValue(START)
   signIn(BUYER)
+  answerMockProducts(1)
 })
 
 afterEach(() => {
