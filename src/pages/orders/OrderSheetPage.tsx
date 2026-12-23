@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { v4 as uuidv4 } from 'uuid'
 import { OrderError, type InProgressOrder, type OrderSource } from '../../api/orders'
@@ -74,10 +74,11 @@ interface SentKey {
 /** 결제하기 위에 보일 안내. 결제 시작까지 갔으면 결제 부품의 안내를 보인다 */
 type SheetNotice = { kind: 'order'; notice: ActionNotice } | { kind: 'payment' }
 
-function Message({ text }: { text: string }) {
+function Message({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-4 py-20 text-center">
       <p className="text-(--color-muted)">{text}</p>
+      {children}
       <Link to={PRODUCTS_LINK.to} className="text-sm font-medium underline">
         {PRODUCTS_LINK.label}
       </Link>
@@ -231,6 +232,11 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     })
   }
 
+  const handleClose = () => {
+    starter.close()
+    setNotice(null)
+  }
+
   const handleAbandonFailure = async (error: unknown) => {
     const failure = orderFailureOf('abandon', error)
     // 계약에 없는 값이면 화면을 그릴 때 오류 화면으로 간다.
@@ -302,22 +308,45 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
       />
     )
   }
-  // 결제하는 동안에는 다시 부른 상품 조회가 실패해도 앞서 받은 상품으로 결제창을 지킨다.
-  const keepSheet = (busy || starter.checkout !== null) && products.products !== undefined
-  if (!keepSheet) {
-    if (products.isNotFound) return <Message text="상품을 찾을 수 없습니다." />
-    // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 실패부터 본다.
-    if (products.isError) return <Message text="상품을 불러오지 못했습니다." />
-  }
-  if (!products.products) return <Loading />
 
-  const loaded = products.products
-  const total = totalOf(sheet, loaded)
   let shownNotice: ActionNotice | null = null
   if (notice?.kind === 'order') shownNotice = notice.notice
   else if (notice?.kind === 'payment' && starter.notice) {
     shownNotice = starter.rejectedCode === 'ORDER_NOT_PAYABLE' ? NOT_PAYABLE_NOTICE : starter.notice
   }
+
+  // 결제창을 닫으면 `notice`를 비우므로, 결제 쪽 안내가 아직 없으면 결제창이 떠 있거나 결제 결과 화면으로 가는 중이다.
+  // 그동안에는 다시 부른 상품 조회가 실패해도 앞서 받은 상품으로 결제창을 지킨다.
+  const isPaying = busy || (notice?.kind === 'payment' && !starter.notice)
+  // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 실패부터 본다.
+  if (!isPaying && products.isError) {
+    // 주문·결제의 안내를 알리는 동안에는 오류 화면으로 바꾸지 않는다.
+    if (products.otherError && !shownNotice) throw products.otherError
+
+    const text = products.isNotFound ? '상품을 찾을 수 없습니다.' : '상품을 불러오지 못했습니다.'
+    if (!shownNotice) return <Message text={text} />
+    return (
+      <>
+        <ActionNoticeAlert notice={shownNotice} />
+        <Message text={text}>
+          <Button variant="secondary" loading={products.isFetching} onClick={() => void products.refetch()}>
+            다시 불러오기
+          </Button>
+        </Message>
+      </>
+    )
+  }
+  if (!products.products) {
+    return (
+      <>
+        {shownNotice && <ActionNoticeAlert notice={shownNotice} />}
+        <Loading />
+      </>
+    )
+  }
+
+  const loaded = products.products
+  const total = totalOf(sheet, loaded)
 
   return (
     <div className="flex flex-col gap-6">
@@ -365,7 +394,7 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
           amount={starter.checkout.amount}
           onAuthenticated={starter.authenticate}
           onAuthFailed={starter.failAuth}
-          onClose={starter.close}
+          onClose={handleClose}
         />
       )}
     </div>
