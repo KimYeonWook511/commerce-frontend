@@ -1,10 +1,12 @@
 import { act } from '@testing-library/react'
-import { notifyManager } from '@tanstack/react-query'
+import { notifyManager, onlineManager } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMockProduct, type Product } from '../mocks/products'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
+import { productListAnswer, summaryOf } from '../test/products'
 import { renderHookWithProviders } from '../test/render'
-import { useProduct, useProductsByIds } from './useProducts'
+import { useProduct, useProducts, useProductsByIds } from './useProducts'
 
 vi.mock('../mocks/products', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../mocks/products')>()),
@@ -55,6 +57,113 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('useProducts', () => {
+  const LIST = '/products'
+  const fail = (status: number, code: string, data: unknown = null): Answer => ({
+    status,
+    body: { code, message: '실패', data },
+  })
+  const SERVER_ERROR = fail(500, 'INTERNAL_ERROR')
+  const names = (result: { current: ReturnType<typeof useProducts> }) =>
+    result.current.data?.products.map(({ name }) => name)
+
+  it('목록을 다시 열면 앞서 받은 값을 쓰지 않고 새로 조회한다', async () => {
+    answerWith(LIST, productListAnswer([summaryOf(1)]), productListAnswer([summaryOf(1, { name: '바뀐 이름' })]))
+    const first = renderHookWithProviders(() => useProducts({}))
+    await advance(0)
+    expect(names(first.result)).toEqual(['상품 1'])
+    first.unmount()
+    await advance(0)
+
+    const { result } = renderHookWithProviders(() => useProducts({}), { queryClient: first.queryClient })
+    expect(result.current.data).toBeUndefined()
+    await advance(0)
+
+    expect(sentRequests()).toHaveLength(2)
+    expect(names(result)).toEqual(['바뀐 이름'])
+  })
+
+  it.each([true, false])('실패하면 3초 간격으로 3번 다시 부른 뒤 실패를 건넨다 (온라인: %s)', async (isOnline) => {
+    onlineManager.setOnline(isOnline)
+    try {
+      handleWith(LIST, async () => SERVER_ERROR)
+      const { result } = renderHookWithProviders(() => useProducts({}))
+      await advance(0)
+      expect(sentRequests()).toHaveLength(1)
+
+      await advance(2_999)
+      expect(sentRequests()).toHaveLength(1)
+      await advance(1)
+      expect(sentRequests()).toHaveLength(2)
+      await advance(5_999)
+      expect(result.current.failure).toBeNull()
+      expect(sentRequests()).toHaveLength(3)
+
+      await advance(1)
+      expect(sentRequests()).toHaveLength(4)
+      expect(result.current.failure).toEqual({ kind: 'failed' })
+
+      await advance(60_000)
+      expect(sentRequests()).toHaveLength(4)
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('10초 동안 답이 없어도 실패로 보고 다시 부른다', async () => {
+    answerWith(LIST, NO_ANSWER, productListAnswer([summaryOf(1)]))
+    const { result } = renderHookWithProviders(() => useProducts({}))
+    await advance(12_999)
+    expect(sentRequests()).toHaveLength(1)
+
+    await advance(1)
+    expect(names(result)).toEqual(['상품 1'])
+  })
+
+  it('조건이 거부되면 다시 부르지도 console에 남기지도 않는다', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(LIST, async () => fail(400, 'INVALID_REQUEST', { keyword: '너무 김' }))
+    const { result } = renderHookWithProviders(() => useProducts({ keyword: '셔츠' }))
+    await advance(60_000)
+
+    expect(sentRequests()).toHaveLength(1)
+    expect(result.current.failure).toEqual({ kind: 'invalid', keywordReason: '너무 김' })
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
+  })
+
+  it('계약 밖의 응답은 다시 부르지 않고 console에 남긴다', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(LIST, async () => productListAnswer([{ ...summaryOf(1), price: 0 }]))
+    const { result } = renderHookWithProviders(() => useProducts({}))
+    await advance(60_000)
+
+    expect(sentRequests()).toHaveLength(1)
+    expect(result.current.failure).toEqual({ kind: 'other' })
+    expect(result.current.data).toBeUndefined()
+    expect(logged).toHaveBeenCalledTimes(1)
+    logged.mockRestore()
+  })
+
+  it('reload는 받은 값을 비우고 다시 조회한다', async () => {
+    answerWith(LIST, productListAnswer([summaryOf(1)]))
+    const { result } = renderHookWithProviders(() => useProducts({}))
+    await advance(0)
+    let answerLate!: (answer: Answer) => void
+    handleWith(LIST, () => new Promise((resolve) => (answerLate = resolve)))
+
+    act(() => result.current.reload())
+    await advance(0)
+    expect(sentRequests()).toHaveLength(2)
+    expect(result.current.data).toBeUndefined()
+    expect(result.current.isPending).toBe(true)
+
+    answerLate(productListAnswer([summaryOf(2)]))
+    await advance(0)
+    expect(names(result)).toEqual(['상품 2'])
+  })
 })
 
 describe('useProduct', () => {

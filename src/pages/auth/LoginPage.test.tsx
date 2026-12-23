@@ -20,6 +20,7 @@ import {
 } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, signIn, signOut } from '../../test/member'
+import { answerProductList } from '../../test/products'
 
 vi.mock('../../mocks/cart', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/cart')>()
@@ -50,6 +51,8 @@ const logIn = async (email: string) => {
 }
 
 const link = (name: string) => screen.getByRole('link', { name })
+/** 로그인한 뒤 열리는 목록의 조회는 뺀다. */
+const posted = () => sentRequests().filter(({ method }) => method === 'POST')
 const user = () => useAuthStore.getState().user
 
 beforeEach(() => {
@@ -61,6 +64,7 @@ beforeEach(() => {
   resetMockCarts()
   signOut()
   answerAsMember()
+  answerProductList()
 })
 
 afterEach(() => {
@@ -86,7 +90,7 @@ describe('빈칸과 보내는 값', () => {
     await openApp('/login')
     await submit(email, password)
 
-    expect(sentRequests().map(({ url, body }) => ({ url, body }))).toEqual([
+    expect(posted().map(({ url, body }) => ({ url, body }))).toEqual([
       { url: expect.stringMatching(/\/auth\/login$/), body: { email, password } },
     ])
   })

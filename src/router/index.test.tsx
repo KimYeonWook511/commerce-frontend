@@ -12,6 +12,7 @@ import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
+import { answerProductList } from '../test/products'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
@@ -169,6 +170,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   signIn('buyer@example.com')
   answerAsMember()
+  answerProductList()
 })
 
 afterEach(() => {

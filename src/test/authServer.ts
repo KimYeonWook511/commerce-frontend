@@ -16,9 +16,11 @@ export interface SentRequest {
   withCredentials: boolean
 }
 
+type Handler = (request: SentRequest) => Promise<Answer>
+
 let sent: SentRequest[] = []
 let answers = new Map<string, Answer[]>()
-let handlers = new Map<string, () => Promise<Answer>>()
+let handlers = new Map<string, Handler>()
 
 /** `path`로 온 요청에 준 순서대로 하나씩 답한다. */
 export const answerWith = (path: string, ...next: Answer[]) => {
@@ -26,7 +28,7 @@ export const answerWith = (path: string, ...next: Answer[]) => {
 }
 
 /** `answerWith`로 정한 답이 없을 때 `path`로 온 요청마다 `handler`가 답한다. */
-export const handleWith = (path: string, handler: () => Promise<Answer>) => {
+export const handleWith = (path: string, handler: Handler) => {
   handlers.set(path, handler)
 }
 
@@ -49,15 +51,16 @@ const waitForTimeout = (config: InternalAxiosRequestConfig) =>
   })
 
 const fakeAdapter: AxiosAdapter = async (config) => {
-  sent.push({
+  const request: SentRequest = {
     method: (config.method ?? 'get').toUpperCase(),
     url: axios.getUri(config),
     body: typeof config.data === 'string' ? JSON.parse(config.data) : config.data,
     headers: Object.fromEntries(Object.entries(config.headers.toJSON()).map(([name, value]) => [name.toLowerCase(), value])),
     withCredentials: config.withCredentials === true,
-  })
+  }
+  sent.push(request)
 
-  const answer = answers.get(config.url ?? '')?.shift() ?? (await handlers.get(config.url ?? '')?.())
+  const answer = answers.get(config.url ?? '')?.shift() ?? (await handlers.get(config.url ?? '')?.(request))
   if (answer === undefined) throw new Error(`답을 정하지 않은 요청입니다: ${config.url}`)
   if (answer === NO_ANSWER) return waitForTimeout(config)
 

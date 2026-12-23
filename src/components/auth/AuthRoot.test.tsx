@@ -9,6 +9,7 @@ import { useAuthStore } from '../../store/authStore'
 import { advance, button, openApp, press, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
+import { answerProductList } from '../../test/products'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -52,6 +53,7 @@ beforeEach(() => {
   localStorage.clear()
   signIn(BUYER)
   answerAsMember()
+  answerProductList()
 })
 
 afterEach(() => {
@@ -82,7 +84,7 @@ describe('앱을 열 때의 로그인 확인', () => {
     await openApp('/')
     await advance(UNTIL_GIVEN_UP)
 
-    expect(sentRequests()).toHaveLength(0)
+    expect(reissues()).toHaveLength(0)
     expect(toast.error).not.toHaveBeenCalled()
   })
 
