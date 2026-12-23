@@ -1,5 +1,3 @@
-import { AxiosError, AxiosHeaders } from 'axios'
-
 export interface Product {
   productId: number
   name: string
@@ -8,7 +6,6 @@ export interface Product {
   status: string
   stockQuantity?: number
   imageUrl: string
-  category: '상의' | '하의' | '아우터' | '가방' | '신발'
 }
 
 const INITIAL_PRODUCTS: readonly Product[] = [
@@ -20,7 +17,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 50,
     imageUrl: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=600&auto=format&fit=crop',
-    category: '상의',
   },
   {
     productId: 2,
@@ -30,7 +26,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 30,
     imageUrl: 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?w=600&auto=format&fit=crop',
-    category: '상의',
   },
   {
     productId: 3,
@@ -40,7 +35,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 40,
     imageUrl: 'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?w=600&auto=format&fit=crop',
-    category: '하의',
   },
   {
     productId: 4,
@@ -50,7 +44,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 35,
     imageUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4b5eea?w=600&auto=format&fit=crop',
-    category: '하의',
   },
   {
     productId: 5,
@@ -60,7 +53,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 20,
     imageUrl: 'https://images.unsplash.com/photo-1591047139829-d91aecb6caea?w=600&auto=format&fit=crop',
-    category: '아우터',
   },
   {
     productId: 6,
@@ -70,7 +62,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 25,
     imageUrl: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600&auto=format&fit=crop',
-    category: '가방',
   },
   {
     productId: 7,
@@ -80,7 +71,6 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 45,
     imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop',
-    category: '신발',
   },
   {
     productId: 8,
@@ -90,11 +80,10 @@ const INITIAL_PRODUCTS: readonly Product[] = [
     status: 'ON_SALE',
     stockQuantity: 15,
     imageUrl: 'https://images.unsplash.com/photo-1608256246200-53e635b5b65f?w=600&auto=format&fit=crop',
-    category: '신발',
   },
 ]
 
-/** 서버의 상품 상태다. 삭제된 상품은 조회에 보이지 않는다. */
+/** 서버의 상품 상태다. */
 export interface MockProduct extends Product {
   deleted: boolean
 }
@@ -102,13 +91,6 @@ export interface MockProduct extends Product {
 export type MockProductChange = Partial<Pick<MockProduct, 'name' | 'price' | 'status' | 'stockQuantity' | 'deleted'>>
 
 let products: MockProduct[] = []
-
-let beforeRead = () => {}
-
-/** 주문 mock이 상품 조회 전에 만료된 주문의 재고를 먼저 돌려주게 한다. */
-export function onBeforeMockProductRead(callback: () => void): void {
-  beforeRead = callback
-}
 
 /** 상품을 처음 상태로 되돌린다. */
 export function resetMockProducts(): void {
@@ -131,32 +113,4 @@ export function changeMockProduct(productId: number, change: MockProductChange):
   const product = findMockProduct(productId)
   if (!product) throw new Error('상품을 찾을 수 없습니다')
   Object.assign(product, change)
-}
-
-const toProduct = (product: MockProduct): Product => {
-  const copy: Partial<MockProduct> = { ...product }
-  delete copy.deleted
-  return copy as Product
-}
-
-/** 삭제되지 않은 상품의 복사본이다. */
-export const getMockProducts = (): Product[] => {
-  beforeRead()
-  return products.filter((p) => !p.deleted).map(toProduct)
-}
-
-/** 없거나 삭제된 상품이면 서버처럼 404 `PRODUCT_NOT_FOUND`로 거절한다. */
-export async function getMockProduct(productId: number): Promise<Product> {
-  beforeRead()
-  const product = findMockProduct(productId)
-  if (product && !product.deleted) return toProduct(product)
-
-  const config = { headers: new AxiosHeaders() }
-  throw new AxiosError('Request failed with status code 404', AxiosError.ERR_BAD_REQUEST, config, undefined, {
-    status: 404,
-    statusText: 'Not Found',
-    data: { code: 'PRODUCT_NOT_FOUND', message: '상품을 찾을 수 없습니다', data: null },
-    headers: {},
-    config,
-  })
 }
