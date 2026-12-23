@@ -6,8 +6,8 @@ import Button from '../ui/Button'
 import { type TrackCancel } from './useShowCancelResult'
 
 const REJECTED_MESSAGES: Record<CancelRejectedCode, string> = {
-  INVALID_REQUEST: '요청을 처리할 수 없습니다.',
-  CANCEL_ITEMS_INVALID: '요청을 처리할 수 없습니다.',
+  INVALID_REQUEST: '요청이 잘못됐습니다.',
+  CANCEL_ITEMS_INVALID: '요청이 잘못됐습니다.',
   ORDER_NOT_FOUND: '주문을 찾을 수 없습니다.',
   CANCEL_IDEMPOTENCY_KEY_CONFLICT: '주문을 취소하지 못했습니다.',
   ORDER_NOT_CANCELLABLE: '이미 취소됐거나 취소할 수 없는 주문입니다.',

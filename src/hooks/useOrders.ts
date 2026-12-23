@@ -6,12 +6,12 @@ import { LoginError } from '../api/client'
 import { MalformedResponseError, RequestAbandonedError } from '../api/errors'
 import {
   abandonOrder,
+  cancelOrder,
   classifyOrderError,
   createOrder,
   getInProgressOrder,
   getOrderDetail,
   getOrderHistory,
-  parseOrderCancelResult,
   toCancelFailure,
   type CancelFailure,
   type CreateOrderRequest,
@@ -20,29 +20,23 @@ import {
   type OrderRequestKind,
 } from '../api/orders'
 import { logError } from '../logError'
-import { cancelMockOrder } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 
 const RETRY_LIMIT = 3
 const RETRY_DELAY_MS = 3_000
+/** 앞 요청이 서버에 닿지 않았으면 늦게 나간 취소가 첫 취소가 되어 구매자가 잊은 주문이 환불되므로, 누른 지 이만큼 지나면 보내지 않는다. */
+const CANCEL_SEND_LIMIT_MS = 60_000
 
 /** 회원이 바뀌면 key가 달라져 앞 회원의 주문을 읽지 않는다. */
 export const ordersQueryKey = (email: string | null) => ['orders', email] as const
 
 const useMember = () => useAuthStore((state) => state.user)
-const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 
 /** 로그인하지 않았으면 서버로 보내지 않는다. */
 const signedInId = (member: Member | null): number => {
   if (member === null) throw new LoginError('ended')
   return member.memberId
-}
-
-/** 취소 mock은 회원을 이메일로 가른다. 로그인하지 않았으면 부르지 않는다. */
-const signedInEmail = (email: string | null): string => {
-  if (email === null) throw new LoginError('ended')
-  return email
 }
 
 /** 주문 hook이 던진 오류를 나눈다. 화면이 `mutateAsync`의 실패를 응답별로 처리할 때 쓴다. */
@@ -242,7 +236,7 @@ export function useAbandonOrder() {
 }
 
 interface CancelVariables {
-  sender: string | null
+  sender: Member | null
   orderId: number
   cancelIdempotencyKey: string
 }
@@ -269,33 +263,33 @@ const cancelFailureOf = (error: unknown) => toCancelFailure(orderFailureOf('canc
  * 응답을 못 받았거나 `INTERNAL_ERROR`나 계약에 없는 응답이면 같은 취소 멱등 키로 3초 간격으로 최대 3번 다시 보내고,
  * 그래도 모르면 다음 `cancel`이 그 키를 다시 쓴다. 키를 기기에도 기록해 새로고침한 화면과 다른 탭도 같은 키로 보낸다.
  * 로그인이 이어지지 않아 실패한 것은 다시 보내지 않고 바로 결과를 모르는 것으로 끝낸다.
- * 오프라인이어도 미루지 않고, 페이지가 사라지면 남은 재시도를 보내지 않는다.
+ * 오프라인이어도 미루지 않고, 페이지가 사라지거나 누른 지 1분이 지나면 재발급을 기다리던 요청과 남은 재시도를 보내지 않는다.
  */
 export function useCancelOrder() {
   const queryClient = useQueryClient()
-  const email = useMemberEmail()
+  const member = useMember()
   const mountedRef = useMountedRef()
   const sendingRef = useRef(false)
+  /** 지금 보내는 취소의 취소하기를 누른 시각(밀리초) */
+  const pressedAtRef = useRef(0)
   /** 주문 번호마다 이 페이지가 보냈지만 결과를 모르는 취소의 취소 멱등 키. 기록에 다른 탭의 키가 있어도 이것을 먼저 쓴다 */
   const keysRef = useRef(new Map<number, string>())
 
+  const isWanted = () => mountedRef.current && Date.now() - pressedAtRef.current < CANCEL_SEND_LIMIT_MS
+
   const mutation = useMutation({
     mutationFn: async ({ sender, orderId, cancelIdempotencyKey }: CancelVariables) => {
-      if (!mountedRef.current) throw new RequestAbandonedError()
+      // 탭이 가려져 멈췄던 재시도가 늦게 이어졌으면 재발급도 하지 않고 끝낸다.
+      if (!isWanted()) throw new RequestAbandonedError()
       try {
-        const result = parseOrderCancelResult(
-          await cancelMockOrder(signedInEmail(sender), orderId, cancelIdempotencyKey),
-          orderId,
-        )
-        if (!result) throw new MalformedResponseError()
-        return result
+        return await cancelOrder(signedInId(sender), orderId, cancelIdempotencyKey, { isWanted })
       } catch (error) {
         if (orderFailureOf('cancel', error).kind === 'other') logError(error)
         throw error
       }
     },
     retry: (failureCount, error) =>
-      mountedRef.current &&
+      isWanted() &&
       failureCount < RETRY_LIMIT &&
       !(error instanceof LoginError) &&
       cancelFailureOf(error).kind === 'retryable',
@@ -309,7 +303,8 @@ export function useCancelOrder() {
       // 렌더된 값은 응답 전에 다시 부른 것을 막지 못한다.
       if (sendingRef.current) return { kind: 'notSent' }
       sendingRef.current = true
-      const sender = email
+      pressedAtRef.current = Date.now()
+      const sender = member
       const keys = keysRef.current
       const { getKey, saveKey, clearKey } = useCancelKeyStore.getState()
       const cancelIdempotencyKey = keys.get(orderId) ?? getKey(orderId) ?? uuidv4()
@@ -336,18 +331,14 @@ export function useCancelOrder() {
       } finally {
         sendingRef.current = false
       }
-      void queryClient.invalidateQueries({ queryKey: ordersQueryKey(sender) })
-      return { ...outcome, bySignedInMember: sender !== null && useAuthStore.getState().user?.email === sender }
+      void refetchOrders(queryClient, sender?.email ?? null)
+      return {
+        ...outcome,
+        bySignedInMember: sender !== null && useAuthStore.getState().user?.memberId === sender.memberId,
+      }
     },
-    [email, mutateAsync, queryClient],
+    [member, mutateAsync, queryClient],
   )
 
-  const failure = mutation.error ? cancelFailureOf(mutation.error) : null
-  return {
-    cancel,
-    isSending: mutation.isPending,
-    result: mutation.data,
-    rejectedCode: failure?.kind === 'rejected' ? failure.code : null,
-    isResultUnknown: failure?.kind === 'retryable',
-  }
+  return { cancel, isSending: mutation.isPending }
 }
