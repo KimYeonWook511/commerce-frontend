@@ -1,0 +1,698 @@
+{
+  "generated_at": "2026-12-24T00:07:04.665741+09:00",
+  "closed_at": "2026-12-24T00:15:05.625603+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "round": 3,
+  "kind": "닫기 전",
+  "findings": [],
+  "not_applicable": {
+    "access": [
+      "호출 주체가 정해지지 않음(F08, F02) — 세 엔드포인트의 '누가'가 두 contract.md '엔드포인트'에 있고 openapi.yaml이 세 엔드포인트에 bearerAuth를 요구한다",
+      "신원 확인 방법이 정해지지 않음(F08, F02) — 세 함수가 memberId를 받아 requestAsMember로 보내고, 보내기 직전과 재발급 뒤에 지금 회원과 비교한다. F08 step1과 F02 step1의 P-SCN-002 api 테스트가 확인한다",
+      "식별자만 알면 남의 데이터가 보이는 경로(F08, F02) — 소유 확인은 서버가 약속했다(F08-FR-007, F02-FR-014). 웹은 이메일이 든 query key, gcTime 0, 회원 번호를 key로 새로 그리는 MemberOnly로 앞 회원의 값을 보이지 않는다. 취소 결과 화면의 방문 기록에 실린 응답은 열리자마자 지워진다",
+      "목록이 소유자로 걸러지지 않음(F08) — 서버의 몫이고 F08-SCN-019가 정했다. 웹은 받은 nextCursor만 싣고, 서버가 주지 않은 값이 실려도 자기 주문만 돌려준다고 계약 '요청 규칙'이 정했다",
+      "상태를 바꾸는 요청의 권한 검사(F02) — 취소는 누른 때의 회원 번호로만 보내고 다시 보낼 때도 같다(step2 지시 2). 회원이 바뀌면 화면이 새로 그려져 isWanted가 거짓이 되고 requestAsMember도 보내지 않는다. 서버는 로그인, 주문의 주인, 취소 멱등 키 순서로 따진다",
+      "앞 회원의 취소 결과가 새 회원에게 알려지는 경로(F02) — bySignedInMember가 거짓이면 알림과 이동이 없고, step2의 P-SCN-002 화면 테스트가 확인한다",
+      "호출자에게 필요 없는 필드(F08, F02) — 응답 필드는 동결된 계약이 정한다. parse 함수가 계약의 항목만 옮겨 담고 F08 step1이 F08-SCN-025로 확인한다. openapi.yaml의 응답 필드 전체는 대조하지 않았다",
+      "권한 실패와 없는 자원의 응답 차이(F08, F02) — 남의 주문과 없는 주문이 같은 ORDER_NOT_FOUND이고 화면 안내도 같다. 가짜 서버도 둘을 같게 답하라고 F08 step4와 F02 step3이 지시한다",
+      "오류와 console의 개인정보·토큰·취소 멱등 키(F08, F02) — requestData가 axios 오류를 고정 문장의 오류로 바꾸고 logError는 stack만 남긴다. React root와 라우터도 오류 객체를 남기지 않는다. 모든 step의 주의사항이 금지하고 P-SCN-004(F08)와 P-SCN-005(F02)가 확인한다",
+      "기기에 남는 값(F02) — 주문 번호와 취소 멱등 키만 남는다. 이미 있는 ADR(20261222-pr65-cancel-key-record-in-local-storage)이 정했다. 남의 키를 실어도 서버가 주문의 주인을 먼저 따져 주인의 환불이 드러나지 않는다(F02-SCN-028, F02-SCN-029)",
+      "운영자 기능의 분리(F02) — GET /admin/refunds와 POST /admin/refunds/{refundId}/retry는 이번 범위가 아니고 관리자 화면 구현 spec이 맡는다. 어느 step도 이 경로를 부르지 않는다",
+      "비회원·게스트 흐름과 공개 엔드포인트(F08, F02) — 세 엔드포인트 모두 로그인한 회원만 부를 수 있고 화면도 모두 PrivateRoute 안에 있어 없다",
+      "환경 전제 — 두 upstream/interview.md에 '## 환경 전제' 절이 없고 .spec-harness/config.json에 premises가 없어 기본 전제 1~4를 적용했다. 전제를 이유로 뺀 발견은 없다",
+      "활성 방법론 — 없음"
+    ],
+    "clarity": [
+      "거의 같은 요구가 둘 이상이거나 서로 충돌하는 요구: 두 spec.md·plan.md·screens.md·data-layer.md·verification.md 대조에서 구현이 갈리는 것은 찾지 못함",
+      "측정 기준 없는 보안·성능 형용사: 없음. 제한 시간·횟수·간격이 수치로 적혀 있음",
+      "미해소 표시(TODO·???·NEEDS CLARIFICATION): 읽은 구현 spec 문서와 step에서 보지 못함",
+      "step 순서 모순: F08 step1~4, F02 step1~3에서 찾지 못함",
+      "AC가 spec과 다른 것을 확인하는 곳: 찾지 못함",
+      "plan과 spec의 엔티티 불일치: 새 엔티티 없음",
+      "이전 회차에서 정한 것(취소 거부 문구, 처음 20개부터, 탭이 가려질 때, 승인·취소 뒤 재조회): 새 실패 시나리오가 없어 다시 열지 않음"
+    ],
+    "traceability": [
+      "대응 시나리오가 0개인 기능 요구: 두 spec의 가져온 FR 모두 시나리오가 있다.",
+      "확인 방법이 없는 완료 기준: 없음. 웹이 맡지 않는 것은 서버·관리자 화면 몫이고 출시 후 지표는 없다.",
+      "`불변` 시나리오에 AC 없음: 없음. 웹이 확인하는 것은 모두 step 검증 대상과 테스트 AC가 있다.",
+      "`## 검증 대상` 없는 step, 요구·시나리오에 걸리지 않는 step: 7개 step 중 없음.",
+      "시나리오에 대응하지 않는 AC: 각 step의 window/document, spec 내부 ID, mock import grep은 저장소 규칙(code-structure.md, CLAUDE.md)을 지키는 확인이라 발견으로 올리지 않았다.",
+      "취소가 거부·결과 모름일 때 주문을 다시 조회하는 것: 시나리오 줄에는 일부만 있으나 기존 useOrders.test.ts가 성공·거절·결과 모름 모두의 무효화를 확인한다.",
+      "'브라우저 확인'과 '다른 플랫폼이 확인(서버)' 줄은 step 대응 대상에서 뺐다.",
+      "F08 P-FR-007, F02 P-FR-008: 절차 규칙이라 common-handling-checks.md로 확인한다.",
+      "활성 방법론: 없음."
+    ],
+    "domain": [
+      "미확정이거나 임의로 메운 위험 값 — 없음. 10초 제한, 3초 간격 3번, 재발급 뒤 한 번 다시 보내기, 누른 지 1분 제한, 로그인이 끊긴 취소의 키를 남기는 것이 F02 spec.md의 플랫폼 요구와 Clarifications에 있고 step 지시와 같다",
+      "위험영역 요구의 시나리오가 유동뿐인 것 — 없음. 거부 안내(F02-SCN-034~037)는 문구만 유동이고, 거부 뒤 새 키(F02-SCN-010), 결과를 모름 뒤 같은 키(P-SCN-003), 늦게 나가는 취소(P-SCN-007)는 불변이다. F08 P-SCN-007(유동)은 mock을 쓰지 않는지 보는 구현 상태 확인이다",
+      "취소의 상태 전이 규칙이 빈 것 — 최종 상태에는 없음. 끝마다 다시 보낼지와 키 기록을 어떻게 할지가 F02 data-layer.md '오류' 표에 있고 step 2의 지시 2~5가 이를 따른다. 중간 step의 틈은 D1에 적었다",
+      "도달할 수 없거나 빠져나올 수 없는 상태 — 없음. 탭이 가려져 멈춘 취소는 돌아왔을 때 이어 보내거나 결과를 모름으로 끝나고, 결과를 모름에서는 다시 누를 수 있다. 처리된 취소의 키 기록이 남아도 그 주문은 전부 취소로 보여 결과에 영향이 없다",
+      "되돌릴 수 없는 전이의 진입 조건 — 있음. 취소는 PAID에서 확인을 거쳐야 나가고, 보내기 전에 키를 기록하며, requestAsMember가 보내기 직전마다 회원과 isWanted(화면이 떠 있음, 1분 이내)를 다시 본다",
+      "취소 멱등 키 기록의 남김·지움 — 계약 '취소 멱등', data-layer.md, ADR(20261222-pr65-cancel-key-record-in-local-storage)과 step 2가 같다. 저장이 막힌 브라우저의 한계는 그 ADR이 받아들였다",
+      "주문 구분·환불 상태의 해석 — PENDING·PAID·CANCELED·REJECTED와 PENDING·SUCCEEDED가 계약, openapi.yaml, parse 함수, data-layer.md에서 같다. 계약에 없는 값은 받아들이지 않는다",
+      "식별·유일성 — 회원 번호, 주문 번호, 취소 멱등 키로 가르고 응답의 주문 번호가 요청한 번호인지 검사한다. 정확히 나타낼 수 없는 주문 번호는 보내지 않는다",
+      "spec.md와 data-model.md·db-schema.md의 대조 — 앱이라 두 문서를 만들지 않는다. 기기에 남는 상태는 취소 멱등 키 기록뿐이고 이미 있는 것을 그대로 쓴다",
+      "결제 상태 조회 응답 뒤의 주문 다시 조회(F08 설계 검사 T4) — 근거와 함께 반려됐고 새 실패 시나리오가 없다",
+      "서버의 구분 판정, 환불 상태 전이, 운영자 환불, 재고 복구 — 이번 범위 밖이고 서버와 관리자 화면 구현 spec이 맡는다",
+      "환경 전제 — 두 upstream/interview.md에 '환경 전제' 절이 없고 .spec-harness/config.json에도 premises가 없어 기본 전제 1~4를 적용했다. 전제 밖이라 뺀 발견은 없다",
+      "활성 방법론 — 없음"
+    ],
+    "concurrency": [
+      "외부 호출이 성공한 뒤 로컬 반영 실패(F02): 서버가 취소했는데 응답을 잃은 경우다. 보내기 전에 키를 localStorage에 기록하고 같은 키로 다시 보내며, F02 step2의 P-SCN-003·F02-SCN-031과 step3이 이를 재현하는 테스트를 요구한다",
+      "같은 자원의 동시 갱신(F02): 한 페이지는 한 번에 한 취소만 보낸다. 화면을 떠났다가 돌아와 앞 취소와 겹쳐도 기록의 같은 키라 계약 '취소 멱등'이 결과를 하나로 정한다",
+      "멱등성(F02): 저절로 다시 보내기, 재발급 뒤 다시 보내기, 구매자가 다시 누르기가 모두 같은 키와 빈 본문이다. 기록은 성공 응답이나 UNAUTHORIZED·INTERNAL_ERROR를 뺀 거부에서만 지워 계약 '요청 규칙'과 같다",
+      "멱등성(F08): 두 요청은 조회라 다시 보내도 서버가 바뀌지 않는다",
+      "늦게 나가는 취소(F02): 1분과 화면이 사라졌는지를 보내기 직전에 본다. RequestAbandonedError를 다시 시도하지 말라는 지시가 step2 구현 지시 3·4에 있고 P-SCN-007이 focusManager와 가짜 시계로 확인한다. 재발급이 길어져 1분을 넘겨도 같은 검사에 걸린다",
+      "돌고 있던 조회를 버리는 순서(both): cancelQueries 뒤 invalidateQueries가 맞다. query.ts에서 취소된 첫 조회는 앞 상태로 돌아가 idle이 되고 이어진 invalidateQueries가 새 조회를 시작한다. 함수는 F08 step4가 만들고 F02 step2가 다시 써서 phase 순서와 맞는다",
+      "더 보기를 불러오는 중에 취소 응답이 와서 더 보기가 버려지는 경우(both): 지금의 invalidateQueries도 받은 값이 있는 조회를 버리고 다시 조회하므로 새로 생기는 동작이 아니며, 다시 누르면 된다",
+      "실제 경합을 재현하지 않는 AC(both): 웹의 경합은 한 브라우저 안의 응답 순서와 타이머라 HTTP 응답을 붙잡아 두는 hook 테스트가 재현한다. 서버의 잠금은 이미 구현된 서버가 확인하고, P-SCN-003은 로컬 서버에 붙인 브라우저 확인으로 두 요청의 키와 DB의 환불 수를 본다",
+      "데이터베이스 트랜잭션 경계 안의 외부 호출: 웹 앱이라 데이터베이스 트랜잭션이 없다",
+      "결제 상태 조회의 응답 뒤 주문 조회 버리기(F08): 설계 검사에서 근거와 함께 반려됐고(T4) 새 근거가 없다",
+      "취소 멱등 키를 저장하지 못한 경우(F02): ADR 20261222-pr65-cancel-key-record-in-local-storage가 받아들인 한계다. 남은 수량 전부만 취소해 새 키로 나가도 환불이 두 번 열리지 않는다",
+      "탭 두 개에서 동시에 같은 버튼 누르기: 저장소 규칙이 다루지 않는다. 기존 테스트는 남는다",
+      "환경 전제: 두 upstream/interview.md에 '환경 전제' 절이 없고 저장소 설정에도 premises가 없어 플러그인 기본 전제 1~4를 적용했다. 전제 밖이라 뺀 발견은 없다",
+      "활성 방법론: 없음"
+    ],
+    "rules": [
+      "핵심 산출물 누락 — 두 폴더에 spec.md·plan.md·verification.md·screens.md·data-layer.md·phases/가 모두 있다",
+      "레이어·의존 방향(code-structure.md 'API 호출', '플랫폼 독립 레이어') — 요청은 src/api/orders.ts에서 requestData를 거쳐 requestAsMember로 보내고 화면은 hook만 쓴다. localStorage는 허용된 cancelKeyStore.ts만 쓴다",
+      "데모 단계의 화면 변경 — 로그인 필요 응답의 임시 처리 삭제는 사용자가 예외로 정했고, 취소 거부 문구 변경은 설계 검사에서 처리가 끝나 다시 올리지 않는다",
+      "공통 처리 규약(common-handling.md) — step 7개 모두 common-handling-checks.md를 먼저 읽고 적으라고 하고 '코드를 쓰다 만난 예외' 표를 따르게 한다",
+      "금전 안전 원칙(spec-constitution.md) — 받은 환불 금액만 보이고, 결과를 모르면 단정하지 않고 같은 취소 멱등 키로만 다시 보낸다",
+      "step이 spec·plan에 없는 파일을 참조하는지 — 찾지 못했다. 이미 있다고 적은 파일·함수·테스트 도우미는 실제 코드에 있고, F02 step 3의 mocks/orders를 가져오는 테스트 목록도 맞다",
+      "grep AC — 명령은 실행하지 않고 검색으로 대조했다. window·document·navigator, spec ID, 화면의 mock import는 지금 0건이고 나머지는 지시대로 지우면 0건이 된다",
+      "npm run build·npm run lint — 실행하지 않았다. RU2의 타입 오류 말고 지시대로 했을 때 막히는 곳은 찾지 못했다",
+      "규칙 문서끼리의 충돌 — 두 구현 spec이 닿는 범위에서 찾지 못했다",
+      "계약 밖의 상대 동작에 기대는 지시 — 찾지 못했다. UNAUTHORIZED면 바꾸지 않는 것과 같은 키의 취소가 처음 결과를 받는 것은 계약에 있다",
+      "읽지 않은 것 — 두 upstream/glossary.md는 읽지 않았고, interview.md와 openapi.yaml은 관련 부분만 검색해 봤다",
+      "환경 전제 — 두 upstream/interview.md에서 '환경 전제' 절이 검색되지 않아 기본 전제 1~4를 적용했다. 전제를 이유로 뺀 발견은 없다",
+      "활성 방법론 — 없음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F02-FR-001",
+      "scenarios": [
+        "F02-SCN-001~005",
+        "F02-SCN-034"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": "부분취소는 서버"
+    },
+    {
+      "key": "F02-FR-002",
+      "scenarios": [
+        "F02-SCN-003",
+        "F02-SCN-021",
+        "F02-SCN-023",
+        "F02-SCN-024",
+        "F02-SCN-030"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": "판정은 서버, 표시는 SCN-005"
+    },
+    {
+      "key": "F02-FR-003",
+      "scenarios": [
+        "F02-SCN-006~010",
+        "F02-SCN-029",
+        "F02-SCN-031",
+        "F02:P-SCN-003"
+      ],
+      "steps": [
+        "F02/step2",
+        "F02/step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-004",
+      "scenarios": [
+        "F02-SCN-011",
+        "F02-SCN-030",
+        "F02-SCN-034",
+        "F02-SCN-037"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-005",
+      "scenarios": [
+        "F02-SCN-012",
+        "F02-SCN-013",
+        "F02-SCN-030",
+        "F02-SCN-036"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-006",
+      "scenarios": [
+        "F02-SCN-001",
+        "F02-SCN-004",
+        "F02-SCN-014",
+        "F02-SCN-015"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": "재고는 서버"
+    },
+    {
+      "key": "F02-FR-007",
+      "scenarios": [
+        "F02-SCN-001",
+        "F02-SCN-002",
+        "F02-SCN-016~018",
+        "F02-SCN-020",
+        "F02-SCN-025",
+        "F02-SCN-032",
+        "F02-SCN-033",
+        "F02-SCN-038"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-008",
+      "scenarios": [
+        "F02-SCN-018~020",
+        "F02-SCN-038~040"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": "상태 표시만 웹"
+    },
+    {
+      "key": "F02-FR-009",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-021",
+        "F02-SCN-040"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": "상태 표시만 웹"
+    },
+    {
+      "key": "F02-FR-010",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-022",
+        "F02-SCN-023",
+        "F02-SCN-039"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-FR-011",
+      "scenarios": [
+        "F02-SCN-007",
+        "F02-SCN-016",
+        "F02-SCN-024",
+        "F02-SCN-025",
+        "F02-SCN-032",
+        "F02-SCN-033",
+        "F02-SCN-041",
+        "F02-SCN-047",
+        "F02-SCN-048"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-FR-012",
+      "scenarios": [
+        "F02-SCN-026",
+        "F02:P-SCN-008",
+        "F02:P-SCN-009"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-013",
+      "scenarios": [
+        "F02-SCN-027",
+        "F02:P-SCN-001"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-014",
+      "scenarios": [
+        "F02-SCN-028",
+        "F02-SCN-029",
+        "F02-SCN-035"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-015",
+      "scenarios": [
+        "F02-SCN-043"
+      ],
+      "steps": [],
+      "note": "관리자 화면 구현 spec"
+    },
+    {
+      "key": "F02-FR-016",
+      "scenarios": [
+        "F02-SCN-038~042",
+        "F02-SCN-045~048"
+      ],
+      "steps": [],
+      "note": "관리자 화면 구현 spec·서버"
+    },
+    {
+      "key": "F02-FR-017",
+      "scenarios": [
+        "F02-SCN-044"
+      ],
+      "steps": [],
+      "note": "관리자 화면 구현 spec·서버"
+    },
+    {
+      "key": "F02-SC-001",
+      "scenarios": [
+        "F02-SCN-001",
+        "F02-SCN-002",
+        "F02-SCN-014"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": "결제사·재고는 서버"
+    },
+    {
+      "key": "F02-SC-002",
+      "scenarios": [
+        "F02-SCN-003",
+        "F02-SCN-004",
+        "F02-SCN-025"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-SC-003",
+      "scenarios": [
+        "F02-SCN-006",
+        "F02-SCN-007",
+        "F02-SCN-016"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-SC-004",
+      "scenarios": [
+        "F02-SCN-024",
+        "F02-SCN-030"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-SC-005",
+      "scenarios": [
+        "F02-SCN-016~019",
+        "F02-SCN-025",
+        "F02-SCN-032",
+        "F02-SCN-033",
+        "F02-SCN-038",
+        "F02-SCN-043"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-SC-006",
+      "scenarios": [
+        "F02-SCN-022"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02-SC-007",
+      "scenarios": [
+        "F02-SCN-027~029",
+        "F02-SCN-035"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-SC-008",
+      "scenarios": [
+        "F02-SCN-038~041",
+        "F02-SCN-045",
+        "F02-SCN-047"
+      ],
+      "steps": [],
+      "note": "서버·관리자 화면"
+    },
+    {
+      "key": "F02-SC-009",
+      "scenarios": [
+        "F02-SCN-044"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F02:P-FR-001",
+      "scenarios": [
+        "F02:P-SCN-002"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02:P-FR-002",
+      "scenarios": [
+        "F02:P-SCN-007"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": "T1"
+    },
+    {
+      "key": "F02:P-FR-003",
+      "scenarios": [
+        "F02:P-SCN-003"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02:P-FR-004",
+      "scenarios": [
+        "F02:P-SCN-001",
+        "F02:P-SCN-006"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02:P-FR-005",
+      "scenarios": [
+        "F02:P-SCN-005"
+      ],
+      "steps": [
+        "F02/step1",
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02:P-FR-006",
+      "scenarios": [
+        "F02:P-SCN-008"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02:P-FR-007",
+      "scenarios": [
+        "F02:P-SCN-001",
+        "F02:P-SCN-003",
+        "F02:P-SCN-004",
+        "F02:P-SCN-006",
+        "F02:P-SCN-010"
+      ],
+      "steps": [
+        "F02/step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02:P-FR-008",
+      "scenarios": [],
+      "steps": [
+        "F02/step1~3"
+      ],
+      "note": "절차 규칙"
+    },
+    {
+      "key": "F02:P-FR-009",
+      "scenarios": [
+        "F02:P-SCN-011"
+      ],
+      "steps": [
+        "F02/step3"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "5c788c1f624d",
+    "verification.md": "9be2e7ff5cac",
+    "plan.md": "c5b2bb6814aa",
+    "screens.md": "a84f120b5689",
+    "data-layer.md": "76deb5bc9a87",
+    "phases/1-main/step1.md": "aea134cb9cea",
+    "phases/1-main/step2.md": "f78c1babd309",
+    "phases/1-main/step3.md": "fe3558a84cc6",
+    "upstream/contract.md": "a870e9eba9a5",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "81b9cad6a813",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "7ace1e4a7e40",
+    "upstream/spec.md": "f670a2a0c241"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "A3",
+          "category": "step 지시 충돌",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F08-v5-order-history-api/phases/1-main/step2.md, step3.md, docs/spec-harness/implementations/F02-v8-cancel-api/phases/1-main/step2.md#주의사항",
+          "summary": "step이 없애라고 한 오류 코드·반환값을 기존 테스트가 단언하는데, 주의사항은 그 단언을 지우거나 약하게 바꾸지 말라고 한다.",
+          "scenario": "흐름 안의 작업: developer가 step 문서만 받아 ORDER_ERROR_CODES에서 UNAUTHORIZED를 뺀다 → src/api/orders.test.ts의 목록·분류 단언과 CancelOrderControl.test.tsx의 rejected('UNAUTHORIZED')가 npm test·build에서 실패한다 → 주의사항은 화면이 그대로인 단언의 수정을 금지한다 → 한 사람은 단언을 고치고, 다른 사람은 일부 요청에 코드를 남기거나 blocked로 멈춘다.",
+          "conditions": 1,
+          "evidence": "F08 step3 구현 지시 3 'ORDER_ERROR_CODES의 나머지 요청에서도 UNAUTHORIZED를 뺀다'; 같은 step 주의사항 '준비 코드와, mock 함수가 불린 것을 보던 단언만 ... 바꾼다'; src/api/orders.test.ts '요청별 오류 코드'의 history 단언 ['UNAUTHORIZED','INVALID_REQUEST','INTERNAL_ERROR']; CancelOrderControl.test.tsx rejected(code: CancelRejectedCode); tsconfig.app.json include ['src']",
+          "same_kind": [
+            "F08 step2의 history에서 UNAUTHORIZED 제거",
+            "F02 step2의 result·rejectedCode·isResultUnknown 제거와 src/hooks/useOrders.test.ts의 useCancelOrder 단언"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "이 step이 없애는 코드·반환값·동작을 확인하던 단언은 지우거나 새 동작을 확인하게 고친다는 예외를 해당 step 주의사항에 적고 대상 테스트 파일을 지목한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "step이 지우는 오류 코드·반환값·문구를 확인하던 단언은 새 동작에 맞게 바꾸거나 지운다고 적는다",
+            "reason": "step의 지시와 AC가 함께 성립하려면 필요하다. 화면이 그대로인 테스트의 단언을 지키는 규칙은 남는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F02-v8-cancel-api/plan.md:33",
+                "quote": "쓰는 곳이 없어진 반환값 `result`·`rejectedCode`·`isResultUnknown`과 mock 호출용 `signedIn`을 지운다"
+              }
+            ],
+            "relies_on": [
+              "지우는 단언은 문서가 없애기로 정한 것만 확인한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-24T00:07:04.665741+09:00",
+            "rechecked_at": "2026-12-24T00:14:30.408863+09:00",
+            "confirmed_at": "2026-12-24T00:15:05.548410+09:00"
+          }
+        },
+        {
+          "id": "T1",
+          "category": "verification/partial-coverage",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F02-v8-cancel-api/verification.md#P-SCN-007, phases/1-main/step2.md#검증 대상",
+          "summary": "F02: 재발급을 기다리다 누른 지 1분이 지난 취소가 나가지 않는 것을 확인하는 줄이 없다.",
+          "scenario": "앞선 요청들이 응답 없이 끝나 시간이 쌓인 뒤 마지막 다시 보내기가 UNAUTHORIZED를 받음(인프라 지연) → 느린 재발급이 끝났을 때 누른 지 1분 경과 → 1분 판정을 다시 보내기 쪽에만 넣은 구현은 취소를 보내며, 적힌 테스트는 모두 통과한다.",
+          "conditions": 2,
+          "evidence": "F02 spec.md P-FR-002 '다시 보낼 때와 재발급을 기다린 뒤에 보낼 때도 같다' / verification.md P-SCN-007은 재발급 대기는 화면이 사라지는 경우만, 1분 경과는 탭이 가려진 다시 보내기만 확인",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-007에 '재발급을 기다리는 동안 누른 지 1분이 지나면 취소가 나가지 않는다'를 더해 step2의 hook 테스트로 확인한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "재발급을 기다리는 동안 누른 지 1분이 지나면 취소가 나가지 않는 것을 step2의 hook 테스트에 더한다",
+            "reason": "이미 정한 요구를 확인하는 테스트만 는다. verification.md는 설계 검사 뒤에 바꿀 수 없어 step 문서에 적는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F02-v8-cancel-api/spec.md:46",
+                "quote": "다시 보낼 때와 재발급을 기다린 뒤에 보낼 때도 같다"
+              }
+            ],
+            "relies_on": [
+              "requestAsMember가 재발급 뒤 보내기 직전에 isWanted를 부른다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-24T00:07:04.665741+09:00",
+            "rechecked_at": "2026-12-24T00:14:30.408863+09:00",
+            "confirmed_at": "2026-12-24T00:15:05.548410+09:00"
+          }
+        },
+        {
+          "id": "RU3",
+          "category": "ADR 기준",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F02-v8-cancel-api/plan.md#설계 문서 구성",
+          "summary": "취소하기를 누른 지 1분이 지나면 보내지 않는다는 새 결정이 되돌리면 사고가 나는 결정인데 ADR이나 Root Sync 목록에 없다",
+          "scenario": "spec이 _archive로 옮겨진 뒤 누군가 다른 hook과 맞추려고 1분 확인을 뺀다 → 탭을 가렸다가 한참 뒤 돌아온 구매자의 취소가 늦게 나가 잊은 주문이 환불된다. 되돌리면 P-SCN-007의 hook 테스트가 실패해 알아챌 수 있다. 상황을 만드는 쪽: 흐름 안의 사람 행동",
+          "conditions": 2,
+          "evidence": "docs/adr/README.md '6개월 뒤 누가 이걸 모르고 되돌렸다가 사고가 날까?' / F02 spec.md P-FR-002 '구매자가 잊은 주문이 환불된다' / F02 plan.md '되돌리면 사고가 나는 새 결정이 없다'와 Root Sync 목록에 이 규칙이 없음",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "F02 plan.md의 Root Sync 목록에 이 결정을 ADR로 남길지 사용자에게 묻는 항목을 더하고, 남기지 않으면 코드 주석에 이유를 한 문장으로 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "1분 제한을 ADR로 남길지 Root Sync에서 사용자에게 묻고, 이유는 코드 주석에도 한 문장으로 적는다",
+            "reason": "ADR을 쓸지는 사용자가 정한다. 주석은 어느 쪽이든 이유를 남긴다",
+            "evidence": [
+              {
+                "source": "docs/adr/README.md:1",
+                "quote": "6개월 뒤 누가 이걸 모르고 되돌렸다가 사고가 날까?"
+              }
+            ],
+            "relies_on": [
+              "Root Sync에서 다른 ADR 질문도 함께 묻는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-24T00:07:04.665741+09:00",
+            "rechecked_at": "2026-12-24T00:14:30.408863+09:00",
+            "confirmed_at": "2026-12-24T00:15:05.548410+09:00"
+          }
+        },
+        {
+          "id": "N1",
+          "category": "재시도 정책",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F02-v8-cancel-api/data-layer.md#캐시 · 오프라인",
+          "summary": "[F02] 탭이 가려져 멈춘 취소는 돌아온 때 오프라인이면 이어지지도 끝나지도 않는데, 문서는 돌아오면 이어지거나 결과를 모름으로 끝난다고 적었다",
+          "scenario": "휴대폰에서 취소하기를 눌렀는데 연결이 끊겨 첫 요청이 실패한다(인프라 장애) → 3초를 기다리는 동안 다른 앱으로 옮긴다(흐름 안의 사람 행동) → 아직 오프라인일 때 탭으로 돌아온다 → 멈춘 취소가 다시 온라인이 될 때까지 이어지지 않아, 그동안 취소 버튼이 로딩인 채 막히고 알림도 없다. 온라인이 되면 1분 검사를 거쳐 같은 키로 나가거나 결과를 모름으로 끝나므로 돈에는 영향이 없다",
+          "conditions": 3,
+          "evidence": "F02 data-layer.md '캐시 · 오프라인' \"탭이 가려지면 멈췄다가 탭으로 돌아오면 이어진다. 그때 누른 지 1분이 지났으면 보내지 않고 결과를 모름으로 끝낸다\". node_modules/@tanstack/query-core/src/queryClient.ts의 resumePausedMutations는 `if (onlineManager.isOnline())`일 때만 멈춘 mutation을 잇고 아니면 Promise.resolve()를 돌려준다. F02 verification.md P-SCN-007은 탭 가려짐과 오프라인을 따로만 확인한다",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "data-layer.md의 문장을 '탭으로 돌아오고 온라인이면 이어진다'로 좁히고, 오프라인이면 연결될 때 1분 검사를 거쳐 이어지거나 끝나는 것을 받아들인 동작으로 적는다. 새 처리는 더하지 않는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "rejected",
+            "reason": "취소를 보내다 연결이 끊기고, 다른 앱에 갔다가, 아직 오프라인일 때 돌아와야 생겨 조건이 셋 겹친다. 연결되면 1분 제한과 같은 취소 멱등 키를 그대로 거치므로 환불에 영향이 없고 취소 버튼만 그동안 로딩으로 막힌다. 전역 지침이 억지로 조건을 겹쳐야 생기는 상황은 설계에 넣지 않게 한다"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [],
+      "resolved": [
+        "A3",
+        "T1",
+        "RU3"
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "screens.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-24T00:15:05.611301+09:00"
+  }
+}
