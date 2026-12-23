@@ -81,8 +81,8 @@ function OrderListSection() {
   // 다시 조회하는 동안에는 isFetchNextPageError가 풀리므로, 마지막 실패가 더 보기였는지 기억해 둔다.
   const [moreFailed, setMoreFailed] = useState(false)
 
-  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
-  if (history.isOther || history.rejectedCode === 'UNAUTHORIZED') throw history.error
+  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다.
+  if (history.isOther) throw history.error
   // 취소의 다른 거절은 toast로 알리고, 로그인 필요 응답만 오류 화면으로 넘긴다.
   if (cancelRejectedCode === 'UNAUTHORIZED') throw new OrderError('UNAUTHORIZED')
 

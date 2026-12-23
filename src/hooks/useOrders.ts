@@ -10,9 +10,9 @@ import {
   classifyOrderError,
   createOrder,
   getInProgressOrder,
+  getOrderHistory,
   parseOrderCancelResult,
   parseOrderHistoryDetail,
-  parseOrderHistoryPage,
   toCancelFailure,
   type CancelFailure,
   type CreateOrderRequest,
@@ -21,11 +21,7 @@ import {
   type OrderRequestKind,
 } from '../api/orders'
 import { logError } from '../logError'
-import {
-  cancelMockOrder,
-  getMockOrderDetail,
-  getMockOrderHistory,
-} from '../mocks/orders'
+import { cancelMockOrder, getMockOrderDetail } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 
@@ -129,18 +125,14 @@ const outcomeOf = <R extends OrderRequestKind>(request: R, error: Error | null) 
 
 /** 늦게 만든 주문부터 나눠 받는다. 이어 볼 위치는 앞 응답의 값만 싣고 개수는 싣지 않는다. */
 export function useOrderHistory() {
-  const email = useMemberEmail()
+  const member = useMember()
 
   const query = useInfiniteQuery({
-    queryKey: [...ordersQueryKey(email), 'history'],
-    queryFn: async ({ pageParam }) => {
-      const page = parseOrderHistoryPage(await getMockOrderHistory(signedIn(email), pageParam))
-      if (!page) throw new MalformedResponseError()
-      return page
-    },
+    queryKey: [...ordersQueryKey(member?.email ?? null), 'history'],
+    queryFn: ({ pageParam }) => getOrderHistory(signedInId(member), pageParam),
     initialPageParam: null as number | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    enabled: email !== null,
+    enabled: member !== null,
     ...requeryOptions('history'),
   })
 
