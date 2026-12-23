@@ -61,7 +61,11 @@ export default function ProductDetailPage() {
       navigate(LOGIN_PATH, { state: authScreenState })
       return
     }
-    const sheet: OrderSheetState = { items: [{ productId: product.productId, quantity }], orderSource: 'DIRECT' }
+    const sheet: OrderSheetState = {
+      items: [{ productId: product.productId, quantity }],
+      orderSource: 'DIRECT',
+      memberId: user.memberId,
+    }
     navigate(ORDER_SHEET_PATH, { state: sheet })
   }
 

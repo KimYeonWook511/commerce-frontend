@@ -6,6 +6,7 @@ import { parseReorderState } from '../../components/order/orderSheet'
 import PaymentResultNotice, { type PaymentResultView } from '../../components/payment/PaymentResultNotice'
 import RepaySection from '../../components/payment/RepaySection'
 import { usePaymentApproval } from '../../hooks/usePayments'
+import { useAuthStore } from '../../store/authStore'
 
 const PAYMENT_KEY_PARAM = 'paymentKey'
 const AMOUNT_PARAM = 'amount'
@@ -75,8 +76,9 @@ const requestOf = (paymentKey: string | null, amount: string | null): PaymentApp
 function PaymentResultContent({ orderId, paymentNumber }: { orderId: number; paymentNumber: string }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
-  /** 결제 부품이 방문 기록의 state로 넘긴 이 주문의 상품. 새로고침해도 남는다 */
-  const reorder = parseReorderState(location.state)
+  const memberId = useAuthStore((state) => state.user?.memberId)
+  /** 결제 부품이 방문 기록의 state로 넘긴 이 주문의 상품. 새로고침해도 남고, 다른 회원이 고른 것이면 `null`이다 */
+  const reorder = parseReorderState(location.state, memberId)
   const paymentKey = searchParams.get(PAYMENT_KEY_PARAM)
   const amount = searchParams.get(AMOUNT_PARAM)
   const request = useMemo(() => requestOf(paymentKey, amount), [paymentKey, amount])
