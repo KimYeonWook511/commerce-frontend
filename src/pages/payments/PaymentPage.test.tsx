@@ -16,7 +16,7 @@ import {
 import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
-import { signIn, signOut } from '../../test/member'
+import { memberIdOf, signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import OrderSheetPage from '../orders/OrderSheetPage'
 import PaymentPage from './PaymentPage'
@@ -814,7 +814,11 @@ describe('다시 주문하기', () => {
     await clickLink('다시 주문하기')
     await advance(0)
     expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 2 }], orderSource: 'CART' })
+    expect(router.state.location.state).toEqual({
+      items: [{ productId: 1, quantity: 2 }],
+      orderSource: 'CART',
+      memberId: memberIdOf(BUYER),
+    })
     expect(screen.getByText('29,000원 × 2')).toBeTruthy()
 
     await clickPay()
@@ -849,7 +853,7 @@ describe('다시 주문하기', () => {
 
     expect(router.state.location.pathname).toBe(RESULT_PATH)
     expect(router.state.location.state).toEqual({
-      reorder: { items: [{ productId: 1, quantity: 1 }], orderSource: 'CART' },
+      reorder: { items: [{ productId: 1, quantity: 1 }], orderSource: 'CART', memberId: memberIdOf(BUYER) },
     })
   })
 })

@@ -14,7 +14,7 @@ import {
 } from '../../mocks/cart'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { signIn } from '../../test/member'
+import { memberIdOf, signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CartPage from './CartPage'
@@ -327,12 +327,16 @@ describe('고르기', () => {
     expect(selectOf(KNIT).checked).toBe(true)
   })
 
-  it('주문하기는 고른 상품과 수량, 장바구니라는 주문 경로만 주문서에 싣는다', async () => {
+  it('주문하기는 고른 상품과 수량, 장바구니라는 주문 경로, 회원 번호만 주문서에 싣는다', async () => {
     await renderCart()
     await click(selectOf(KNIT))
     await click(button('주문하기'))
 
-    expect(sheetState()).toEqual({ items: [{ productId: 1, quantity: 2 }], orderSource: 'CART' })
+    expect(sheetState()).toEqual({
+      items: [{ productId: 1, quantity: 2 }],
+      orderSource: 'CART',
+      memberId: memberIdOf(BUYER),
+    })
   })
 })
 

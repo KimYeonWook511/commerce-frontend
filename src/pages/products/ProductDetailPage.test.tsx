@@ -16,7 +16,7 @@ import {
 import { createMockOrder } from '../../mocks/orders'
 import { addMockProduct, changeMockProduct, findMockProduct, getMockProduct, getMockProducts, resetMockProducts } from '../../mocks/products'
 import { createQueryClient } from '../../queryClient'
-import { signIn, signOut } from '../../test/member'
+import { memberIdOf, signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
 import ErrorPage from '../ErrorPage'
@@ -191,7 +191,7 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
   })
 
-  it('주문하기는 주문을 만들지 않고 고른 상품·수량과 주문 경로 DIRECT를 state에 담아 주문서를 연다', async () => {
+  it('주문하기는 주문을 만들지 않고 고른 상품·수량과 주문 경로 DIRECT, 회원 번호를 state에 담아 주문서를 연다', async () => {
     const { router } = renderPage('1')
     await advance(0)
     await click('수량 늘리기', 2)
@@ -199,7 +199,11 @@ describe('ProductDetailPage', () => {
     await click('주문하기')
 
     expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 3 }], orderSource: 'DIRECT' })
+    expect(router.state.location.state).toEqual({
+      items: [{ productId: 1, quantity: 3 }],
+      orderSource: 'DIRECT',
+      memberId: memberIdOf('buyer@example.com'),
+    })
     expect(screen.getByText('주문서 화면')).toBeTruthy()
     expect(createMockOrder).not.toHaveBeenCalled()
   })

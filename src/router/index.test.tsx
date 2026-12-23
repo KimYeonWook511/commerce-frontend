@@ -11,7 +11,7 @@ import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
-import { answerAsMember, loginAnswer, signIn, signOut } from '../test/member'
+import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
@@ -50,8 +50,9 @@ const SHEET_PATH = '/order-sheet'
 const DETAIL_PATH = '/products/1'
 const RESULT_PATH = /^\/orders\/\d+\/payments\/[^/]+$/
 
-function renderApp(entry: InitialEntry) {
-  const router = createMemoryRouter(routes, { initialEntries: [entry] })
+/** `entries`는 방문 기록이고 마지막 것을 연다. */
+function renderApp(...entries: InitialEntry[]) {
+  const router = createMemoryRouter(routes, { initialEntries: entries })
   const rendered = render(
     <StrictMode>
       <QueryClientProvider client={createQueryClient()}>
@@ -104,6 +105,14 @@ const expectSettled = () => {
 
 const button = (name: string) => screen.getByRole('button', { name })
 const link = (name: string) => screen.getByRole('link', { name })
+
+/** 로그인 화면에서 로그인한다. */
+const logIn = async (email: string) => {
+  answerWith('/auth/login', loginAnswer(email))
+  fireEvent.change(screen.getByLabelText('이메일'), { target: { value: email } })
+  fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
+  await click(button('로그인'))
+}
 
 const expectProductDetail = (app: Rendered) => {
   expect(pathOf(app)).toBe(DETAIL_PATH)
@@ -394,6 +403,114 @@ describe('재발급의 답이 오지 않는 동안 주문서에서 주문 내역
   })
 })
 
+describe('상품을 고른 뒤 로그인한 회원이 바뀜', () => {
+  const BUYER = 'buyer@example.com'
+  const OTHER_BUYER = 'other@example.com'
+
+  const expectNothingToOrder = (app: Rendered) => {
+    expect(pathOf(app)).toBe(SHEET_PATH)
+    expectSettled()
+    expect(screen.getByText('주문할 상품이 없습니다.')).toBeTruthy()
+    expect(screen.queryByText('오버핏 코튼 티셔츠')).toBeNull()
+    expect(screen.queryByRole('button', { name: '결제하기' })).toBeNull()
+  }
+
+  /** 지금 화면 다음에 주문 내역을 연다. `refreshed`면 그 방문 기록 그대로 새로고침한 것이다. */
+  const moveToOrders = async (app: Rendered, refreshed: boolean) => {
+    if (!refreshed) {
+      await click(link('주문내역'))
+      return app
+    }
+    const { location } = app.router.state
+    app.unmount()
+    const next = renderApp(location, '/orders')
+    await advance(0)
+    return next
+  }
+
+  const switchTo = async (app: Rendered, email: string) => {
+    expect(pathOf(app)).toBe('/orders')
+    await click(button('로그아웃'))
+    expect(pathOf(app)).toBe('/login')
+    await logIn(email)
+  }
+
+  const openSheet = async () => {
+    const app = renderApp(DETAIL_PATH)
+    await advance(0)
+    await click(button('주문하기'))
+    expectOrderSheet(app)
+    return app
+  }
+
+  const openUnpayableResult = async () => {
+    const app = await openCheckout()
+    await choose('주문 만료')
+    expect(pathOf(app)).toMatch(RESULT_PATH)
+    expect(link('다시 주문하기')).toBeTruthy()
+    return app
+  }
+
+  const REFRESHED = [
+    { when: '새로고침 없이', refreshed: false },
+    { when: '새로고침한 뒤', refreshed: true },
+  ]
+
+  it.each(REFRESHED)('$when 다른 회원이 로그인해 뒤로 가면 주문서에 주문할 상품이 없다고 보인다', async ({ refreshed }) => {
+    let app = await moveToOrders(await openSheet(), refreshed)
+    await switchTo(app, OTHER_BUYER)
+    expect(pathOf(app)).toBe('/')
+
+    await go(app.router, -1)
+    expectNothingToOrder(app)
+
+    app = await refresh(app)
+    expectNothingToOrder(app)
+  })
+
+  it.each(REFRESHED)('$when 같은 회원이 다시 로그인해 뒤로 가면 주문서에 상품이 남아 있다', async ({ refreshed }) => {
+    const app = await moveToOrders(await openSheet(), refreshed)
+    await switchTo(app, BUYER)
+    expect(pathOf(app)).toBe('/orders')
+
+    await go(app.router, -1)
+    expectOrderSheet(app)
+  })
+
+  it.each(REFRESHED)('$when 다른 회원이 로그인해 뒤로 가면 결제 결과 화면에 다시 주문하기가 보이지 않는다', async ({ refreshed }) => {
+    const app = await moveToOrders(await openUnpayableResult(), refreshed)
+    await switchTo(app, OTHER_BUYER)
+
+    await go(app.router, -1)
+    expect(pathOf(app)).toMatch(RESULT_PATH)
+    expectSettled()
+    expect(screen.queryByRole('link', { name: '다시 주문하기' })).toBeNull()
+
+    await refresh(app)
+    expectSettled()
+    expect(screen.queryByRole('link', { name: '다시 주문하기' })).toBeNull()
+  })
+
+  it.each(REFRESHED)('$when 같은 회원이 다시 로그인해 뒤로 가면 결제 결과 화면의 다시 주문하기로 주문서를 연다', async ({ refreshed }) => {
+    const app = await moveToOrders(await openUnpayableResult(), refreshed)
+    await switchTo(app, BUYER)
+
+    await go(app.router, -1)
+    expect(pathOf(app)).toMatch(RESULT_PATH)
+    await click(link('다시 주문하기'))
+    expectOrderSheet(app)
+  })
+
+  it('주문서에서 로그인이 끝난 뒤 같은 회원으로 로그인하면 상품이 남은 주문서로 돌아온다', async () => {
+    const app = await openSheet()
+    await click(button('로그아웃'))
+    expect(pathOf(app)).toBe('/login')
+
+    await logIn(BUYER)
+    expectOrderSheet(app)
+  })
+})
+
 describe('주문 내역과 주문 상세 오가기', () => {
   /** 처음부터 있는 주문 가운데 가장 먼저 만든 결제 완료 주문이 1번이다. */
   const FIRST_ORDER_PATH = '/orders/1'
@@ -637,13 +754,6 @@ describe('장바구니 오가기', () => {
 
   const cartLink = () => screen.getByRole('link', { name: /^장바구니(,|$)/ })
   const cartLabel = () => cartLink().getAttribute('aria-label')
-
-  const logIn = async (email: string) => {
-    answerWith('/auth/login', loginAnswer(email))
-    fireEvent.change(screen.getByLabelText('이메일'), { target: { value: email } })
-    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
-    await click(button('로그인'))
-  }
 
   beforeEach(() => {
     fillMockCart(BUYER, [
@@ -1003,7 +1113,11 @@ describe('장바구니 오가기', () => {
 
         await click(link('다시 주문하기'))
         expectSheet(app)
-        expect(app.router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 2 }], orderSource: source })
+        expect(app.router.state.location.state).toEqual({
+          items: [{ productId: 1, quantity: 2 }],
+          orderSource: source,
+          memberId: memberIdOf(BUYER),
+        })
         await pay(app)
 
         await click(cartLink())
