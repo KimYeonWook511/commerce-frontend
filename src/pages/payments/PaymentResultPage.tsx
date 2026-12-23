@@ -14,7 +14,14 @@ const AMOUNT_PARAM = 'amount'
 type Approval = ReturnType<typeof usePaymentApproval>
 
 /** 결과 아래에 다시 결제하는 부분을 두는 상태 */
-const REPAYABLE_VIEWS: readonly PaymentResultView['kind'][] = ['pgUnavailable', 'unconfirmed', 'failed', 'rejected', 'closed']
+const REPAYABLE_VIEWS: readonly PaymentResultView['kind'][] = [
+  'pgUnavailable',
+  'notProcessed',
+  'unconfirmed',
+  'failed',
+  'rejected',
+  'closed',
+]
 
 /** 결제 상태도 승인 요청의 답도 아닌 상태 */
 const NO_ANSWER_VIEWS: readonly PaymentResultView['kind'][] = ['confirming', 'loadFailed', 'notFound']
@@ -30,7 +37,7 @@ const REJECTION_VIEWS = {
 
 /**
  * 승인 요청과 결제 상태 조회의 답으로 보일 상태를 고른다.
- * `READY`면 기록이 결제사 장애인지, 결과를 모르는 결제인지 순서로 본다.
+ * `READY`면 기록이 결제사 장애인지, 처리되지 않음인지, 결과를 모르는 결제인지 순서로 본다.
  * 조회가 계약에 없는 값을 받으면 그 값으로 상태를 바꾸지 않고 이 화면이 앞서 보인 `shown`을 그대로 보인다. 그것도 없을 때만 오류를 던져 오류 화면을 보인다.
  */
 function selectView(approval: Approval, openedAt: number, shown: PaymentResultView | null): PaymentResultView {
@@ -39,6 +46,7 @@ function selectView(approval: Approval, openedAt: number, shown: PaymentResultVi
   if (rejectedCode) return REJECTION_VIEWS[rejectedCode]
 
   const isPgUnavailable = record?.state === 'PG_UNAVAILABLE'
+  const isNotProcessed = record?.state === 'NOT_PROCESSED'
   // 앞서 cache에 남은 결과가 아니라 이 화면을 연 뒤에 받은 답만 쓴다.
   const data = payment.isFetchedAfterMount && payment.dataUpdatedAt >= openedAt ? payment.data : undefined
   if (data) {
@@ -55,13 +63,14 @@ function selectView(approval: Approval, openedAt: number, shown: PaymentResultVi
         return { kind: 'closed' }
       case 'READY':
         if (isPgUnavailable) return { kind: 'pgUnavailable' }
+        if (isNotProcessed) return { kind: 'notProcessed' }
         return isResultUnknown ? { kind: 'unconfirmed' } : { kind: 'ready' }
     }
   }
   if (!payment.isFetchedAfterMount || !payment.isError) return { kind: 'confirming' }
   const failure = classifyPaymentQueryError(payment.error)
   if (failure.kind === 'rejected' && failure.code === 'PAYMENT_NOT_FOUND') return { kind: 'notFound' }
-  if (isResultUnknown || isPgUnavailable) return { kind: 'unconfirmed' }
+  if (isResultUnknown || isPgUnavailable || isNotProcessed) return { kind: 'unconfirmed' }
   if (failure.kind === 'other') {
     if (shown) return shown
     throw payment.error

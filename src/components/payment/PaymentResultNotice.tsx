@@ -7,6 +7,7 @@ import Button from '../ui/Button'
 export type PaymentResultView =
   | { kind: 'confirming' }
   | { kind: 'pgUnavailable' }
+  | { kind: 'notProcessed' }
   | { kind: 'unconfirmed' }
   | { kind: 'succeeded' }
   | { kind: 'pending' }
@@ -35,11 +36,18 @@ const FAILED_WITHOUT_REASON = '결제에 실패했습니다. 다시 결제해 �
 function contentOf(view: PaymentResultView): NoticeContent {
   switch (view.kind) {
     case 'confirming':
-      return { title: '결제 결과를 확인하고 있습니다.', details: [], links: [] }
+      return { title: '결제 결과를 확인하고 있습니다.', details: [], links: [ORDERS_LINK] }
     case 'pgUnavailable':
       return {
         title: '결제사 장애로 결제하지 못했습니다.',
         details: ['이 요청으로는 결제되지 않았고 돈이 빠지지 않았습니다. 다시 보내거나 다시 결제해 주세요.'],
+        links: [ORDERS_LINK],
+        resendable: true,
+      }
+    case 'notProcessed':
+      return {
+        title: '결제 요청이 처리되지 않았습니다.',
+        details: ['로그인이 끊겨 이 요청으로는 결제되지 않았습니다. 다시 보내거나 다시 결제해 주세요.'],
         links: [ORDERS_LINK],
         resendable: true,
       }

@@ -10,15 +10,16 @@ import {
   type QueryKey,
   matchQuery,
 } from '@tanstack/react-query'
-import { MalformedResponseError } from '../api/errors'
+import type { Member } from '../api/auth'
+import { LoginError } from '../api/client'
+import { RequestAbandonedError } from '../api/errors'
 import {
-  PaymentError,
-  classifyApprovalData,
+  approvePayment,
   classifyApprovalError,
   classifyPaymentQueryError,
   classifyStartError,
-  parsePayment,
-  parsePaymentStart,
+  getPayment,
+  startPayment,
   type ApprovalOutcome,
   type Payment,
   type PaymentApproveRequest,
@@ -26,14 +27,7 @@ import {
   type StartFailure,
 } from '../api/payments'
 import { logError } from '../logError'
-import {
-  MOCK_CHECKOUT_CASES,
-  MOCK_PENDING_OUTCOMES,
-  approveMockPayment,
-  createMockPaymentKey,
-  getMockPayment,
-  startMockPayment,
-} from '../mocks/payments'
+import { MOCK_CHECKOUT_CASES, MOCK_PENDING_OUTCOMES, createMockPaymentKey } from '../mocks/payments'
 import { useAuthStore } from '../store/authStore'
 import {
   usePaymentApprovalStore,
@@ -52,37 +46,27 @@ const READY_POLL_WINDOW_MS = 30_000
 export const paymentQueryKey = (email: string | null, paymentNumber: string) =>
   ['payments', email, paymentNumber] as const
 
-const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
+const useMember = () => useAuthStore((state) => state.user)
 
-/** 로그인하지 않은 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
-const signedIn = (email: string | null): string => {
-  if (email === null) throw new PaymentError('UNAUTHORIZED')
-  return email
-}
-
-/** 결제 시작을 기다리던 화면이 사라져 남은 재시도를 보내지 않은 것이다. */
-class StartAbandonedError extends Error {
-  constructor() {
-    super('결제 시작을 기다리던 화면이 사라졌습니다')
-    this.name = 'StartAbandonedError'
-  }
+/** 로그인하지 않았으면 서버로 보내지 않는다. */
+const signedInId = (member: Member | null): number => {
+  if (member === null) throw new LoginError('ended')
+  return member.memberId
 }
 
 export type StartPaymentVariables = PaymentStartRequest & { idempotencyKey: string }
 
-/** 모양이 어긋난 성공 응답은 응답을 못 받은 것과 같이 다시 보낼 수 있다. */
-const toStartFailure = (error: unknown): StartFailure => {
-  if (error instanceof StartAbandonedError) return { kind: 'unknown' }
-  if (error instanceof MalformedResponseError) return { kind: 'retryable' }
-  return classifyStartError(error)
-}
+/** 로그인 오류는 재발급을 다시 보내 보거나 재발급한 뒤의 결과라 저절로 다시 보내지 않는다. */
+const toStartFailure = (error: unknown): StartFailure =>
+  error instanceof LoginError || error instanceof RequestAbandonedError ? { kind: 'unknown' } : classifyStartError(error)
 
 /**
  * 응답을 못 받았거나 `INTERNAL_ERROR`, 계약에 없는 `code`, 모양이 어긋난 성공 응답을 받으면 같은 결제 멱등 키로 3초 간격으로 최대 3번 다시 보낸다.
- * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 남은 재시도를 보내지 않는다.
+ * 로그인이 이어지지 않아 실패한 것은 다시 보내지 않는다.
+ * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 재발급을 기다리던 요청과 남은 재시도를 보내지 않는다.
  */
 export function useStartPayment() {
-  const email = useMemberEmail()
+  const member = useMember()
   const mountedRef = useRef(false)
 
   useEffect(() => {
@@ -93,12 +77,8 @@ export function useStartPayment() {
   }, [])
 
   const mutation = useMutation({
-    mutationFn: async ({ idempotencyKey, ...body }: StartPaymentVariables) => {
-      if (!mountedRef.current) throw new StartAbandonedError()
-      const start = parsePaymentStart(await startMockPayment(signedIn(email), body, idempotencyKey))
-      if (!start) throw new MalformedResponseError()
-      return start
-    },
+    mutationFn: async ({ idempotencyKey, ...body }: StartPaymentVariables) =>
+      startPayment(signedInId(member), body, idempotencyKey, { isWanted: () => mountedRef.current }),
     retry: (failureCount, error) =>
       mountedRef.current && failureCount < RETRY_LIMIT && toStartFailure(error).kind === 'retryable',
     retryDelay: RETRY_DELAY_MS,
@@ -106,14 +86,15 @@ export function useStartPayment() {
   })
 
   const failure = mutation.error ? toStartFailure(mutation.error) : null
+  const isResultUnknown = failure !== null && failure.kind !== 'rejected'
 
   return {
     ...mutation,
     rejectedCode: failure?.kind === 'rejected' ? failure.code : null,
     /** 결제를 시작했는지 확인하지 못했다. */
-    isResultUnknown: failure !== null && failure.kind !== 'rejected',
+    isResultUnknown,
     /** 다음 결제 시작도 같은 결제 멱등 키로 보낸다. */
-    keepIdempotencyKey: failure?.kind === 'retryable',
+    keepIdempotencyKey: isResultUnknown,
   }
 }
 
@@ -144,25 +125,25 @@ const mayRequest = (queryClient: QueryClient, queryKey: QueryKey, deadline: numb
 
 /**
  * 실패한 조회를 TanStack Query의 재시도로 다시 부르면 탭이 가려진 동안 멈추므로 여기서 다시 부른다.
+ * 로그인이 이어지지 않은 것은 재발급을 이미 다시 보내 본 뒤라 여기서 다시 부르지 않는다.
  * 그 밖은 다시 부르지 않고 console에 남긴다. 화면을 그대로 두는 경우에도 남기려고 화면이 아니라 여기서 남긴다.
  * `signal`은 첫 조회가 실패한 뒤에 읽는다. 처음부터 읽으면 개발 모드에서 화면이 두 번 그려질 때 첫 조회가 취소되고 한 번 더 나간다.
  */
 async function fetchPayment(
-  email: string | null,
+  member: Member | null,
   paymentNumber: string,
   context: QueryFunctionContext,
   mayRetry: () => boolean,
 ): Promise<Payment> {
   for (let retries = 0; ; retries++) {
     try {
-      const payment = parsePayment(await getMockPayment(signedIn(email), paymentNumber), paymentNumber)
-      if (!payment) throw new MalformedResponseError()
+      const payment = await getPayment(signedInId(member), paymentNumber)
       if (payment.status !== 'READY') usePaymentApprovalStore.getState().clear(paymentNumber)
       return payment
     } catch (error) {
       const failure = classifyPaymentQueryError(error)
       if (failure.kind === 'other') logError(error)
-      if (retries >= RETRY_LIMIT || failure.kind !== 'failed') throw error
+      if (retries >= RETRY_LIMIT || failure.kind !== 'failed' || error instanceof LoginError) throw error
       await waitFor(RETRY_DELAY_MS, context.signal)
       if (!mayRetry()) throw error
     }
@@ -175,7 +156,8 @@ async function fetchPayment(
  * 30초가 지나면 새로 부르지 않고, 나가 있는 조회의 답은 받는다.
  */
 export function usePayment(paymentNumber: string, enabled: boolean, pollRound: number | null) {
-  const email = useMemberEmail()
+  const member = useMember()
+  const email = member?.email ?? null
   const queryClient = useQueryClient()
   const active = enabled && email !== null
   /** `READY`를 다시 조회하는 30초가 끝나는 때. 다시 조회할 회차가 없으면 `null`이다. */
@@ -185,10 +167,12 @@ export function usePayment(paymentNumber: string, enabled: boolean, pollRound: n
   const query = useQuery({
     queryKey: paymentQueryKey(email, paymentNumber),
     queryFn: (context) =>
-      fetchPayment(email, paymentNumber, context, () => mayRequest(queryClient, context.queryKey, deadlineRef.current)),
+      fetchPayment(member, paymentNumber, context, () => mayRequest(queryClient, context.queryKey, deadlineRef.current)),
     enabled: active,
     staleTime: 0,
     retry: false,
+    // 오프라인이라고 미루면 연결될 때까지 결제 결과를 확인하는 중에 머문다.
+    networkMode: 'always',
     // 이 결과를 그릴 때가 아니라 effect나 callback에서만 읽는 곳도 바뀐 값을 받게 한다.
     notifyOnChangeProps: 'all',
   })
@@ -251,6 +235,8 @@ export const paymentApprovalMutationKey = (email: string | null, paymentNumber: 
 
 interface ApprovalVariables extends PaymentApproveRequest {
   paymentNumber: string
+  /** 보낸 때의 회원 번호. 그사이 회원이 바뀌었으면 보내지 않는다 */
+  memberId: number
   /** 보낸 때의 회원. 응답은 이 회원의 key에만 넣는다 */
   email: string
   /** 결과를 모름 쓰기에 실패해 기록을 지운 채 보냈으면 `null`이다 */
@@ -343,7 +329,9 @@ const refetchCart = async (queryClient: QueryClient, email: string | null) => {
  * `request`는 주소의 결제 키와 결제창 금액이다. 기록이 보낼 차례일 때만 저절로 한 번 보내고, 그 뒤로는 `resend`를 부를 때만 보낸다.
  */
 export function usePaymentApproval(paymentNumber: string, request: PaymentApproveRequest | null) {
-  const email = useMemberEmail()
+  const member = useMember()
+  const memberId = member?.memberId ?? null
+  const email = member?.email ?? null
   const queryClient = useQueryClient()
   const mutationKey = paymentApprovalMutationKey(email, paymentNumber)
   /** 이 화면이 저절로 보낼지 판단한 결제 번호 */
@@ -359,11 +347,8 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
     mutationFn: async (variables: ApprovalVariables): Promise<ApprovalOutcome> => {
       let outcome: ApprovalOutcome
       try {
-        const data = await approveMockPayment(variables.email, variables.paymentNumber, {
-          paymentKey: variables.paymentKey,
-          amount: variables.amount,
-        })
-        outcome = classifyApprovalData(data, variables.paymentNumber)
+        const { memberId, paymentNumber, paymentKey, amount } = variables
+        outcome = { kind: 'status', payment: await approvePayment(memberId, paymentNumber, { paymentKey, amount }) }
       } catch (error) {
         outcome = classifyApprovalError(error)
       }
@@ -383,7 +368,7 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
   /** 결과를 모름 쓰기에 실패하면 저절로는 보내지 않고, 다시 보내기는 기록을 지운 뒤 보낸다. 보내지 못하면 `false`다. */
   const send = useCallback(
     (target: PaymentApproveRequest, byBuyer: boolean): boolean => {
-      if (email === null) return false
+      if (memberId === null || email === null) return false
       const store = approvalStore()
       const marked = store.markUnknown(paymentNumber, target)
       let requestId: string | null = marked.requestId
@@ -392,10 +377,10 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
         requestId = null
       }
       void queryClient.cancelQueries({ queryKey: paymentQueryKey(email, paymentNumber) })
-      mutate({ ...target, paymentNumber, email, requestId, previous: marked.previous?.state ?? null })
+      mutate({ ...target, paymentNumber, memberId, email, requestId, previous: marked.previous?.state ?? null })
       return true
     },
-    [email, mutate, paymentNumber, queryClient],
+    [email, memberId, mutate, paymentNumber, queryClient],
   )
 
   useEffect(() => {
@@ -418,12 +403,16 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
   // 화면에 보일 값이다. 보낼지와 결제사 장애로 바꿀지는 그때 다시 읽어 정한다.
   const record = approvalStore().getRecord(paymentNumber)
   const rejectedCode = outcome?.kind === 'rejected' ? outcome.code : null
+  const isNotProcessed = rejectedCode === null && record?.state === 'NOT_PROCESSED'
   // 이 요청의 거절을 받았으면 기록을 지우지 못했어도 결과를 아는 것이다.
   const isResultUnknown =
     rejectedCode === null &&
     record?.state !== 'PG_UNAVAILABLE' &&
+    !isNotProcessed &&
     (record?.state === 'UNKNOWN' || request !== null || isSending || outcome?.kind === 'unknown')
-  const pollRound = isResultUnknown ? (outcome?.kind === 'unknown' && latest ? latest.id : 0) : null
+  // 결과를 모름이나 처리되지 않음으로 끝난 승인 요청마다 회차를 바꿔 30초를 새로 센다.
+  const endsUnsettled = outcome?.kind === 'unknown' || outcome?.kind === 'notProcessed'
+  const pollRound = isResultUnknown || isNotProcessed ? (endsUnsettled && latest ? latest.id : 0) : null
   const payment = usePayment(paymentNumber, checkedPaymentNumber === paymentNumber && !isSending, pollRound)
 
   // 승인 요청의 답이든 조회든 이 화면이 떠 있는 동안 받은 완료만 본다. 떠난 뒤에 다시 조회하면 다른 화면이 하고 있는 장바구니 조회를 버린다.
@@ -452,7 +441,7 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
     isSending,
     record,
     rejectedCode,
-    /** 결과를 모르는 결제다. 기록이 결제사 장애면 아니다 */
+    /** 결과를 모르는 결제다. 기록이 결제사 장애나 처리되지 않음이면 아니다 */
     isResultUnknown,
     resend,
     /** 다시 보내기에 쓸 결제 키와 금액이 주소, 기록, 이 탭에서 지금 회원이 보낸 승인 요청 가운데 있다 */

@@ -188,14 +188,8 @@ export type ApprovalOutcome =
   | { kind: 'unknown' }
   | { kind: 'rejected'; code: ApprovalRejectionCode }
 
-/** 모양이 어긋난 응답은 결과를 모름이다. */
-export const classifyApprovalData = (data: unknown, paymentNumber: string): ApprovalOutcome => {
-  const payment = parseApprovedPayment(data, paymentNumber)
-  return payment ? { kind: 'status', payment } : { kind: 'unknown' }
-}
-
 /**
- * 응답을 못 받은 것, `INTERNAL_ERROR`, 계약에 없는 `code`는 결과를 모름이다.
+ * 응답을 못 받은 것, 모양이 어긋난 응답, `INTERNAL_ERROR`, 계약에 없는 `code`는 결과를 모름이다.
  * 로그인이 이어지지 않은 것은 보내지 않았거나 서버가 `UNAUTHORIZED`로 답해 결제사를 부르지 않은 때이므로 처리되지 않음이다.
  */
 export const classifyApprovalError = (error: unknown): ApprovalOutcome => {
