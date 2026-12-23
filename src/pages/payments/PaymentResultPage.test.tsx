@@ -15,9 +15,9 @@ import {
   type MockPendingOutcome,
 } from '../../mocks/payments'
 import { changeMockProduct, resetMockProducts } from '../../mocks/products'
-import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { routes } from '../../router'
+import { signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
@@ -96,8 +96,6 @@ const TEXT = {
   loadFailed: '결제 결과를 불러오지 못했습니다.',
   resendFailed: '지금은 결제 결과를 확인할 수 없습니다. 잠시 뒤 다시 눌러 주세요.',
 }
-
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -508,6 +506,7 @@ describe('결과를 모름', () => {
     getPayment.mockResolvedValue(READY)
     for (const answer of answers) {
       localStorage.clear()
+      signIn(BUYER)
       markToSend()
       approve.mockImplementationOnce(answer)
       const { router, unmount } = renderResult({ route: RESULT_WITH_KEY })
@@ -885,6 +884,7 @@ describe('결과별 화면', () => {
     ]
     for (const { setUp, text } of cases) {
       localStorage.clear()
+      signIn(BUYER)
       setUp()
       const { unmount } = renderResult({ route: RESULT_WITH_KEY })
       await advance(0)
@@ -1147,8 +1147,9 @@ describe('다시 결제', () => {
 describe('결제 결과 화면을 다시 엶', () => {
   it('결과를 받은 뒤 뒤로 가기·앞으로 가기·새로고침으로 들어오면 로딩이 끝나고 할 수 있는 동작이 보이며 승인 요청이 다시 나가지 않는다', async () => {
     runMocksAsIs()
-    const { orderId } = await startRealPayment()
+    const { buyer, orderId } = await startRealPayment()
     localStorage.clear()
+    signIn(buyer)
     const { router, unmount } = renderResult({ route: `/orders/${orderId}/payment` })
     await advance(0)
     await click(screen.getByRole('button', { name: '결제하기' }))
@@ -1556,6 +1557,7 @@ describe('결제 상태 조회의 계약에 없는 응답', () => {
     async (_, code, text) => {
       for (const [, respond] of OUTSIDE_CONTRACT) {
         localStorage.clear()
+        signIn(BUYER)
         consoleError.mockClear()
         getPayment.mockReset()
         markToSend()

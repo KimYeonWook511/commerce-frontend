@@ -6,7 +6,7 @@ import { CartError, type Cart } from '../../api/cart'
 import { useRemoveCartItems } from '../../hooks/useCart'
 import { fillMockCart, getMockCart, resetMockCarts } from '../../mocks/cart'
 import { resetMockProducts } from '../../mocks/products'
-import { useAuthStore } from '../../store/authStore'
+import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import Header from './Header'
 
@@ -23,9 +23,6 @@ const getCart = vi.mocked(getMockCart)
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -109,7 +106,7 @@ describe('헤더의 장바구니', () => {
   })
 
   it('로그인하지 않았으면 조회하지 않고, 누르면 돌아올 곳을 싣고 로그인 화면으로 간다', async () => {
-    signIn(null)
+    signOut()
     const { router } = await renderHeader()
     expect(cartLabel()).toBe('장바구니')
     expect(cartLink().textContent).toBe('')
@@ -121,7 +118,7 @@ describe('헤더의 장바구니', () => {
   })
 
   it('보고 있는 동안 로그인하면 수가 보이고, 로그아웃하거나 회원이 바뀌면 앞 회원의 수가 보이지 않는다', async () => {
-    signIn(null)
+    signOut()
     await renderHeader()
 
     act(() => signIn(BUYER))
@@ -133,7 +130,7 @@ describe('헤더의 장바구니', () => {
     await advance(0)
     expect(cartLabel()).toBe('장바구니, 상품 0개')
 
-    act(() => signIn(null))
+    act(() => signOut())
     expect(cartLabel()).toBe('장바구니')
   })
 

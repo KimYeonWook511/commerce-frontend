@@ -15,7 +15,7 @@ import {
 import { startMockPayment } from '../../mocks/payments'
 import { changeMockProduct, findMockProduct, getMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
+import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import PaymentPage from '../payments/PaymentPage'
@@ -58,9 +58,6 @@ const SHEET_PATH = '/order-sheet'
 /** 오버핏 코튼 티셔츠, 29,000원, 재고 50 */
 const SHEET = { items: [{ productId: 1, quantity: 2 }], orderSource: 'DIRECT' }
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -211,7 +208,7 @@ describe('주문서를 엶', () => {
   })
 
   it('로그인하지 않고 열면 로그인 화면으로 가고 요청이 나가지 않는다', async () => {
-    signIn(null)
+    signOut()
     const { router } = await renderSheet()
     await advance(10_000)
 

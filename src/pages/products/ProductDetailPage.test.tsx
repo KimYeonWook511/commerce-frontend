@@ -16,7 +16,7 @@ import {
 import { createMockOrder } from '../../mocks/orders'
 import { addMockProduct, changeMockProduct, findMockProduct, getMockProduct, getMockProducts, resetMockProducts } from '../../mocks/products'
 import { createQueryClient } from '../../queryClient'
-import { useAuthStore } from '../../store/authStore'
+import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
 import ErrorPage from '../ErrorPage'
@@ -82,9 +82,6 @@ const renderPage = (productId: string) =>
       { path: '/login', element: <p>로그인 화면</p> },
     ],
   })
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const click = (name: string, times = 1) =>
   act(() => {
@@ -208,7 +205,7 @@ describe('ProductDetailPage', () => {
   })
 
   it('로그인하지 않았으면 주문하기가 로그인 화면으로 간다', async () => {
-    signIn(null)
+    signOut()
     const { router } = renderPage('1')
     await advance(0)
 
@@ -630,7 +627,7 @@ describe('장바구니 담기', () => {
       await renderRoutes()
       const release = holdNext(addItem)
       await press()
-      act(() => signIn(null))
+      act(() => signOut())
       expect(isSpinning()).toBe(false)
 
       await release()
@@ -646,7 +643,7 @@ describe('장바구니 담기', () => {
       const rendered = await renderRoutes()
       await press()
       expect(alertText()).toContain(ADDED)
-      act(() => signIn(null))
+      act(() => signOut())
       expect(alertText()).toBeNull()
       act(() => signIn(BUYER))
       await advance(0)

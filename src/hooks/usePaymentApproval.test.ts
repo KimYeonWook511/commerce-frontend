@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { PaymentError, type Payment, type PaymentApproveRequest } from '../api/payments'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { createQueryClient } from '../queryClient'
-import { useAuthStore } from '../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../store/paymentApprovalStore'
+import { signIn } from '../test/member'
 import { renderHookWithProviders } from '../test/render'
 import { paymentQueryKey, usePaymentApproval } from './usePayments'
 
@@ -32,8 +32,6 @@ const READY: Payment = { paymentNumber: PAYMENT, status: 'READY' }
 const SUCCEEDED: Payment = { paymentNumber: PAYMENT, status: 'SUCCEEDED' }
 const FAILED: Payment = { paymentNumber: PAYMENT, status: 'FAILED' }
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {

@@ -11,7 +11,7 @@ import {
   resetMockCarts,
 } from '../mocks/cart'
 import { resetMockProducts } from '../mocks/products'
-import { useAuthStore } from '../store/authStore'
+import { signIn, signOut } from '../test/member'
 import { renderHookWithProviders } from '../test/render'
 import {
   useCart,
@@ -47,9 +47,6 @@ const removeItems = vi.mocked(removeMockCartItems)
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -127,7 +124,7 @@ afterEach(() => {
 })
 
 describe('로그인하지 않은 호출', () => {
-  beforeEach(() => signIn(null))
+  beforeEach(() => signOut())
 
   it('조회를 저절로 보내지 않고, 직접 부르면 mock을 부르지 않고 UNAUTHORIZED로 끝난다', async () => {
     const { result } = renderCart()
@@ -471,7 +468,7 @@ describe('담기', () => {
   }
 
   it('로그인하지 않았으면 mock을 부르지 않고 로그인 필요로 끝난다', async () => {
-    signIn(null)
+    signOut()
     const sent = await sendAdd(renderCart())
 
     expect(sent.response).toEqual({ kind: 'unauthorized' })

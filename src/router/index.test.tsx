@@ -10,7 +10,7 @@ import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
-import { useAuthStore } from '../store/authStore'
+import { signIn, signOut } from '../test/member'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
@@ -157,7 +157,7 @@ beforeEach(() => {
   resetMockCarts()
   localStorage.clear()
   vi.useFakeTimers()
-  useAuthStore.setState({ user: { email: 'buyer@example.com', role: 'USER' } })
+  signIn('buyer@example.com')
 })
 
 afterEach(() => {
@@ -388,7 +388,7 @@ describe('주문 내역과 주문 상세 오가기', () => {
   })
 
   it('로그인하지 않고 주문 상세 주소를 열면 주문 상세를 보이지 않는다', async () => {
-    useAuthStore.setState({ user: null })
+    signOut()
     const app = renderApp(FIRST_ORDER_PATH)
     await advance(0)
 
@@ -412,7 +412,7 @@ describe('취소 결과 화면의 주소', () => {
   })
 
   it('로그인하지 않고 주소를 열면 로그인 화면으로 간다', async () => {
-    useAuthStore.setState({ user: null })
+    signOut()
     const app = renderApp(RESULT_PATH_OF_THIRD)
     await advance(0)
 
@@ -580,7 +580,7 @@ describe('장바구니 오가기', () => {
   })
 
   it('로그인하지 않고 헤더의 장바구니를 누르면 로그인 화면으로 가고, 로그인하면 장바구니와 헤더의 수가 보인다', async () => {
-    useAuthStore.setState({ user: null })
+    signOut()
     const app = renderApp('/')
     await advance(0)
     expect(cartLabel()).toBe('장바구니')
@@ -595,7 +595,7 @@ describe('장바구니 오가기', () => {
   })
 
   it('로그인하지 않고 장바구니 주소를 열면 장바구니를 보이지 않는다', async () => {
-    useAuthStore.setState({ user: null })
+    signOut()
     const app = renderApp('/cart')
     await advance(0)
 
@@ -650,7 +650,7 @@ describe('장바구니 오가기', () => {
   })
 
   it('로그인하지 않고 담기를 누르면 로그인한 뒤 그 상품 상세로 돌아오고, 담기는 다시 눌러야 나간다', async () => {
-    useAuthStore.setState({ user: null })
+    signOut()
     const app = renderApp('/products/2')
     await advance(0)
 

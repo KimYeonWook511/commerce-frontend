@@ -15,8 +15,8 @@ import {
 } from '../../mocks/payments'
 import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
+import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import OrderSheetPage from '../orders/OrderSheetPage'
 import PaymentPage from './PaymentPage'
@@ -68,9 +68,6 @@ const ORDER: InProgressOrder = {
 const OTHER_ORDER: InProgressOrder = { ...ORDER, orderId: 8 }
 const START: PaymentStart = { paymentNumber: PAYMENT, status: 'READY', amount: 15000 }
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -421,7 +418,7 @@ describe('주소와 로그인', () => {
   })
 
   it('로그인하지 않고 두 주소를 열면 로그인 화면으로 가고 요청이 나가지 않는다', async () => {
-    signIn(null)
+    signOut()
     for (const route of [PAYMENT_PATH, `${RESULT_PATH}?paymentKey=mock.SUCCEEDED.SUCCEEDED.k&amount=15000`]) {
       const { router, unmount } = renderWithGuard(route)
       await advance(10_000)

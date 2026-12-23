@@ -14,7 +14,7 @@ import {
 } from '../../mocks/cart'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
+import { signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CartPage from './CartPage'
@@ -54,8 +54,6 @@ const FAILED = '장바구니를 불러오지 못했습니다.'
 const EMPTY = '장바구니가 비어 있습니다'
 const CHANGE_UNKNOWN = '바뀌었는지 확인하지 못했습니다. 지금 장바구니를 확인해 주세요.'
 const REMOVE_UNKNOWN = '지워졌는지 확인하지 못했습니다. 지금 장바구니를 확인해 주세요.'
-
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
