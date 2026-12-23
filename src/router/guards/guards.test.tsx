@@ -5,7 +5,7 @@ import { resetMockCarts } from '../../mocks/cart'
 import { getMockOrderHistory, resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import { advance, button, openApp, screenOf } from '../../test/app'
-import { memberIdOf, signIn, signOut } from '../../test/member'
+import { answerAsMember, memberIdOf, signIn, signOut } from '../../test/member'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -24,6 +24,7 @@ beforeEach(() => {
   resetMockOrders()
   resetMockCarts()
   signIn(BUYER)
+  answerAsMember()
 })
 
 afterEach(() => {

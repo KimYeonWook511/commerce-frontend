@@ -10,8 +10,8 @@ import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
-import { answerWith } from '../test/authServer'
-import { loginAnswer, signIn, signOut } from '../test/member'
+import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
+import { answerAsMember, loginAnswer, signIn, signOut } from '../test/member'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
@@ -159,6 +159,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.useFakeTimers()
   signIn('buyer@example.com')
+  answerAsMember()
 })
 
 afterEach(() => {
@@ -321,6 +322,75 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     await choose('완료')
 
     expectSucceeded(app)
+  })
+})
+
+describe('재발급의 답이 오지 않는 동안 주문서에서 주문 내역까지 오가기', () => {
+  beforeEach(() => {
+    handleWith('/auth/reissue', async () => NO_ANSWER)
+  })
+
+  const expectOrders = (app: Rendered) => {
+    expect(pathOf(app)).toBe('/orders')
+    expectSettled()
+    expect(screen.getAllByRole('button', { name: '주문 취소' }).length).toBeGreaterThan(0)
+  }
+
+  /** 재발급을 다시 보내다 끝내 답을 받지 못할 때까지 */
+  const UNTIL_GIVEN_UP = 60_000
+
+  it('뒤로 가기·앞으로 가기를 해도 로그인 화면으로 가지 않고 로딩이 끝난다', async () => {
+    const app = await openCheckout()
+    await go(app.router, -1)
+    expectProductDetail(app)
+    await go(app.router, 1)
+    expectUnpaidOrderNotice(app)
+
+    await click(link('이어서 하기'))
+    await click(button('결제하기'))
+    await choose('완료')
+    expectSucceeded(app)
+    await go(app.router, -1)
+    expect(pathOf(app)).toMatch(/^\/orders\/\d+\/payment$/)
+    expectSettled()
+    await go(app.router, 1)
+    expectSucceeded(app)
+
+    await click(link('주문 내역'))
+    expectOrders(app)
+    await go(app.router, -1)
+    expectSucceeded(app)
+    await go(app.router, 1)
+    expectOrders(app)
+
+    await advance(UNTIL_GIVEN_UP)
+    expectOrders(app)
+  })
+
+  it('화면마다 새로고침해도 로그인 화면으로 가지 않고 로딩이 끝난다', async () => {
+    let app = renderApp(DETAIL_PATH)
+    await advance(0)
+    await click(button('주문하기'))
+    app = await refresh(app)
+    expectOrderSheet(app)
+
+    await click(button('결제하기'))
+    expect(checkout()).toBeTruthy()
+    app = await refresh(app)
+    expectUnpaidOrderNotice(app)
+
+    await click(link('이어서 하기'))
+    await click(button('결제하기'))
+    await choose('완료')
+    app = await refresh(app)
+    expectSucceeded(app)
+
+    await click(link('주문 내역'))
+    app = await refresh(app)
+    expectOrders(app)
+
+    await advance(UNTIL_GIVEN_UP)
+    expectOrders(app)
   })
 })
 

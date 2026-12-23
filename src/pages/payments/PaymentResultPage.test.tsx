@@ -17,7 +17,7 @@ import {
 import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { routes } from '../../router'
-import { signIn } from '../../test/member'
+import { answerAsMember, signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
@@ -1402,6 +1402,7 @@ describe('결제 상태 조회의 계약에 없는 응답', () => {
 
   beforeEach(() => {
     consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answerAsMember()
   })
 
   afterEach(() => {
