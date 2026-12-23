@@ -5,7 +5,6 @@ import { OrderError, type InProgressOrder, type OrderSource } from '../../api/or
 import { CART_PATH } from '../../components/cart/paths'
 import PageLayout from '../../components/layout/PageLayout'
 import InProgressNotice from '../../components/order/InProgressNotice'
-import MockOrderSettings from '../../components/order/MockOrderSettings'
 import { parseOrderSheetState, type OrderSheetState } from '../../components/order/orderSheet'
 import ActionNoticeAlert from '../../components/payment/ActionNoticeAlert'
 import MockCheckout from '../../components/payment/MockCheckout'
@@ -108,7 +107,7 @@ const totalOf = (sheet: OrderSheetState, products: { price: number }[]) =>
 function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
   const products = useProductsByIds(sheet.items.map((item) => item.productId))
   const opening = useInProgressOrder(true, 'none')
-  const requery = useInProgressOrder(false, 'requery')
+  const requery = useInProgressOrder(false)
   const createOrder = useCreateOrder()
   const abandon = useAbandonOrder()
   const starter = usePaymentStarter()
@@ -139,9 +138,9 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     setCheck(!opening.isError && opening.data ? { kind: 'found', order: opening.data } : { kind: 'none' })
   }
   if (check.kind === 'requeryFailed' && requery.isOther) throw requery.error
-  // 계약에 없는 값을 받았으면 짐작해 결제창을 열지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
-  if (createOrder.isOther || createOrder.rejectedCode === 'UNAUTHORIZED') throw createOrder.error
-  if (abandon.isOther || abandon.rejectedCode === 'UNAUTHORIZED') throw abandon.error
+  // 계약에 없는 값을 받았으면 짐작해 결제창을 열지 않고 오류 화면을 보인다.
+  if (createOrder.isOther) throw createOrder.error
+  if (abandon.isOther) throw abandon.error
 
   const renewKey = () => {
     sentKeyRef.current.renew = true
@@ -372,8 +371,6 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
           <span>{total.toLocaleString()}원</span>
         </div>
       </section>
-
-      <MockOrderSettings />
 
       <div className="flex flex-col gap-3">
         {shownNotice && <ActionNoticeAlert notice={shownNotice} />}

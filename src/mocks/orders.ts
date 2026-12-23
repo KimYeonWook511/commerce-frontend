@@ -24,47 +24,7 @@ const MAX_PAGE_SIZE = 50
 /** 사람이 처리해야 하는 환불이 아니면 연 뒤 이만큼 지나 환불 완료가 된다. */
 export const MOCK_REFUND_MS = 10_000
 
-export const MOCK_PAYMENT_DEADLINES = [
-  { id: 'ONE_MINUTE', label: '1분', ms: 60_000 },
-  { id: 'SIXTY_MINUTES', label: '60분', ms: 3_600_000 },
-] as const
-
-export type MockPaymentDeadlineId = (typeof MOCK_PAYMENT_DEADLINES)[number]['id']
-
-/** 정상이 아니면 상품을 판정할 차례가 된 주문 생성에서 첫 상품을 그 결과가 나오게 바꾼다. */
-export const MOCK_ORDER_OUTCOMES = [
-  { id: 'NORMAL', label: '정상' },
-  { id: 'NOT_ORDERABLE', label: '살 수 없는 상품' },
-  { id: 'OUT_OF_STOCK', label: '재고 부족' },
-  { id: 'AMOUNT_CHANGED', label: '가격 바뀜' },
-] as const
-
-export type MockOrderOutcomeId = (typeof MOCK_ORDER_OUTCOMES)[number]['id']
-
-export interface MockOrderOptions {
-  paymentDeadline: MockPaymentDeadlineId
-  orderOutcome: MockOrderOutcomeId
-}
-
-const DEFAULT_OPTIONS: MockOrderOptions = { paymentDeadline: 'SIXTY_MINUTES', orderOutcome: 'NORMAL' }
-
-let options: MockOrderOptions = DEFAULT_OPTIONS
-const optionListeners = new Set<() => void>()
-
-/** 고를 때마다 새 객체라 구독하는 쪽이 바뀐 것을 비교로 안다. */
-export const getMockOrderOptions = (): MockOrderOptions => options
-
-export function setMockOrderOptions(change: Partial<MockOrderOptions>): void {
-  options = { ...options, ...change }
-  for (const listener of optionListeners) listener()
-}
-
-export function subscribeMockOrderOptions(listener: () => void): () => void {
-  optionListeners.add(listener)
-  return () => {
-    optionListeners.delete(listener)
-  }
-}
+const PAYMENT_DEADLINE_MS = 3_600_000
 
 export interface MockRefund {
   /** 금액(원) */
@@ -100,7 +60,7 @@ export interface MockOrder {
   idempotencyKey: string | null
   /** 만든 시각(밀리초) */
   createdAt: number
-  /** 만들 때 고른 mock 결제 기한(밀리초) */
+  /** 결제 기한(밀리초) */
   paymentDeadlineMs: number
   orderSource: OrderSource
   /** 주문 생성에 실린 순서 */
@@ -218,7 +178,7 @@ const seedOrder = (memberEmail: string, seed: (typeof SEED_ORDERS)[number], crea
     memberEmail,
     idempotencyKey: null,
     createdAt,
-    paymentDeadlineMs: MOCK_PAYMENT_DEADLINES[1].ms,
+    paymentDeadlineMs: PAYMENT_DEADLINE_MS,
     orderSource: 'DIRECT',
     items,
     totalPrice,
@@ -242,12 +202,11 @@ const ordersOf = (email: string): MockOrder[] => {
 
 const allOrders = (): MockOrder[] => [...ordersByMember.values()].flat()
 
-/** 테스트가 주문과 mock 설정을 처음 상태로 되돌린다. */
+/** 테스트가 주문을 처음 상태로 되돌린다. */
 export function resetMockOrders(): void {
   ordersByMember.clear()
   lastOrderId = 0
   lastOrderItemId = 0
-  options = DEFAULT_OPTIONS
 }
 
 /** 요청한 회원의 주문이다. 남의 주문은 없는 것과 같다. */
@@ -476,24 +435,6 @@ const toCreatedOrder = (order: MockOrder): CreatedOrder => ({
   status: mockOrderStatus(order),
 })
 
-/** 재고 수량은 바꾸지 않는다. */
-const applyOrderOutcome = (productId: number) => {
-  const product = findMockProduct(productId)
-  if (!product) return
-  switch (options.orderOutcome) {
-    case 'NOT_ORDERABLE':
-      changeMockProduct(productId, { status: 'STOPPED' })
-      return
-    case 'OUT_OF_STOCK':
-      changeMockProduct(productId, { status: 'SOLD_OUT' })
-      return
-    case 'AMOUNT_CHANGED':
-      changeMockProduct(productId, { price: product.price + 1000 })
-      return
-    default:
-  }
-}
-
 /**
  * 주문 생성을 받을 때의 판정 순서로 따진다. 로그인 확인은 mock에서 하지 않는다.
  * 거부하면 재고와 주문 멱등 키를 바꾸지 않는다.
@@ -514,7 +455,6 @@ export async function createMockOrder(
   }
   if (memberOrders.some(isInProgress)) throw new OrderError('ORDER_IN_PROGRESS')
 
-  applyOrderOutcome(body.items[0].productId)
   const lines = body.items.map(({ productId, quantity }) => ({ product: findMockProduct(productId), quantity }))
   const orderable = lines.filter(
     (line): line is { product: MockProduct; quantity: number } =>
@@ -535,13 +475,12 @@ export async function createMockOrder(
   for (const { product, quantity } of orderable) {
     changeMockProduct(product.productId, { stockQuantity: (product.stockQuantity ?? 0) - quantity })
   }
-  const deadline = MOCK_PAYMENT_DEADLINES.find((d) => d.id === options.paymentDeadline) ?? MOCK_PAYMENT_DEADLINES[1]
   const order: MockOrder = {
     orderId: ++lastOrderId,
     memberEmail: email,
     idempotencyKey,
     createdAt: Date.now(),
-    paymentDeadlineMs: deadline.ms,
+    paymentDeadlineMs: PAYMENT_DEADLINE_MS,
     orderSource: body.orderSource,
     items: items.map(toOrderItem),
     totalPrice,
