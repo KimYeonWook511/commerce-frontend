@@ -1,0 +1,126 @@
+{
+  "spec": "F04-v5-product-api",
+  "exported_at": "2026-12-23T19:57:32.969365+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-23T18:46:47.876274+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": false
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "product-api",
+          "status": "completed",
+          "summary": "src/api/products.ts의 getProducts({keyword,sort,page})·getProduct(productId)가 토큰·쿠키 없이 10초 제한으로 상품을 조회하고, 응답을 검사해 실패를 ProductQueryError.failure(failed·notFound·invalid{keywordReason}·other)로 던진다. mock 상품의 Product 타입은 src/mocks/products.ts로 옮겼고 화면과 hook은 아직 mock 상품을 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T18:27:22.160876+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 공통 처리로 넘긴 예외는 없다(common-handling-checks.md에 추가한 항목 없음). 설계에 적히지 않은 세부 두 가지: 빈 문자열이거나 문자열이 아닌 code는 src/api/auth.ts처럼 code가 없는 것으로 보아 failed로 가른다. api는 other를 console에 남기지 않으므로 다음 step의 hook이 logError로 남겨야 한다. src/hooks/useProducts.test.ts는 Product 타입을 가져오는 import만 바꿨고 단언은 그대로다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "product-list",
+          "status": "completed",
+          "summary": "상품 목록이 서버의 상품을 검색·정렬·페이지로 보인다. useProducts(conditions)는 failure·reload를 돌려주고, 재시도·networkMode·other 기록은 useProducts.ts의 serverQuery(send)에 있어 상세 조회도 쓸 수 있다. src/components/product/에 ProductImage(감싼 자리를 채움)·ProductSearchForm·Pagination·productList.ts(PRODUCT_LIST_PATH, ProductDetailState.listSearch는 '?'부터 뒤)가 있고, 테스트용 src/test/products.ts에 summaryOf·productListAnswer·answerProductList가 있으며, 가짜 서버의 handler는 받은 요청을 인자로 받는다. 상세와 주문서는 아직 mock 상품이다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T18:34:59.252029+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "(1) 제목·카테고리와 무관한 기존 단언 3곳을 고쳤다. 목록이 이제 요청을 보내 그대로 둘 수 없었다: AuthRoot.test의 ’보내지 않는다’는 전체 요청 0건에서 재발급 0건으로, LoginPage·SignupPage.test의 ’적은 그대로 보낸다’는 POST 요청만 비교한다. (2) 다음 step이 만들 src/test/products.ts를 목록 응답 도우미로 먼저 만들었으니 다음 step은 여기에 더하면 된다. (3) 정렬에서 ’최신순’을 직접 고르면 고른 값으로 보고 sort=LATEST를 주소와 요청에 싣는다. …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "product-detail",
+          "status": "completed",
+          "summary": "상품 상세가 서버의 상품을 보인다. useProduct(productId)는 failure·reload를 돌려주고 번호가 NaN이면 보내지 않으며, 품절은 soldOut만 따라 수량·주문하기·담기를 막고, 조회가 실패하거나 다시 불러오는 동안에도 담기의 안내가 남는다. src/components/product/에 productIdOf(productIdParam.ts)와 listPathOf(productList.ts)가 있고, 테스트용 src/test/products.ts에 detailOf·productDetailAnswer·PRODUCT_NOT_FOUND·mockProductAnswer·answerMockProducts(...번호)가 있다. useProductsByIds는 아직 mock 상품을 query key ['mockProduct', productId]로 조회한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T18:40:15.988405+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "SignupPage 테스트 하나는 단언의 대상을 바꿨다. 상세가 GET을 보내게 되어 보낸 요청 전체를 세던 단언이 깨져 POST만 세게 했고, 저절로 다시 가입하지 않는지 보는 뜻은 그대로다. 목록과 상세를 오가는 확인은 src/router/index.test.tsx가 아니라 ProductDetailPage.test.tsx에서 앱의 실제 경로로 그려 확인한다. 설계에 없는 예외는 없어 common-handling-checks.md에 적은 것이 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "order-sheet-products",
+          "status": "completed",
+          "summary": "주문서가 상품을 서버에서 받고, 상품 조회가 실패해도 진행 중인 주문·결제와 그 안내를 가리지 않는다. useProductsByIds는 useProduct와 같은 query(['product', productId])를 쓰며 isFetching·otherError를 더 돌려주고, mock 상품 조회 함수·카테고리·isNotFoundResponse는 없다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T18:46:43.559946+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "결제창을 ’결제하는 중’의 기준으로 삼으면, 인증을 마쳐 결제창이 닫히고 결제 결과 화면으로 옮겨 가기 직전에 계약 밖 응답의 오류를 던져 React가 복구 오류를 보고했다. 그래서 ’결제 쪽 안내가 아직 없음’을 기준으로 바꾸고 결제창을 스스로 닫을 때만 notice를 비운다(OrderSheetPage의 handleClose). usePaymentStarter와 주문 멱등 키 코드는 고치지 않았다. 기존 테스트 ’결제창이 떠 있는 동안 상품 조회 실패’는 지우고, 실패 종류별 테스트로 나눠 같은 단언을 옮겼다. 본문 없는 4xx를…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
