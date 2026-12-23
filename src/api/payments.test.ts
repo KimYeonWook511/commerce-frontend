@@ -8,7 +8,6 @@ import {
   PAYMENT_ERROR_CODES,
   PaymentError,
   approvePayment,
-  classifyApprovalData,
   classifyApprovalError,
   classifyPaymentQueryError,
   classifyStartError,
@@ -219,43 +218,6 @@ describe('classifyPaymentQueryError', () => {
 
   it('모양이 어긋난 성공 응답은 그 밖이다', () => {
     expect(classifyPaymentQueryError(new MalformedResponseError())).toEqual({ kind: 'other' })
-  })
-})
-
-describe('classifyApprovalData', () => {
-  it.each(['PENDING', 'SUCCEEDED', 'EXPIRED'])('결제 번호가 같은 %s는 그 상태다', (status) => {
-    expect(classifyApprovalData({ paymentNumber: PAYMENT_NUMBER, status }, PAYMENT_NUMBER)).toEqual({
-      kind: 'status',
-      payment: { paymentNumber: PAYMENT_NUMBER, status },
-    })
-  })
-
-  it('FAILED는 거절 사유와 함께 그 상태다', () => {
-    expect(
-      classifyApprovalData({ paymentNumber: PAYMENT_NUMBER, status: 'FAILED', failureReason: '잔액 부족' }, PAYMENT_NUMBER),
-    ).toEqual({
-      kind: 'status',
-      payment: { paymentNumber: PAYMENT_NUMBER, status: 'FAILED', failureReason: '잔액 부족' },
-    })
-  })
-
-  it('REJECTED는 돌려줄 금액과 함께 그 상태다', () => {
-    expect(
-      classifyApprovalData({ paymentNumber: PAYMENT_NUMBER, status: 'REJECTED', refundAmount: 5000 }, PAYMENT_NUMBER),
-    ).toEqual({
-      kind: 'status',
-      payment: { paymentNumber: PAYMENT_NUMBER, status: 'REJECTED', refundAmount: 5000 },
-    })
-  })
-
-  it.each([
-    ['상태가 READY다', { paymentNumber: PAYMENT_NUMBER, status: 'READY' }],
-    ['상태가 계약의 값이 아니다', { paymentNumber: PAYMENT_NUMBER, status: 'APPROVED' }],
-    ['REJECTED인데 돌려줄 금액이 없다', { paymentNumber: PAYMENT_NUMBER, status: 'REJECTED' }],
-    ['결제 번호가 요청한 것과 다르다', { paymentNumber: 'pay_other1', status: 'SUCCEEDED' }],
-    ['본문이 없다', null],
-  ])('%s면 결과를 모름이다', (_, data) => {
-    expect(classifyApprovalData(data, PAYMENT_NUMBER)).toEqual({ kind: 'unknown' })
   })
 })
 

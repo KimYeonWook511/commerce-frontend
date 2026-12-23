@@ -5,6 +5,7 @@ import PaymentResultNotice, { type PaymentResultView } from './PaymentResultNoti
 const VIEWS: PaymentResultView[] = [
   { kind: 'confirming' },
   { kind: 'pgUnavailable' },
+  { kind: 'notProcessed' },
   { kind: 'unconfirmed' },
   { kind: 'succeeded' },
   { kind: 'pending' },

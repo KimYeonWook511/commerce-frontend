@@ -7,28 +7,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
 import { addMockCartItem, fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
 import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
-import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { changeMockProduct, findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
-import { answerMockOrders } from '../test/orders'
+import {
+  APPROVE_PAYMENT,
+  answerMockOrders,
+  answerMockPayments,
+  approveInMock,
+  approveRequests,
+  paymentRequests,
+  queriedNumbers,
+} from '../test/orders'
 import { answerMockProducts, answerProductList, detailOf, productDetailAnswer } from '../test/products'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useProducts')>()
   return { ...actual, useProduct: vi.fn(actual.useProduct) }
-})
-
-// 승인 요청을 붙잡아 응답을 기다리는 동안 화면을 오갈 수 있게 한다.
-vi.mock('../mocks/payments', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../mocks/payments')>()
-  return {
-    ...actual,
-    approveMockPayment: vi.fn(actual.approveMockPayment),
-    getMockPayment: vi.fn(actual.getMockPayment),
-  }
 })
 
 vi.mock('../mocks/cart', async (importOriginal) => {
@@ -43,8 +40,6 @@ vi.mock('../mocks/cart', async (importOriginal) => {
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
-const approve = vi.mocked(approveMockPayment)
-const getPayment = vi.mocked(getMockPayment)
 const getCart = vi.mocked(getMockCart)
 const addItem = vi.mocked(addMockCartItem)
 
@@ -171,12 +166,11 @@ beforeEach(() => {
   answerProductList()
   answerMockProducts(1, 2, 3)
   answerMockOrders()
+  answerMockPayments()
 })
 
 afterEach(() => {
   vi.mocked(useProduct).mockReset()
-  approve.mockReset()
-  getPayment.mockReset()
   getCart.mockReset()
   addItem.mockReset()
   vi.useRealTimers()
@@ -240,10 +234,9 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
-    const actualApprove = approve.getMockImplementation()!
-    approve.mockImplementationOnce(async (...args) => {
+    answerWith(APPROVE_PAYMENT, async (request) => {
       await held
-      return actualApprove(...args)
+      return approveInMock(request)
     })
     const app = await openCheckout()
 
@@ -261,11 +254,11 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     })
     await advance(0)
     expectSucceeded(app)
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
   })
 
   it('승인 요청의 응답을 기다리는 중에 새로고침하면 승인 요청을 다시 보내지 않고 로딩이 끝나 다시 보내기가 보인다', async () => {
-    approve.mockImplementationOnce(() => new Promise(() => {}))
+    answerWith(APPROVE_PAYMENT, () => new Promise(() => {}))
     let app = await openCheckout()
     await choose('완료')
     expect(screen.getByText('결제 결과를 확인하고 있습니다.')).toBeTruthy()
@@ -273,7 +266,7 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     app = await refresh(app)
     expectSettled()
     expect(screen.getByText('결제 결과를 아직 확인하지 못했습니다.')).toBeTruthy()
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
 
     await click(button('다시 보내기'))
     expectSucceeded(app)
@@ -292,7 +285,7 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
 
     app = await refresh(app)
     expectSucceeded(app)
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
   })
 
   it('결제창을 닫은 뒤 뒤로 가기·앞으로 가기·새로고침을 하면 로딩이 끝나고 결제하지 않은 주문을 이어서 하거나 새로 할 수 있다', async () => {
@@ -582,7 +575,7 @@ describe('주문 내역과 주문 상세 오가기', () => {
 
     await go(app.router, -1)
     expectSucceeded(app)
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
   })
 
   it('주문 상세의 주소는 결제 화면과 결제 결과 화면의 주소와 겹치지 않는다', async () => {
@@ -712,12 +705,12 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
 
     await advance(HOUR + 60_000)
     expectPending(app)
-    const calls = getPayment.mock.calls.length
+    const calls = paymentRequests().length
     expect(calls).toBeGreaterThan(HOUR / 3_000)
 
     await advance(3_000)
-    expect(getPayment).toHaveBeenCalledTimes(calls + 1)
-    expect(getPayment).toHaveBeenLastCalledWith('buyer@example.com', paymentNumber)
+    expect(paymentRequests()).toHaveLength(calls + 1)
+    expect(queriedNumbers().at(-1)).toBe(paymentNumber)
     expectPending(app)
 
     await click(link('주문 내역'))
@@ -732,7 +725,7 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
 
     await click(link('결제 결과 보기'))
     expectPending(app)
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
   })
 
   it('뒤로 가기·앞으로 가기·새로고침, 주문 내역에 갔다 돌아오기 뒤에도 로딩이 끝나 확인 중과 주문 내역 링크가 보이고 승인 요청이 다시 나가지 않으며, 뒤로 가기를 거듭 누르면 결제 화면 밖으로 나간다', async () => {
@@ -761,7 +754,7 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
 
     app = await refresh(app)
     expectPending(app)
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
   })
 })
 
@@ -1025,10 +1018,9 @@ describe('장바구니 오가기', () => {
       const held = new Promise<void>((resolve) => {
         release = resolve
       })
-      const actualApprove = approve.getMockImplementation()!
-      approve.mockImplementationOnce(async (...args) => {
+      answerWith(APPROVE_PAYMENT, async (request) => {
         await held
-        return actualApprove(...args)
+        return approveInMock(request)
       })
       return async () => {
         await act(async () => {
@@ -1336,7 +1328,7 @@ describe('장바구니 오가기', () => {
       expectSucceeded(app)
       await go(app.router, 1)
       expectOrders(app)
-      expect(approve).toHaveBeenCalledTimes(1)
+      expect(approveRequests()).toHaveLength(1)
     })
 
     it('상품 상세부터 주문 내역까지 화면마다 새로고침해도 로딩이 끝나 이어서 주문하고 결제할 수 있다', async () => {
@@ -1375,7 +1367,7 @@ describe('장바구니 오가기', () => {
       expectOrders(app)
       await click(cartLink())
       expectCart(app, [[PANTS, 1]])
-      expect(approve).toHaveBeenCalledTimes(1)
+      expect(approveRequests()).toHaveLength(1)
     })
 
     const alertLinks = () => within(screen.getByRole('alert')).getAllByRole('link')

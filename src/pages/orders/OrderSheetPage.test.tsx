@@ -3,7 +3,7 @@ import { focusManager, notifyManager, onlineManager, type QueryClient } from '@t
 import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
-import { PaymentError, type PaymentStart } from '../../api/payments'
+import { type PaymentStartRequest } from '../../api/payments'
 import {
   abandonMockOrder,
   createMockOrder,
@@ -13,7 +13,6 @@ import {
   resetMockOrders,
 } from '../../mocks/orders'
 import { fillMockCart, resetMockCarts } from '../../mocks/cart'
-import { startMockPayment } from '../../mocks/payments'
 import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
@@ -24,11 +23,13 @@ import {
   ABANDON_ORDER,
   CREATE_ORDER,
   IN_PROGRESS_ORDER,
+  START_PAYMENT,
   abandonInMock,
   abandonRequests,
   abandonedIdOf,
   abandonedOrderAnswer,
   answerMockOrders,
+  answerMockPayments,
   createInMock,
   createRequests,
   createdOrderAnswer,
@@ -36,6 +37,11 @@ import {
   inProgressRequests,
   orderErrorAnswer,
   orderKeys,
+  paymentAnswer,
+  paymentErrorAnswer,
+  paymentKeys,
+  startInMock,
+  startRequests,
 } from '../../test/orders'
 import { PRODUCT_NOT_FOUND, answerMockProducts, detailOf, productDetailAnswer } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
@@ -45,16 +51,8 @@ import PaymentResultPage from '../payments/PaymentResultPage'
 import ProductDetailPage from '../products/ProductDetailPage'
 import OrderSheetPage from './OrderSheetPage'
 
-// 기본은 mock 그대로 돌고, 테스트마다 응답을 바꾸거나 불린 횟수와 인자를 본다.
-vi.mock('../../mocks/payments', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/payments')>()
-  return { ...actual, startMockPayment: vi.fn(actual.startMockPayment) }
-})
-
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
-
-const startPayment = vi.mocked(startMockPayment)
 
 const BUYER = 'buyer@example.com'
 const BUYER_ID = memberIdOf(BUYER)
@@ -67,7 +65,6 @@ const SERVER_ERROR: Answer = { status: 500, body: { code: 'INTERNAL_ERROR', mess
 const MALFORMED = productDetailAnswer(detailOf(1, { price: 0 }))
 /** 60분 결제 기한이 지날 때까지 */
 const PAST_DEADLINE = 3_601_000
-const LOST = () => new Error('응답을 받지 못했습니다')
 
 const ROUTES: RouteObject[] = [
   {
@@ -188,9 +185,9 @@ const alertBox = () => screen.getByRole('alert')
 /** 주문 생성에 실린 주문 멱등 키 */
 const orderKeyOf = (index: number) => orderKeys()[index]
 /** 결제 시작에 실린 결제 멱등 키 */
-const paymentKeyOf = (index: number) => startPayment.mock.calls[index][2]
+const paymentKeyOf = (index: number) => paymentKeys()[index]
 /** 결제 시작에 실린 주문 번호 */
-const paidOrderIdOf = (index: number) => startPayment.mock.calls[index][1].orderId
+const paidOrderIdOf = (index: number) => (startRequests()[index].body as PaymentStartRequest).orderId
 
 const productRequests = () => sentRequests().filter(({ url }) => url.endsWith(PRODUCT))
 const abandonedIds = () => abandonRequests().map(abandonedIdOf)
@@ -216,11 +213,11 @@ beforeEach(() => {
   resetMockCarts()
   vi.useFakeTimers()
   localStorage.clear()
-  startPayment.mockReset()
   signIn(BUYER)
   answerAsMember()
   answerMockProducts(1)
   answerMockOrders()
+  answerMockPayments()
 })
 
 afterEach(() => {
@@ -365,7 +362,8 @@ describe('결제하기', () => {
     })
     expect(orderKeyOf(0)).toEqual(expect.any(String))
     const created = await getMockInProgressOrder(BUYER)
-    expect(startPayment).toHaveBeenCalledWith(BUYER, { orderId: created?.orderId, provider: 'TOSSPAYMENTS' }, expect.any(String))
+    expect(startRequests().map(({ body }) => body)).toEqual([{ orderId: created?.orderId, provider: 'TOSSPAYMENTS' }])
+    expect(paymentKeyOf(0)).toEqual(expect.any(String))
     expect(within(checkout()!).getByText('58,000원')).toBeTruthy()
     expect(within(checkout()!).getByText('오버핏 코튼 티셔츠')).toBeTruthy()
     expect(stockOf(1)).toBe(48)
@@ -426,7 +424,7 @@ describe('결제하기', () => {
     await advance(0)
 
     expect(createRequests()).toHaveLength(1)
-    expect(startPayment).toHaveBeenCalledTimes(1)
+    expect(startRequests()).toHaveLength(1)
     expect(checkout()).toBeTruthy()
   })
 })
@@ -446,7 +444,7 @@ describe('주문 생성의 결과를 모름', () => {
     expect(alertBox().textContent).toContain('주문했는지 확인하지 못했습니다.')
     expect(within(alertBox()).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
     expect(checkout()).toBeNull()
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
 
     await clickPay()
     expect(createRequests()).toHaveLength(5)
@@ -516,7 +514,7 @@ describe('주문 생성의 결과를 모름', () => {
     await advance(1)
     expect(createRequests()).toHaveLength(4)
     expect(alertBox().textContent).toContain('주문했는지 확인하지 못했습니다.')
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
 
     await clickPay()
 
@@ -556,7 +554,7 @@ describe('주문 생성의 거부', () => {
     expect(alertBox().textContent).toContain(message)
     if (link) expect(within(alertBox()).getByRole('link', { name: link }).getAttribute('href')).toBe('/')
     expect(checkout()).toBeNull()
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
     expect(payButton()).toBeTruthy()
   })
 
@@ -609,7 +607,7 @@ describe('주문 생성의 거부', () => {
     expect(alertBox().textContent).toContain('이미 결제된 주문입니다.')
     expect(within(alertBox()).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
     expect(checkout()).toBeNull()
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
 
     await clickPay()
     expect(orderKeyOf(1)).not.toBe(orderKeyOf(0))
@@ -660,15 +658,12 @@ describe('주문 생성의 거부', () => {
 
 describe('결제 시작의 결과', () => {
   it('결과를 모르면 결제 화면과 같은 안내가 보이고, 다시 누르면 같은 주문 멱등 키와 같은 결제 멱등 키로 보낸다', async () => {
-    startPayment.mockRejectedValueOnce(LOST())
-    startPayment.mockRejectedValueOnce(LOST())
-    startPayment.mockRejectedValueOnce(LOST())
-    startPayment.mockRejectedValueOnce(LOST())
+    answerWith(START_PAYMENT, disconnect, disconnect, disconnect, disconnect)
     await renderSheet()
     await clickPay()
     await advance(9_000)
 
-    expect(startPayment).toHaveBeenCalledTimes(4)
+    expect(startRequests()).toHaveLength(4)
     expect(alertBox().textContent).toContain('결제를 시작했는지 확인하지 못했습니다.')
     expect(checkout()).toBeNull()
 
@@ -681,27 +676,27 @@ describe('결제 시작의 결과', () => {
   })
 
   it.each([
-    ['계약에 없는 code', () => Promise.reject(new PaymentError('SOMETHING_NEW'))],
-    ['다른 요청에만 있는 code', () => Promise.reject(new PaymentError('PAYMENT_PG_UNAVAILABLE'))],
-    ['결제 번호가 없는 성공 응답', () => Promise.resolve<PaymentStart>({ paymentNumber: '', status: 'READY', amount: 58000 })],
-    ['결제 금액이 양수가 아닌 성공 응답', () => Promise.resolve<PaymentStart>({ paymentNumber: 'pay_x', status: 'READY', amount: 0 })],
+    ['계약에 없는 code', async () => paymentErrorAnswer('SOMETHING_NEW')],
+    ['다른 요청에만 있는 code', async () => paymentErrorAnswer('PAYMENT_PG_UNAVAILABLE')],
+    ['결제 번호가 없는 성공 응답', async () => paymentAnswer({ paymentNumber: '', status: 'READY', amount: 58000 })],
+    ['결제 금액이 양수가 아닌 성공 응답', async () => paymentAnswer({ paymentNumber: 'pay_x', status: 'READY', amount: 0 })],
     [
       '계약의 상태값이 아닌 성공 응답',
-      () => Promise.resolve({ paymentNumber: 'pay_x', status: 'DONE', amount: 58000 } as unknown as PaymentStart),
+      async () => paymentAnswer({ paymentNumber: 'pay_x', status: 'DONE', amount: 58000 }),
     ],
   ])('%s를 받으면 결제창을 열지 않고 같은 키로 3초 간격으로 3번 다시 보낸 뒤 안내하고, 다시 누르면 같은 주문 멱등 키와 같은 결제 멱등 키로 보낸다', async (_, respond) => {
-    for (let i = 0; i < 4; i++) startPayment.mockImplementationOnce(respond)
+    for (let i = 0; i < 4; i++) answerWith(START_PAYMENT, respond)
     await renderSheet()
     await clickPay()
-    expect(startPayment).toHaveBeenCalledTimes(1)
+    expect(startRequests()).toHaveLength(1)
     await advance(2_999)
-    expect(startPayment).toHaveBeenCalledTimes(1)
+    expect(startRequests()).toHaveLength(1)
     await advance(1)
-    expect(startPayment).toHaveBeenCalledTimes(2)
+    expect(startRequests()).toHaveLength(2)
     await advance(6_000)
-    expect(startPayment).toHaveBeenCalledTimes(4)
+    expect(startRequests()).toHaveLength(4)
     await advance(30_000)
-    expect(startPayment).toHaveBeenCalledTimes(4)
+    expect(startRequests()).toHaveLength(4)
 
     expect(checkout()).toBeNull()
     expect(alertBox().textContent).toContain('결제를 시작했는지 확인하지 못했습니다.')
@@ -709,14 +704,14 @@ describe('결제 시작의 결과', () => {
 
     await clickPay()
 
-    expect(startPayment).toHaveBeenCalledTimes(5)
+    expect(startRequests()).toHaveLength(5)
     expect(orderKeyOf(1)).toBe(orderKeyOf(0))
     expect(new Set([0, 1, 2, 3, 4].map(paymentKeyOf)).size).toBe(1)
     expect(checkout()).toBeTruthy()
   })
 
   it('결과를 모른 뒤 결제할 주문이 바뀌면 새 결제 멱등 키로 보낸다', async () => {
-    startPayment.mockRejectedValue(LOST())
+    handleWith(START_PAYMENT, disconnect)
     await renderSheet()
     await clickPay()
     await advance(9_000)
@@ -730,7 +725,7 @@ describe('결제 시작의 결과', () => {
   })
 
   it('이미 결제된 주문이라는 거부를 받으면 안내와 주문 내역 링크가 보이고, 다시 누르면 새 주문 멱등 키로 보낸다', async () => {
-    startPayment.mockRejectedValueOnce(new PaymentError('ORDER_ALREADY_PAID'))
+    answerWith(START_PAYMENT, paymentErrorAnswer('ORDER_ALREADY_PAID'))
     await renderSheet()
     await clickPay()
 
@@ -744,7 +739,7 @@ describe('결제 시작의 결과', () => {
   })
 
   it('결제할 수 없는 주문이라는 거부를 받으면 다시 주문하기 없이 안내가 보이고, 다시 누르면 새 주문 멱등 키로 보낸다', async () => {
-    startPayment.mockRejectedValueOnce(new PaymentError('ORDER_NOT_PAYABLE'))
+    answerWith(START_PAYMENT, paymentErrorAnswer('ORDER_NOT_PAYABLE'))
     await renderSheet()
     await clickPay()
 
@@ -793,7 +788,7 @@ describe('주문서를 연 뒤의 변화', () => {
 
     expect(alertBox().textContent).toContain('상품 금액이 바뀌었습니다. 바뀐 금액을 확인하고 다시 결제하기를 눌러 주세요.')
     expect(checkout()).toBeNull()
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
     expect(screen.getByText('30,000원 × 2')).toBeTruthy()
     expect(screen.getAllByText('60,000원')).toHaveLength(2)
     expect(stockOf(1)).toBe(50)
@@ -827,7 +822,7 @@ describe('계약에 없는 값', () => {
     expect(consoleError).toHaveBeenCalled()
     expect(loggedText(consoleError.mock.calls)).not.toMatch(/test-access-token|buyer@example\.com/)
     expect(createRequests()).toHaveLength(1)
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
     expect(checkout()).toBeNull()
   })
 
@@ -929,7 +924,7 @@ describe('진행 중인 주문 안내', () => {
     expect(continueLink()).toBeTruthy()
     expect(restartButton()).toBeTruthy()
     expect(checkout()).toBeNull()
-    expect(startPayment).not.toHaveBeenCalled()
+    expect(startRequests()).toHaveLength(0)
     expect(stockOf(1)).toBe(50)
   })
 
@@ -1052,12 +1047,11 @@ describe('결제하는 동안 상품 조회가 실패함', () => {
   })
 
   it.each(PRODUCT_FAILURES)('결제 시작의 답을 기다리는 동안 %s 실패해도 주문서가 그대로이고 답이 오면 결제창이 열린다', async (_, answer) => {
-    const real = startPayment.getMockImplementation()!
     let release!: () => void
     const held = new Promise<void>((resolve) => (release = resolve))
-    startPayment.mockImplementationOnce(async (...args) => {
+    answerWith(START_PAYMENT, async (request) => {
       await held
-      return real(...args)
+      return startInMock(request)
     })
     await renderSheet()
     await clickPay()
@@ -1085,13 +1079,13 @@ describe('결제하는 동안 상품 조회가 실패함', () => {
   })
 
   it.each(PRODUCT_FAILURES)('결제 시작의 답을 기다리는 동안 %s 실패해도 이미 확인 중인 결제라는 답이 오면 결제 결과 화면으로 간다', async (_, answer) => {
-    let release!: (started: PaymentStart) => void
-    startPayment.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+    let release!: (answer: Answer) => void
+    answerWith(START_PAYMENT, () => new Promise((resolve) => (release = resolve)))
     const { router } = await renderSheet()
     await clickPay()
     await refetchProductWith(answer)
 
-    release({ paymentNumber: 'pay_x', status: 'PENDING', amount: 58000 })
+    release(paymentAnswer({ paymentNumber: 'pay_x', status: 'PENDING', amount: 58000 }))
     await advance(0)
 
     expect(router.state.location.pathname).toMatch(/\/payments\/pay_x$/)
@@ -1187,7 +1181,7 @@ describe('주문이나 결제의 안내가 떠 있을 때 상품 조회가 실�
   })
 
   it.each(PRODUCT_FAILURES)('결제를 시작했는지 모른다는 안내에서 %s 실패해도 안내와 주문 내역 링크가 남는다', async (_, answer, text) => {
-    for (let i = 0; i < 4; i++) startPayment.mockRejectedValueOnce(LOST())
+    for (let i = 0; i < 4; i++) answerWith(START_PAYMENT, disconnect)
     await renderSheet()
     await clickPay()
     await advance(9_000)

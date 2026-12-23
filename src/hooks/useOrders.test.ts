@@ -21,7 +21,7 @@ import {
   getMockOrderHistory,
   resetMockOrders,
 } from '../mocks/orders'
-import { approveMockPayment, createMockPaymentKey, getMockPayment, startMockPayment } from '../mocks/payments'
+import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
@@ -30,17 +30,21 @@ import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answe
 import { loginAnswer, signIn, signOut } from '../test/member'
 import {
   ABANDON_ORDER,
+  APPROVE_PAYMENT,
   CREATE_ORDER,
+  GET_PAYMENT,
   IN_PROGRESS_ORDER,
   abandonRequests,
   abandonedIdOf,
   abandonedOrderAnswer,
+  approveRequests,
   createRequests,
   createdOrderAnswer,
   inProgressOrderAnswer,
   inProgressRequests,
   orderErrorAnswer,
   orderKeys,
+  paymentAnswer,
 } from '../test/orders'
 import { renderHookWithProviders } from '../test/render'
 import {
@@ -64,14 +68,7 @@ vi.mock('../mocks/orders', async (importOriginal) => ({
   cancelMockOrder: vi.fn(),
 }))
 
-vi.mock('../mocks/payments', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../mocks/payments')>()),
-  approveMockPayment: vi.fn(),
-  getMockPayment: vi.fn(),
-}))
-
 const actualOrders = await vi.importActual<typeof import('../mocks/orders')>('../mocks/orders')
-const actualPayments = await vi.importActual<typeof import('../mocks/payments')>('../mocks/payments')
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -79,8 +76,6 @@ notifyManager.setScheduler(queueMicrotask)
 const getOrders = vi.mocked(getMockOrderHistory)
 const getDetail = vi.mocked(getMockOrderDetail)
 const cancelOrder = vi.mocked(cancelMockOrder)
-const approve = vi.mocked(approveMockPayment)
-const getPayment = vi.mocked(getMockPayment)
 
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
@@ -124,8 +119,6 @@ beforeEach(() => {
   getOrders.mockReset()
   getDetail.mockReset()
   cancelOrder.mockReset()
-  approve.mockReset()
-  getPayment.mockReset()
   localStorage.clear()
   signIn(BUYER)
 })
@@ -972,8 +965,8 @@ describe('주문 내역 다시 조회', () => {
   it('승인 요청의 응답을 받으면 목록과 주문 상세를 다시 부른다', async () => {
     getOrders.mockResolvedValue(EMPTY_LIST)
     getDetail.mockResolvedValue(DETAIL)
-    approve.mockResolvedValue(SUCCEEDED_PAYMENT)
-    getPayment.mockResolvedValue(SUCCEEDED_PAYMENT)
+    handleWith(APPROVE_PAYMENT, async () => paymentAnswer(SUCCEEDED_PAYMENT))
+    handleWith(GET_PAYMENT, async () => paymentAnswer(SUCCEEDED_PAYMENT))
     const { queryClient } = renderHookWithProviders(() => ({ history: useOrderHistory(), detail: useOrderDetail(7) }))
     await advance(0)
     expect(getOrders).toHaveBeenCalledTimes(1)
@@ -986,7 +979,7 @@ describe('주문 내역 다시 조회', () => {
     )
     await advance(0)
 
-    expect(approve).toHaveBeenCalledTimes(1)
+    expect(approveRequests()).toHaveLength(1)
     expect(getOrders).toHaveBeenCalledTimes(2)
     expect(getDetail).toHaveBeenCalledTimes(2)
   })
@@ -1473,7 +1466,7 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
       'order-key',
     )
     const start = await startMockPayment(BUYER, { orderId, provider: 'TOSSPAYMENTS' }, 'payment-key')
-    await actualPayments.approveMockPayment(BUYER, start.paymentNumber, {
+    await approveMockPayment(BUYER, start.paymentNumber, {
       paymentKey: createMockPaymentKey('SUCCEEDED'),
       amount: start.amount,
     })
