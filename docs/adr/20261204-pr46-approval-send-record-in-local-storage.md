@@ -1,6 +1,6 @@
 # 승인 요청을 저절로 보낼 차례는 결제 번호별로 localStorage에 기록한다
 
-- Status: accepted
+- Status: superseded by [20261223-pr69-approval-record-with-not-processed](20261223-pr69-approval-record-with-not-processed.md)
 - Date: 2026-12-04
 
 ## Context

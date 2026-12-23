@@ -1,0 +1,102 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md",
+    "20261204-pr46-approval-send-record-in-local-storage.md",
+    "20261204-pr46-member-in-query-key.md",
+    "20261204-pr46-vitest-testing-library.md",
+    "20261215-pr54-mock-order-settings.md",
+    "20261222-pr63-header-cart-count-keeps-last-value.md",
+    "20261222-pr65-cancel-key-record-in-local-storage.md",
+    "20261222-pr65-local-storage-in-three-stores.md",
+    "20261223-pr66-order-items-with-member.md",
+    "20261223-pr66-refresh-token-in-cookie.md",
+    "20261223-pr66-reissue-one-at-a-time.md",
+    "20261223-pr66-request-as-member.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261204-pr46-approval-send-record-in-local-storage.md",
+      "quote": "기록에는 결제 번호, 기록 값, 요청 id, 쓴 때를 두고, 결과를 모름과 결제사 장애에는 보낸 결제 키와 결제창 금액도 둔다.",
+      "code": "src/store/paymentApprovalStore.ts ApprovalRecord·toApprovalRecord·markForRequest",
+      "by": "20261223-pr69-approval-record-with-not-processed.md"
+    },
+    {
+      "adr": "20261204-pr46-approval-send-record-in-local-storage.md",
+      "quote": "결과를 모름·결제사 장애 기록의 결제 키는 그때까지 `localStorage`에 남는다.",
+      "code": "src/store/paymentApprovalStore.ts ApprovalRecord·toApprovalRecord·markForRequest",
+      "by": "20261223-pr69-approval-record-with-not-processed.md"
+    },
+    {
+      "adr": "20261223-pr66-order-items-with-member.md",
+      "quote": "결제 부품은 결제 결과 화면으로 갈 때 `reorder`에 같은 모양을 싣는다.",
+      "code": "src/components/payment/usePaymentStarter.ts open, src/pages/payments/PaymentResultPage.tsx PaymentResultContent",
+      "by": "20261223-pr69-order-items-not-in-payment-result.md"
+    }
+  ],
+  "decisions": {
+    "20261204-pr46-approval-send-record-in-local-storage.md": [
+      {
+        "quote": "같은 브라우저에서 한 결제의 승인 요청은 한 번 보낸 뒤 구매자가 다시 보내기를 고를 때만 다시 보내야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제창을 열기 직전에 결제 번호별로 보낼 차례를 `localStorage`에 기록하고, 그 기록이 있을 때만 저절로 한 번 보낸다. 보내기 직전에 기록을 결과를 모름으로 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "기록이 없거나 다른 값이면 보내지 않고 결제 상태를 조회한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "기록에는 결제 번호, 기록 값, 요청 id, 쓴 때를 두고, 결과를 모름과 결제사 장애에는 보낸 결제 키와 결제창 금액도 둔다.",
+        "state": "gone"
+      },
+      {
+        "quote": "응답은 기록의 요청 id와 같은 요청의 것일 때만 기록을 바꾼다.",
+        "state": "alive"
+      },
+      {
+        "quote": "보낼지는 store의 메모리가 아니라 매번 `localStorage`를 읽어 정한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제창을 여는 곳은 기록을 먼저 써야 한다. 테스트로 확인한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "남은 기록은 쓴 지 24시간이 지나면 없는 것으로 보고, 이 브라우저에서 다음에 기록을 읽거나 쓸 때 지운다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결과를 모름·결제사 장애 기록의 결제 키는 그때까지 `localStorage`에 남는다.",
+        "state": "gone"
+      }
+    ],
+    "20261223-pr66-order-items-with-member.md": [
+      {
+        "quote": "주문서를 여는 곳이 방문 기록의 `state`에 `{ items, orderSource, memberId }`를 싣는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "결제 부품은 결제 결과 화면으로 갈 때 `reorder`에 같은 모양을 싣는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "받는 화면은 값을 검사해 어긋나면 없는 것으로 본다. `memberId`가 없거나 지금 회원과 달라도 어긋난 것이다.",
+        "state": "alive"
+      },
+      {
+        "quote": "state는 웹 전용 레이어에서만 읽고 쓴다. 플랫폼 독립 레이어는 이 값을 다루지 않는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "나중에 React Native 앱에서 쓸 때는 화면 이동 라이브러리의 이동 인자로 같은 값을 넘긴다.",
+        "state": "alive"
+      }
+    ]
+  }
+}
