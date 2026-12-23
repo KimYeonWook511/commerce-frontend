@@ -1,6 +1,4 @@
 import { Link } from 'react-router-dom'
-import ReorderLink from '../order/ReorderLink'
-import { type OrderSheetState } from '../order/orderSheet'
 import Button from '../ui/Button'
 
 /** 결제 결과 화면이 보이는 상태. 구매자에게는 이 상태들만 보인다. */
@@ -97,13 +95,10 @@ interface PaymentResultNoticeProps {
   onResend?: () => void
   /** 기록을 바꾸지도 지우지도 못해 다시 보내기를 보내지 못했다 */
   resendFailed: boolean
-  /** 결제할 수 없는 주문일 때 다시 주문할 상품. 들고 있지 않으면 `null`이다 */
-  reorder: OrderSheetState | null
 }
 
-export default function PaymentResultNotice({ view, onResend, resendFailed, reorder }: PaymentResultNoticeProps) {
+export default function PaymentResultNotice({ view, onResend, resendFailed }: PaymentResultNoticeProps) {
   const { title, details, links, resendable } = contentOf(view)
-  const shownReorder = view.kind === 'notPayable' ? reorder : null
 
   return (
     <section className="flex flex-col gap-3 rounded-(--radius-lg) border border-(--color-border) p-5">
@@ -127,16 +122,13 @@ export default function PaymentResultNotice({ view, onResend, resendFailed, reor
           </Button>
         </>
       )}
-      {(links.length > 0 || shownReorder) && (
-        <div className="flex gap-4 text-sm">
-          {shownReorder && <ReorderLink reorder={shownReorder} />}
-          {links.map((link) => (
-            <Link key={link.to} to={link.to} className="font-medium underline">
-              {link.label}
-            </Link>
-          ))}
-        </div>
-      )}
+      <div className="flex gap-4 text-sm">
+        {links.map((link) => (
+          <Link key={link.to} to={link.to} className="font-medium underline">
+            {link.label}
+          </Link>
+        ))}
+      </div>
     </section>
   )
 }

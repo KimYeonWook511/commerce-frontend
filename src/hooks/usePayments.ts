@@ -27,7 +27,6 @@ import {
   type StartFailure,
 } from '../api/payments'
 import { logError } from '../logError'
-import { MOCK_CHECKOUT_CASES, MOCK_PENDING_OUTCOMES, createMockPaymentKey } from '../mocks/payments'
 import { useAuthStore } from '../store/authStore'
 import {
   usePaymentApprovalStore,
@@ -450,14 +449,5 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
     resendFailed: resendFailedFor === paymentNumber,
     /** 받은 상태나 거절로 결과가 정해져 주소에서 결제 키와 금액을 뺄 때다 */
     shouldRemoveRequestFromUrl: (payment.data !== undefined && payment.data.status !== 'READY') || rejectedCode !== null,
-  }
-}
-
-/** mock 결제창이 고를 경우 목록과, 고른 경우를 담은 결제 키를 만든다. 서버를 연결할 때 지운다. */
-export function useMockCheckout() {
-  return {
-    cases: MOCK_CHECKOUT_CASES,
-    pendingOutcomes: MOCK_PENDING_OUTCOMES,
-    createPaymentKey: createMockPaymentKey,
   }
 }
