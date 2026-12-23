@@ -1,15 +1,24 @@
-import { describe, expect, it } from 'vitest'
-import { MalformedResponseError } from './errors'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '../store/authStore'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
+import { loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
+import { LoginError } from './client'
+import { MalformedResponseError, NoResponseError } from './errors'
 import {
   PAYMENT_ERROR_CODES,
   PaymentError,
+  approvePayment,
   classifyApprovalData,
   classifyApprovalError,
   classifyPaymentQueryError,
   classifyStartError,
+  getPayment,
   isContractErrorCode,
   parsePayment,
   parsePaymentStart,
+  startPayment,
+  type PaymentApproveRequest,
+  type PaymentStartRequest,
 } from './payments'
 
 const PAYMENT_NUMBER = 'pay_123456'
@@ -266,12 +275,19 @@ describe('classifyApprovalError', () => {
     expect(classifyApprovalError(new PaymentError('INTERNAL_ERROR'))).toEqual({ kind: 'unknown' })
   })
 
-  it('로그인 필요라는 응답은 다시 보내지 않고 결제 상태로 확인하도록 결과를 모름이다', () => {
-    expect(classifyApprovalError(new PaymentError('UNAUTHORIZED'))).toEqual({ kind: 'unknown' })
-  })
+  it.each(['ended', 'changed', 'unavailable'] as const)(
+    '로그인이 이어지지 않으면(%s) 결제사로 가지 않았으므로 처리되지 않음이다',
+    (reason) => {
+      expect(classifyApprovalError(new LoginError(reason))).toEqual({ kind: 'notProcessed' })
+    },
+  )
 
   it('응답을 못 받았으면 결과를 모름이다', () => {
-    expect(classifyApprovalError(new Error('Network Error'))).toEqual({ kind: 'unknown' })
+    expect(classifyApprovalError(new NoResponseError())).toEqual({ kind: 'unknown' })
+  })
+
+  it('모양이 어긋난 성공 응답은 결과를 모름이다', () => {
+    expect(classifyApprovalError(new MalformedResponseError())).toEqual({ kind: 'unknown' })
   })
 
   it.each([
@@ -283,5 +299,347 @@ describe('classifyApprovalError', () => {
     'SOMETHING_NEW',
   ])('계약에 없는 %s는 결과를 모름이다', (code) => {
     expect(classifyApprovalError(new PaymentError(code))).toEqual({ kind: 'unknown' })
+  })
+})
+
+describe('서버로 보내는 결제 요청', () => {
+  const BUYER = 'buyer@example.com'
+  const OTHER = 'other@example.com'
+  const BUYER_ID = memberIdOf(BUYER)
+  const PAYMENT_KEY = 'payment-key-1'
+  const REISSUE = '/auth/reissue'
+  const START_BODY: PaymentStartRequest = { orderId: 7, provider: 'TOSSPAYMENTS' }
+  const APPROVE_BODY: PaymentApproveRequest = { paymentKey: 'secret-payment-key', amount: 45000 }
+  const STARTED = { paymentNumber: PAYMENT_NUMBER, status: 'READY', amount: 45000 }
+  const SUCCEEDED = { paymentNumber: PAYMENT_NUMBER, status: 'SUCCEEDED' }
+  const READY = { paymentNumber: PAYMENT_NUMBER, status: 'READY' }
+
+  type SendOptions = Parameters<typeof startPayment>[3]
+  const sendStart = (options?: SendOptions) => startPayment(BUYER_ID, START_BODY, PAYMENT_KEY, options)
+  const REQUESTS = {
+    '결제 시작': { path: '/payments', data: STARTED, send: (): Promise<unknown> => sendStart() },
+    '승인 요청': {
+      path: `/payments/${PAYMENT_NUMBER}/approve`,
+      data: SUCCEEDED,
+      send: (): Promise<unknown> => approvePayment(BUYER_ID, PAYMENT_NUMBER, APPROVE_BODY),
+    },
+    '결제 상태 조회': {
+      path: `/payments/${PAYMENT_NUMBER}`,
+      data: READY,
+      send: (): Promise<unknown> => getPayment(BUYER_ID, PAYMENT_NUMBER),
+    },
+  }
+  type RequestName = keyof typeof REQUESTS
+  const REQUEST_NAMES = Object.keys(REQUESTS) as RequestName[]
+  const RESENT_REQUESTS = ['결제 시작', '결제 상태 조회'] as const
+
+  const succeed = (data: unknown, status = 200): Answer => ({
+    status,
+    body: { code: 'SUCCESS', message: '성공', data },
+  })
+  const fail = (status: number, code: unknown, data: unknown = null): Answer => ({
+    status,
+    body: { code, message: 'secret-message', data },
+  })
+  const UNAUTHORIZED = fail(401, 'UNAUTHORIZED')
+
+  const reissueAnswer = (email: string, accessToken: string): Answer => {
+    const answer = loginAnswer(email)
+    if (answer === NO_ANSWER) throw new Error('로그인 응답이 없습니다')
+    const body = answer.body as { data: object }
+    return { ...answer, body: { ...body, data: { ...body.data, accessToken } } }
+  }
+  const REISSUED = reissueAnswer(BUYER, 'reissued-access-token')
+
+  const expireAccessToken = () => useAuthStore.setState({ accessTokenExpiresAt: 0 })
+
+  const sentPaths = () => sentRequests().map(({ url }) => url.replace(import.meta.env.VITE_API_BASE_URL ?? '', ''))
+
+  const errorOf = async (request: Promise<unknown>): Promise<Error> => {
+    const error = await request.then(
+      () => null,
+      (reason: unknown) => reason,
+    )
+    if (!(error instanceof Error)) throw new Error('오류로 끝나지 않았습니다')
+    return error
+  }
+
+  /** 정한 답을 차례로 받은 요청의 오류 */
+  const errorFrom = (name: RequestName, ...answers: Answer[]) => {
+    answerWith(REQUESTS[name].path, ...answers)
+    return errorOf(REQUESTS[name].send())
+  }
+
+  const ownValues = (error: Error) => JSON.stringify(error, Object.getOwnPropertyNames(error))
+
+  beforeEach(() => {
+    localStorage.clear()
+    signIn(BUYER)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    signOut()
+  })
+
+  describe('보내고 받는 것', () => {
+    it('결제 시작은 주문 번호, TOSSPAYMENTS, 결제 멱등 키를 싣고 결제 번호와 결제 금액을 돌려준다', async () => {
+      answerWith('/payments', succeed({ ...STARTED, extra: '모르는 값' }))
+
+      await expect(sendStart()).resolves.toEqual(STARTED)
+      expect(sentPaths()).toEqual(['/payments'])
+      expect(sentRequests()[0]).toMatchObject({
+        method: 'POST',
+        headers: { authorization: 'Bearer test-access-token', 'idempotency-key': PAYMENT_KEY },
+      })
+      expect(sentRequests()[0].body).toEqual({ orderId: 7, provider: 'TOSSPAYMENTS' })
+    })
+
+    it('승인 요청은 결제 키와 결제창 금액을 그 결제 번호로 보내고 결제 상태를 돌려준다', async () => {
+      const { path, send } = REQUESTS['승인 요청']
+      answerWith(path, succeed({ ...SUCCEEDED, extra: '모르는 값' }))
+
+      await expect(send()).resolves.toEqual(SUCCEEDED)
+      expect(sentPaths()).toEqual([path])
+      const [request] = sentRequests()
+      expect(request).toMatchObject({ method: 'POST', headers: { authorization: 'Bearer test-access-token' } })
+      expect(request.body).toEqual(APPROVE_BODY)
+      expect(Object.keys(request.headers)).not.toContain('idempotency-key')
+    })
+
+    it('결제 상태 조회는 본문 없이 결제 번호로 보내고 결제 대기도 그대로 돌려준다', async () => {
+      const { path, send } = REQUESTS['결제 상태 조회']
+      answerWith(path, succeed({ ...READY, extra: '모르는 값' }))
+
+      await expect(send()).resolves.toEqual(READY)
+      expect(sentPaths()).toEqual([path])
+      expect(sentRequests()[0]).toMatchObject({ method: 'GET', headers: { authorization: 'Bearer test-access-token' } })
+      expect(sentRequests()[0].body).toBeUndefined()
+    })
+
+    it('주소에서 읽은 결제 번호는 다른 경로가 되지 않게 바꿔 싣는다', async () => {
+      const paymentNumber = 'pay/1?a=b#c'
+      const encoded = '/payments/pay%2F1%3Fa%3Db%23c'
+      answerWith(encoded, succeed({ paymentNumber, status: 'PENDING' }))
+      answerWith(`${encoded}/approve`, succeed({ paymentNumber, status: 'PENDING' }))
+
+      await getPayment(BUYER_ID, paymentNumber)
+      await approvePayment(BUYER_ID, paymentNumber, APPROVE_BODY)
+
+      expect(sentPaths()).toEqual([encoded, `${encoded}/approve`])
+    })
+  })
+
+  describe('로그인이 필요하다는 응답', () => {
+    it.each(RESENT_REQUESTS)('%s은 재발급 뒤 같은 내용으로 한 번만 다시 나간다', async (name) => {
+      const { path, data, send } = REQUESTS[name]
+      answerWith(path, UNAUTHORIZED, succeed(data))
+      answerWith(REISSUE, REISSUED)
+
+      await expect(send()).resolves.toEqual(data)
+      expect(sentPaths()).toEqual([path, REISSUE, path])
+      const [first, , second] = sentRequests()
+      expect(second).toEqual({
+        ...first,
+        headers: { ...first.headers, authorization: 'Bearer reissued-access-token' },
+      })
+    })
+
+    it.each(RESENT_REQUESTS)('%s은 다시 보낸 것도 거부되면 더 보내지 않고 로그인을 확인하지 못한 것으로 끝난다', async (name) => {
+      const { path } = REQUESTS[name]
+      answerWith(REISSUE, REISSUED)
+
+      expect(await errorFrom(name, UNAUTHORIZED, UNAUTHORIZED)).toMatchObject({
+        name: 'LoginError',
+        reason: 'unavailable',
+      })
+      expect(sentPaths()).toEqual([path, REISSUE, path])
+    })
+
+    it('승인 요청은 재발급이 돼도 다시 나가지 않고 처리되지 않음으로 나뉜다', async () => {
+      answerWith(REISSUE, REISSUED)
+      const error = await errorFrom('승인 요청', UNAUTHORIZED)
+
+      expect(error).toMatchObject({ name: 'LoginError' })
+      expect(classifyApprovalError(error)).toEqual({ kind: 'notProcessed' })
+      expect(sentPaths()).toEqual([REQUESTS['승인 요청'].path, REISSUE])
+    })
+
+    it.each(REQUEST_NAMES)('%s은 재발급이 거부되면 로그인이 끝났다는 오류를 그대로 던진다', async (name) => {
+      vi.useFakeTimers()
+      const rejected = fail(401, 'REFRESH_TOKEN_REJECTED')
+      answerWith(REISSUE, rejected, rejected, rejected)
+      const error = errorFrom(name, UNAUTHORIZED)
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(await error).toMatchObject({ name: 'LoginError', reason: 'ended' })
+      expect(sentPaths()).toEqual([REQUESTS[name].path, REISSUE, REISSUE, REISSUE])
+    })
+  })
+
+  describe('회원이 바뀌거나 화면이 사라짐', () => {
+    it.each(REQUEST_NAMES)('%s은 보내기 전에 다른 회원으로 바뀌었으면 나가지 않는다', async (name) => {
+      signIn(OTHER)
+
+      expect(await errorOf(REQUESTS[name].send())).toMatchObject({ name: 'LoginError', reason: 'changed' })
+      expect(sentRequests()).toHaveLength(0)
+    })
+
+    it.each(REQUEST_NAMES)('%s은 첫 전송 전의 재발급을 기다리는 동안 다른 회원으로 바뀌면 나가지 않는다', async (name) => {
+      expireAccessToken()
+      handleWith(REISSUE, async () => {
+        signIn(OTHER)
+        return REISSUED
+      })
+
+      expect(await errorOf(REQUESTS[name].send())).toMatchObject({ name: 'LoginError', reason: 'changed' })
+      expect(sentPaths()).toEqual([REISSUE])
+    })
+
+    it.each(RESENT_REQUESTS)('%s은 거부된 뒤의 재발급을 기다리는 동안 다른 회원으로 바뀌면 다시 나가지 않는다', async (name) => {
+      handleWith(REISSUE, async () => {
+        signIn(OTHER)
+        return REISSUED
+      })
+
+      expect(await errorFrom(name, UNAUTHORIZED)).toMatchObject({ name: 'LoginError', reason: 'changed' })
+      expect(sentPaths()).toEqual([REQUESTS[name].path, REISSUE])
+    })
+
+    /** 재발급의 답이 오는 동안 화면이 사라진다. */
+    const leaveDuringReissue = () => {
+      let isOpen = true
+      handleWith(REISSUE, async () => {
+        isOpen = false
+        return REISSUED
+      })
+      return () => isOpen
+    }
+
+    it('결제 시작은 첫 전송 전의 재발급을 기다리는 동안 화면이 사라지면 나가지 않는다', async () => {
+      expireAccessToken()
+      const isWanted = leaveDuringReissue()
+
+      expect(await errorOf(sendStart({ isWanted }))).toMatchObject({ name: 'RequestAbandonedError' })
+      expect(sentPaths()).toEqual([REISSUE])
+    })
+
+    it('결제 시작은 거부된 뒤의 재발급을 기다리는 동안 화면이 사라지면 다시 나가지 않는다', async () => {
+      answerWith('/payments', UNAUTHORIZED)
+      const isWanted = leaveDuringReissue()
+
+      expect(await errorOf(sendStart({ isWanted }))).toMatchObject({ name: 'RequestAbandonedError' })
+      expect(sentPaths()).toEqual(['/payments', REISSUE])
+    })
+  })
+
+  describe('응답을 받지 못함', () => {
+    it.each(REQUEST_NAMES)('%s은 10초 동안 응답이 없으면 응답을 받지 못한 것으로 끝난다', async (name) => {
+      vi.useFakeTimers()
+      const settled = vi.fn()
+      const error = errorFrom(name, NO_ANSWER)
+      void error.then(settled)
+
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(settled).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await error).toMatchObject({ name: 'NoResponseError' })
+      expect(sentRequests()).toHaveLength(1)
+    })
+
+    it.each([
+      ['본문이 없는 503', { status: 503 }],
+      ['본문이 HTML인 502', { status: 502, body: '<!doctype html>' }],
+      ['code가 없는 500', { status: 500, body: { message: '실패' } }],
+    ] satisfies [string, Answer][])('%s을 받으면 세 요청 모두 응답을 받지 못한 것이다', async (_, answer) => {
+      for (const name of REQUEST_NAMES) {
+        expect(await errorFrom(name, answer)).toMatchObject({ name: 'NoResponseError' })
+      }
+    })
+  })
+
+  describe('code가 있는 오류 응답', () => {
+    it.each([
+      ['결제 시작', 409, 'ORDER_ALREADY_PAID', classifyStartError, { kind: 'rejected', code: 'ORDER_ALREADY_PAID' }],
+      ['결제 시작', 500, 'INTERNAL_ERROR', classifyStartError, { kind: 'retryable' }],
+      ['승인 요청', 503, 'PAYMENT_PG_UNAVAILABLE', classifyApprovalError, { kind: 'pgUnavailable' }],
+      ['승인 요청', 409, 'ORDER_NOT_PAYABLE', classifyApprovalError, { kind: 'rejected', code: 'ORDER_NOT_PAYABLE' }],
+      ['승인 요청', 500, 'INTERNAL_ERROR', classifyApprovalError, { kind: 'unknown' }],
+      ['결제 상태 조회', 404, 'PAYMENT_NOT_FOUND', classifyPaymentQueryError, { kind: 'rejected', code: 'PAYMENT_NOT_FOUND' }],
+      ['결제 상태 조회', 500, 'INTERNAL_ERROR', classifyPaymentQueryError, { kind: 'failed' }],
+    ] as const)('%s이 %i %s를 받으면 그 code의 오류를 던지고 정한 대로 나눈다', async (name, status, code, classify, failure) => {
+      const error = await errorFrom(name, fail(status, code))
+
+      expect(error).toBeInstanceOf(PaymentError)
+      expect(error).toMatchObject({ code })
+      expect(classify(error)).toEqual(failure)
+      expect(sentRequests()).toHaveLength(1)
+    })
+  })
+
+  describe('응답 검사', () => {
+    it.each(REQUEST_NAMES)('%s은 200, code SUCCESS, data가 모두 맞을 때만 받아들인다', async (name) => {
+      const { data } = REQUESTS[name]
+      const answers: Answer[] = [
+        succeed(data, 201),
+        { status: 200, body: { code: 'OK', message: '성공', data } },
+        { status: 200, body: { data } },
+        { status: 200, body: { code: 'SUCCESS', message: '성공' } },
+        { status: 200, body: '<!doctype html>' },
+        { status: 200 },
+        succeed(null),
+        succeed([data]),
+      ]
+      for (const answer of answers) {
+        expect(await errorFrom(name, answer)).toMatchObject({ name: 'MalformedResponseError' })
+      }
+    })
+
+    it.each([
+      ['결제 시작', '계약에 없는 상태', { ...STARTED, status: 'CANCELED' }],
+      ['결제 시작', '빈 결제 번호', { ...STARTED, paymentNumber: '' }],
+      ['결제 시작', '0인 결제 금액', { ...STARTED, amount: 0 }],
+      ['결제 시작', '정수가 아닌 결제 금액', { ...STARTED, amount: 1.5 }],
+      ['결제 시작', '문자열인 결제 금액', { ...STARTED, amount: '45000' }],
+      ['결제 시작', '돌려줄 금액이 없는 REJECTED', { ...STARTED, status: 'REJECTED' }],
+      ['승인 요청', '계약에 없는 상태', { ...SUCCEEDED, status: 'DONE' }],
+      ['승인 요청', '요청한 것과 다른 결제 번호', { ...SUCCEEDED, paymentNumber: 'pay_other1' }],
+      ['승인 요청', '돌려줄 금액이 없는 REJECTED', { ...SUCCEEDED, status: 'REJECTED' }],
+      ['승인 요청', '결제 대기', READY],
+      ['결제 상태 조회', '계약에 없는 상태', { ...READY, status: 'DONE' }],
+      ['결제 상태 조회', '요청한 것과 다른 결제 번호', { ...READY, paymentNumber: 'pay_other1' }],
+      ['결제 상태 조회', '돌려줄 금액이 없는 REJECTED', { ...READY, status: 'REJECTED' }],
+    ] as const)('%s의 응답이 %s이면 받아들이지 않는다', async (name, _, data) => {
+      expect(await errorFrom(name, succeed(data))).toMatchObject({ name: 'MalformedResponseError' })
+    })
+  })
+
+  describe('오류에 남는 것', () => {
+    it.each([
+      ['로그인이 필요하다는 응답', [UNAUTHORIZED, UNAUTHORIZED]],
+      ['계약의 거절', [fail(400, 'INVALID_REQUEST', { email: BUYER })]],
+      ['계약에 없는 code', [fail(400, 'SOMETHING_NEW', { email: BUYER })]],
+      ['code가 없는 오류 응답', [{ status: 502, body: 'secret-body' }]],
+      ['모양이 어긋난 성공 응답', [succeed({ paymentNumber: 'secret-number', status: 'secret-status' })]],
+    ] satisfies [string, Answer[]][])('%s의 오류에 결제 키·토큰·이메일·받은 값이 없고 원래 오류도 달지 않는다', async (_, answers) => {
+      handleWith(REISSUE, async () => REISSUED)
+      for (const name of REQUEST_NAMES) {
+        const error = await errorFrom(name, ...answers)
+
+        expect(ownValues(error)).not.toMatch(/access-token|Bearer|buyer@example\.com|secret/)
+        expect(error.cause).toBeUndefined()
+      }
+    })
+
+    it.each(REQUEST_NAMES)('%s이 받은 code는 메시지와 stack에 없다', async (name) => {
+      for (const code of ['INTERNAL_ERROR', 'SOMETHING_NEW']) {
+        const error = await errorFrom(name, fail(400, code))
+
+        expect(error).toMatchObject({ code })
+        expect(error.message).not.toContain(code)
+        expect(error.stack).not.toContain(code)
+      }
+    })
   })
 })
