@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { v4 as uuidv4 } from 'uuid'
 import { OrderError, type InProgressOrder, type OrderSource } from '../../api/orders'
-import { type Product } from '../../api/products'
 import { CART_PATH } from '../../components/cart/paths'
 import PageLayout from '../../components/layout/PageLayout'
 import InProgressNotice from '../../components/order/InProgressNotice'
@@ -102,7 +101,7 @@ interface RequeryNotices {
   refreshProducts?: boolean
 }
 
-const totalOf = (sheet: OrderSheetState, products: Product[]) =>
+const totalOf = (sheet: OrderSheetState, products: { price: number }[]) =>
   sheet.items.reduce((sum, item, index) => sum + products[index].price * item.quantity, 0)
 
 function OrderSheet({ sheet }: { sheet: OrderSheetState }) {

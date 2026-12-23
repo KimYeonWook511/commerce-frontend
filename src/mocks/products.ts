@@ -1,5 +1,15 @@
 import { AxiosError, AxiosHeaders } from 'axios'
-import { type Product } from '../api/products'
+
+export interface Product {
+  productId: number
+  name: string
+  price: number
+  description: string
+  status: string
+  stockQuantity?: number
+  imageUrl: string
+  category: '상의' | '하의' | '아우터' | '가방' | '신발'
+}
 
 const INITIAL_PRODUCTS: readonly Product[] = [
   {

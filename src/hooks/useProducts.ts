@@ -1,7 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { isNotFoundResponse } from '../api/errors'
-import { type Product } from '../api/products'
-import { getMockProduct, getMockProducts } from '../mocks/products'
+import { getMockProduct, getMockProducts, type Product } from '../mocks/products'
 
 function filterAndSort(category?: string, sort?: string): Product[] {
   const all = getMockProducts()
