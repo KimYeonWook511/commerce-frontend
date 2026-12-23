@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { useLogout } from '../../hooks/useAuth'
 import { useCartItemCount } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
 import { LOGIN_PATH, SIGNUP_PATH, authScreenStateFrom, useAuthScreenState } from '../auth/returnTo'
@@ -16,10 +18,11 @@ export default function Header() {
 
   const authScreenState = useAuthScreenState()
   const user = useAuthStore((state) => state.user)
-  const endLogin = useAuthStore((state) => state.endLogin)
+  const { logout, isLoggingOut } = useLogout()
   const cartItemCount = useCartItemCount()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  if (!user && dropdownOpen) setDropdownOpen(false)
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -42,8 +45,10 @@ export default function Header() {
   }
 
   const handleLogout = () => {
-    endLogin()
-    setDropdownOpen(false)
+    // 화면을 옮겨 헤더가 새로 그려져도 알리도록 mutate의 callback이 아니라 promise로 받는다.
+    void logout().then((result) => {
+      if (result === 'unknown') toast.error('로그아웃하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+    })
   }
 
   return (
@@ -95,7 +100,8 @@ export default function Header() {
               </Link>
               <button
                 onClick={handleLogout}
-                className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer"
+                disabled={isLoggingOut}
+                className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 로그아웃
               </button>
@@ -148,7 +154,8 @@ export default function Header() {
                 </Link>
                 <button
                   onClick={handleLogout}
-                  className="w-full text-left px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface) cursor-pointer"
+                  disabled={isLoggingOut}
+                  className="w-full text-left px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface) cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   로그아웃
                 </button>

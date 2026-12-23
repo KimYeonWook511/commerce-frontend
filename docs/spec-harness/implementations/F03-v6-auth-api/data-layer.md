@@ -98,7 +98,7 @@
 | access token은 `Authorization`에 `Bearer`로 | `requestAsMember`만 싣는다 |
 | 유효 시간은 응답을 받은 때부터 | `accessTokenExpiresAt` |
 | 재발급은 멱등이 아니다 | 잠금으로 하나씩 보내고, 거부되면 그사이 쿠키가 바뀌었을 수 있어 다시 보내 확인한다 |
-| 로그아웃은 다시 보내도 된다 | `spec.md`의 '공통 처리로 정한 상황'대로 다시 보낸다. 다시 보내기 전에 `syncFromStorage`로 보아 `loginId`가 바뀌었거나 기록이 없으면 멈춘다. 멈춘 것은 성공도 실패도 아니어서 `endLogin`도 부르지 않고 안내도 보이지 않는다 |
+| 로그아웃은 다시 보내도 된다 | `spec.md`의 '공통 처리로 정한 상황'대로 다시 보낸다. 다시 보내기 전과 마지막으로 보낸 것이 실패했을 때 `syncFromStorage`로 보아 `loginId`가 바뀌었거나 기록이 없으면 멈춘다. 멈춘 것은 성공도 실패도 아니어서 `endLogin`도 부르지 않고 안내도 보이지 않는다 |
 | 가입·로그인 | 저절로 다시 보내지 않는다 |
 
 ## hook (`src/hooks/useAuth.ts`)
@@ -109,7 +109,7 @@
 | `useLogout` | mutation. 성공 응답을 받았을 때만 `endLogin()`을 부른다. 화면을 옮겨도 이어지고, 어느 화면에서든 처리 중인지 알 수 있게 mutation key를 둔다. 탭이 가려져도 다시 보내기가 끝나도록 TanStack Query의 재시도는 쓰지 않는다 |
 | `useRestoreLogin` | 저장된 회원이 있으면 앱을 열 때 `reissue()`를 한 번 부르고 결과를 돌려준다 |
 
-셋 다 오프라인이어도 미루지 않는다(`networkMode: 'always'`).
+모두 오프라인이어도 미루지 않는다. mutation은 `networkMode: 'always'`로 두고, `useRestoreLogin`은 TanStack Query를 거치지 않는다.
 
 ## 캐시 · 오프라인
 

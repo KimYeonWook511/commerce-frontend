@@ -111,4 +111,4 @@ function findLoginChange(loginId: string): 'changed' | 'ended' | null {
   return current === loginId ? null : 'changed'
 }
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+export const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

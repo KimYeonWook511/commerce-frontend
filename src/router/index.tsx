@@ -17,44 +17,50 @@ import AdminProductsPage from '../pages/admin/AdminProductsPage'
 import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import ErrorPage from '../pages/ErrorPage'
+import AuthRoot from '../components/auth/AuthRoot'
 import { LOGIN_PATH, SIGNUP_PATH } from '../components/auth/returnTo'
 import { CART_PATH } from '../components/cart/paths'
 import { ORDER_SHEET_PATH } from '../components/order/orderSheet'
 
-/** 화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면이 받는다. */
+/** 화면을 그리다 난 오류는 안쪽 route의 오류 화면이 받는다. 그동안에도 `AuthRoot`는 남아 로그인을 다시 확인하지 않는다. */
 export const routes: RouteObject[] = [
   {
-    errorElement: <ErrorPage />,
+    element: <AuthRoot />,
     children: [
-      { path: '/', element: <ProductListPage /> },
-      { path: '/products/:productId', element: <ProductDetailPage /> },
       {
-        element: <GuestRoute />,
+        errorElement: <ErrorPage />,
         children: [
-          { path: LOGIN_PATH, element: <LoginPage /> },
-          { path: SIGNUP_PATH, element: <SignupPage /> },
+          { path: '/', element: <ProductListPage /> },
+          { path: '/products/:productId', element: <ProductDetailPage /> },
+          {
+            element: <GuestRoute />,
+            children: [
+              { path: LOGIN_PATH, element: <LoginPage /> },
+              { path: SIGNUP_PATH, element: <SignupPage /> },
+            ],
+          },
+          {
+            element: <PrivateRoute />,
+            children: [
+              { path: CART_PATH, element: <CartPage /> },
+              { path: '/orders', element: <OrdersPage /> },
+              { path: '/orders/:orderId', element: <OrderDetailPage /> },
+              { path: '/orders/:orderId/cancel-result', element: <CancelResultPage /> },
+              { path: ORDER_SHEET_PATH, element: <OrderSheetPage /> },
+              { path: '/orders/:orderId/payment', element: <PaymentPage /> },
+              { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },
+            ],
+          },
+          {
+            element: <AdminRoute />,
+            children: [
+              { path: '/admin/products', element: <AdminProductsPage /> },
+              { path: '/admin/stocks', element: <AdminStocksPage /> },
+            ],
+          },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
-      {
-        element: <PrivateRoute />,
-        children: [
-          { path: CART_PATH, element: <CartPage /> },
-          { path: '/orders', element: <OrdersPage /> },
-          { path: '/orders/:orderId', element: <OrderDetailPage /> },
-          { path: '/orders/:orderId/cancel-result', element: <CancelResultPage /> },
-          { path: ORDER_SHEET_PATH, element: <OrderSheetPage /> },
-          { path: '/orders/:orderId/payment', element: <PaymentPage /> },
-          { path: '/orders/:orderId/payments/:paymentNumber', element: <PaymentResultPage /> },
-        ],
-      },
-      {
-        element: <AdminRoute />,
-        children: [
-          { path: '/admin/products', element: <AdminProductsPage /> },
-          { path: '/admin/stocks', element: <AdminStocksPage /> },
-        ],
-      },
-      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ]
