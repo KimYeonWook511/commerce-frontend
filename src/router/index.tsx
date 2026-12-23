@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import PrivateRoute from './guards/PrivateRoute'
 import AdminRoute from './guards/AdminRoute'
+import GuestRoute from './guards/GuestRoute'
 import ProductListPage from '../pages/products/ProductListPage'
 import ProductDetailPage from '../pages/products/ProductDetailPage'
 import LoginPage from '../pages/auth/LoginPage'
@@ -16,6 +17,7 @@ import AdminProductsPage from '../pages/admin/AdminProductsPage'
 import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import ErrorPage from '../pages/ErrorPage'
+import { LOGIN_PATH, SIGNUP_PATH } from '../components/auth/returnTo'
 import { CART_PATH } from '../components/cart/paths'
 import { ORDER_SHEET_PATH } from '../components/order/orderSheet'
 
@@ -26,8 +28,13 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/', element: <ProductListPage /> },
       { path: '/products/:productId', element: <ProductDetailPage /> },
-      { path: '/login', element: <LoginPage /> },
-      { path: '/signup', element: <SignupPage /> },
+      {
+        element: <GuestRoute />,
+        children: [
+          { path: LOGIN_PATH, element: <LoginPage /> },
+          { path: SIGNUP_PATH, element: <SignupPage /> },
+        ],
+      },
       {
         element: <PrivateRoute />,
         children: [

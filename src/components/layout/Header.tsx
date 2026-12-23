@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useCartItemCount } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
+import { LOGIN_PATH, SIGNUP_PATH, authScreenStateFrom, useAuthScreenState } from '../auth/returnTo'
 import { CART_PATH } from '../cart/paths'
+
+const CART_AUTH_STATE = authScreenStateFrom({ pathname: CART_PATH, search: '', hash: '', state: null })
 
 const CATEGORIES = ['상의', '하의', '아우터', '가방', '신발'] as const
 
@@ -11,6 +14,7 @@ export default function Header() {
   const [searchParams] = useSearchParams()
   const activeCategory = searchParams.get('category') ?? ''
 
+  const authScreenState = useAuthScreenState()
   const user = useAuthStore((state) => state.user)
   const endLogin = useAuthStore((state) => state.endLogin)
   const cartItemCount = useCartItemCount()
@@ -70,8 +74,8 @@ export default function Header() {
         <div className="ml-auto flex items-center gap-3">
           {/* 장바구니 */}
           <Link
-            to={user ? CART_PATH : '/login'}
-            state={user ? undefined : { from: CART_PATH }}
+            to={user ? CART_PATH : LOGIN_PATH}
+            state={user ? undefined : CART_AUTH_STATE}
             className="flex items-center gap-1 text-(--color-muted) hover:text-(--color-primary) transition-colors"
             aria-label={cartItemCount === undefined ? '장바구니' : `장바구니, 상품 ${cartItemCount}개`}
           >
@@ -98,11 +102,16 @@ export default function Header() {
             </div>
           ) : (
             <div className="hidden md:flex items-center gap-2">
-              <Link to="/login" className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors">
+              <Link
+                to={LOGIN_PATH}
+                state={authScreenState}
+                className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors"
+              >
                 로그인
               </Link>
               <Link
-                to="/signup"
+                to={SIGNUP_PATH}
+                state={authScreenState}
                 className="text-sm bg-(--color-primary) text-white px-3 py-1.5 rounded-(--radius-md) hover:bg-(--color-primary-hover) transition-colors"
               >
                 회원가입
@@ -117,7 +126,7 @@ export default function Header() {
                 if (user) {
                   setDropdownOpen((v) => !v)
                 } else {
-                  navigate('/login')
+                  navigate(LOGIN_PATH, { state: authScreenState })
                 }
               }}
               className="text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer"

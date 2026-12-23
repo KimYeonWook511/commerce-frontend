@@ -1,31 +1,21 @@
-import { useLocation, useNavigate } from 'react-router-dom'
-import type { Login } from '../api/auth'
+import { useMutation } from '@tanstack/react-query'
+import { login, signup, type AuthError, type Login, type LoginRequest, type SignupRequest } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
 
-const mockLoginOf = (email: string): Login => ({
-  accessToken: 'mock-access-token',
-  expiresIn: 1800,
-  member: { memberId: 1, email, role: 'ROLE_USER' },
-})
-
-export function useLogin() {
+/**
+ * 로그인은 `mutate`에 넘기는 콜백이 아니라 여기서 시작해야 응답 전에 화면을 떠나도 적용된다.
+ * `gcTime`은 보낸 비밀번호가 cache에 남지 않게 0으로 둔다.
+ */
+const useStartLogin = <Request>(request: (body: Request) => Promise<Login>) => {
   const startLogin = useAuthStore((state) => state.startLogin)
-  const navigate = useNavigate()
-  const location = useLocation()
-
-  return (email: string) => {
-    startLogin(mockLoginOf(email))
-    const from = (location.state as { from?: string })?.from ?? '/'
-    navigate(from, { replace: true })
-  }
+  return useMutation<Login, AuthError, Request>({
+    mutationFn: (body) => request(body),
+    onSuccess: (received) => startLogin(received),
+    gcTime: 0,
+    networkMode: 'always',
+  })
 }
 
-export function useSignup() {
-  const startLogin = useAuthStore((state) => state.startLogin)
-  const navigate = useNavigate()
+export const useLogin = () => useStartLogin<LoginRequest>(login)
 
-  return (email: string) => {
-    startLogin(mockLoginOf(email))
-    navigate('/')
-  }
-}
+export const useSignup = () => useStartLogin<SignupRequest>(signup)
