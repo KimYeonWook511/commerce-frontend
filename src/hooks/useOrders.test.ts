@@ -21,8 +21,7 @@ import {
   getMockOrderHistory,
   resetMockOrders,
 } from '../mocks/orders'
-import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../mocks/payments'
-import { findMockProduct, resetMockProducts } from '../mocks/products'
+import { resetMockProducts } from '../mocks/products'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 import { usePaymentApprovalStore } from '../store/paymentApprovalStore'
@@ -1453,25 +1452,11 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     return outcome
   }
 
-  const BOOTS = 8
-  const stockOfBoots = () => findMockProduct(BOOTS)?.stockQuantity
   const refundsOf = (orderId: number) =>
     actualOrders.findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds) ?? []
 
-  /** 레더 첼시 부츠 1개, 139,000원을 주문하고 결제를 완료한다. */
-  async function payForBoots() {
-    const { orderId } = await actualOrders.createMockOrder(
-      BUYER,
-      { items: [{ productId: BOOTS, quantity: 1 }], expectedAmount: 139000, orderSource: 'DIRECT' },
-      'order-key',
-    )
-    const start = await startMockPayment(BUYER, { orderId, provider: 'TOSSPAYMENTS' }, 'payment-key')
-    await approveMockPayment(BUYER, start.paymentNumber, {
-      paymentKey: createMockPaymentKey('SUCCEEDED'),
-      amount: start.amount,
-    })
-    return orderId
-  }
+  /** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만든다. */
+  const addPaidBoots = () => actualOrders.addMockOrder(BUYER, { lines: [[8, 1]], attempts: [{ status: 'SUCCEEDED' }] })
 
   /** mock은 취소를 처리하고 앞의 `count`번은 응답만 버린다. */
   const loseResponses = (count: number) => {
@@ -1488,9 +1473,8 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     resetMockProducts()
   })
 
-  it('처음 취소의 응답만 잃으면 다시 보낸 취소가 처음 취소의 결과를 받고 환불과 재고가 한 번만 바뀐다', async () => {
-    const stockBefore = stockOfBoots()
-    const orderId = await payForBoots()
+  it('처음 취소의 응답만 잃으면 다시 보낸 취소가 처음 취소의 결과를 받고 환불이 한 번만 열린다', async () => {
+    const { orderId } = addPaidBoots()
     loseResponses(1)
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
@@ -1503,12 +1487,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
       result: { orderId, status: 'CANCELED', refundedAmount: 139000, remainingAmount: 0 },
     })
     expect(refundsOf(orderId)).toHaveLength(1)
-    expect(stockOfBoots()).toBe(stockBefore)
   })
 
-  it('재시도까지 응답을 잃어 결과를 모르면 다시 누른 취소가 처음 취소의 결과를 받고 환불과 재고가 한 번만 바뀐다', async () => {
-    const stockBefore = stockOfBoots()
-    const orderId = await payForBoots()
+  it('재시도까지 응답을 잃어 결과를 모르면 다시 누른 취소가 처음 취소의 결과를 받고 환불이 한 번만 열린다', async () => {
+    const { orderId } = addPaidBoots()
     loseResponses(4)
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
@@ -1527,12 +1509,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
       result: { orderId, status: 'CANCELED', refundedAmount: 139000 },
     })
     expect(refundsOf(orderId)).toHaveLength(1)
-    expect(stockOfBoots()).toBe(stockBefore)
   })
 
-  it('결과를 모른 채 새로고침한 뒤 다시 누르면 같은 키로 보내 처음 취소의 결과를 받고 환불과 재고가 한 번만 바뀐다', async () => {
-    const stockBefore = stockOfBoots()
-    const orderId = await payForBoots()
+  it('결과를 모른 채 새로고침한 뒤 다시 누르면 같은 키로 보내 처음 취소의 결과를 받고 환불이 한 번만 열린다', async () => {
+    const { orderId } = addPaidBoots()
     loseResponses(4)
     const first = renderHookWithProviders(() => useCancelOrder())
     const lost = press(first.result, orderId)
@@ -1551,12 +1531,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
       result: { orderId, status: 'CANCELED', refundedAmount: 139000 },
     })
     expect(refundsOf(orderId)).toHaveLength(1)
-    expect(stockOfBoots()).toBe(stockBefore)
   })
 
   it('다시 보내기를 기다리다 다른 화면으로 옮긴 뒤 돌아와 다시 누르면 같은 키로 보내 처음 취소의 결과를 받는다', async () => {
-    const stockBefore = stockOfBoots()
-    const orderId = await payForBoots()
+    const { orderId } = addPaidBoots()
     loseResponses(1)
     const first = renderHookWithProviders(() => useCancelOrder())
     press(first.result, orderId)
@@ -1573,12 +1551,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     expect(new Set(sentKeys()).size).toBe(1)
     await expect(outcome).resolves.toMatchObject({ kind: 'succeeded', result: { orderId, refundedAmount: 139000 } })
     expect(refundsOf(orderId)).toHaveLength(1)
-    expect(stockOfBoots()).toBe(stockBefore)
   })
 
   it('한 탭이 응답을 기다리는 동안 다른 탭에서 취소하면 같은 키로 보내고 두 탭이 같은 환불 금액을 받는다', async () => {
-    const stockBefore = stockOfBoots()
-    const orderId = await payForBoots()
+    const { orderId } = addPaidBoots()
     loseResponses(1)
     const tabA = renderHookWithProviders(() => useCancelOrder())
     const tabB = renderHookWithProviders(() => useCancelOrder())
@@ -1594,11 +1570,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     await expect(outcomeA).resolves.toMatchObject({ kind: 'succeeded', result: { refundedAmount: 139000 } })
     await expect(outcomeB).resolves.toMatchObject({ kind: 'succeeded', result: { refundedAmount: 139000 } })
     expect(refundsOf(orderId)).toHaveLength(1)
-    expect(stockOfBoots()).toBe(stockBefore)
   })
 
   it('두 탭이 다른 키로 처음 보내 한쪽이 거부돼도 응답을 잃은 쪽은 새로고침한 뒤 자기 키로 처음 취소의 결과를 받는다', async () => {
-    const orderId = await payForBoots()
+    const { orderId } = addPaidBoots()
     loseResponses(1)
     const tabA = renderHookWithProviders(() => useCancelOrder())
     const tabB = renderHookWithProviders(() => useCancelOrder())

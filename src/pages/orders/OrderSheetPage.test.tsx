@@ -4,17 +4,8 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type PaymentStartRequest } from '../../api/payments'
-import {
-  abandonMockOrder,
-  createMockOrder,
-  findMockOrder,
-  getMockInProgressOrder,
-  mockOrderStatus,
-  resetMockOrders,
-} from '../../mocks/orders'
 import { fillMockCart, resetMockCarts } from '../../mocks/cart'
-import { createMockPaymentKey } from '../../mocks/payments'
-import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
+import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import {
@@ -38,23 +29,28 @@ import {
   CREATE_ORDER,
   IN_PROGRESS_ORDER,
   START_PAYMENT,
-  abandonInMock,
+  abandonInServer,
   abandonRequests,
   abandonedIdOf,
   abandonedOrderAnswer,
-  answerMockOrders,
-  answerMockPayments,
-  createInMock,
+  cancelOrder,
+  createInServer,
   createRequests,
   createdOrderAnswer,
   inProgressOrderAnswer,
+  inProgressOrderOf,
   inProgressRequests,
   orderErrorAnswer,
   orderKeys,
+  orderStatusOf,
+  ordersOf,
   paymentAnswer,
   paymentErrorAnswer,
+  paymentKeyFor,
   paymentKeys,
-  startInMock,
+  placeOrder,
+  runOrderServer,
+  startInServer,
   startRequests,
 } from '../../test/orders'
 import { PRODUCT_NOT_FOUND, answerMockProducts, detailOf, productDetailAnswer } from '../../test/products'
@@ -89,7 +85,7 @@ notifyManager.setScheduler(queueMicrotask)
 const BUYER = 'buyer@example.com'
 const BUYER_ID = memberIdOf(BUYER)
 const SHEET_PATH = '/order-sheet'
-/** 오버핏 코튼 티셔츠, 29,000원, 재고 50 */
+/** 오버핏 코튼 티셔츠, 29,000원 */
 const SHEET = { items: [{ productId: 1, quantity: 2 }], orderSource: 'DIRECT', memberId: BUYER_ID }
 const PRODUCT = '/products/1'
 const SERVER_ERROR: Answer = { status: 500, body: { code: 'INTERNAL_ERROR', message: '실패', data: null } }
@@ -137,7 +133,7 @@ async function renderSheet(state: unknown = SHEET, routes?: RouteObject[]) {
 
 /** 결제창에서 인증을 마쳐 결제사가 돌려보낸 주소로 페이지가 새로 열린다. */
 async function payInCheckout(rendered: Awaited<ReturnType<typeof renderSheet>>, routes?: RouteObject[]) {
-  const url = await authenticateInCheckout(createMockPaymentKey('SUCCEEDED'))
+  const url = await authenticateInCheckout(paymentKeyFor('SUCCEEDED'))
   await leavePage(rendered)
   const next = renderApp([...historyOf(rendered.router), url], undefined, routes)
   await advance(0)
@@ -227,8 +223,6 @@ const toSendCount = () => (localStorage.getItem('paymentApprovalRecords') ?? '')
 const productRequests = () => sentRequests().filter(({ url }) => url.endsWith(PRODUCT))
 const abandonedIds = () => abandonRequests().map(abandonedIdOf)
 
-const stockOf = (productId: number) => findMockProduct(productId)?.stockQuantity
-
 /** console에 남긴 것 전부. 오류는 눈에 보이지 않는 항목까지 펼친다. */
 const loggedText = (logged: unknown[][]) =>
   logged
@@ -238,12 +232,11 @@ const loggedText = (logged: unknown[][]) =>
 
 /** 주문은 만들고 응답은 잃는다. */
 const createThenLose: Handler = async (request) => {
-  await createInMock(request)
+  await createInServer(request)
   return disconnect(request)
 }
 
 beforeEach(() => {
-  resetMockOrders()
   resetMockProducts()
   resetMockCarts()
   resetTossSdk()
@@ -252,8 +245,7 @@ beforeEach(() => {
   signIn(BUYER)
   answerAsMember()
   answerMockProducts(1)
-  answerMockOrders()
-  answerMockPayments()
+  runOrderServer()
 })
 
 afterEach(() => {
@@ -276,7 +268,7 @@ describe('주문서를 엶', () => {
     expect(screen.queryByRole('button', { name: '수량 줄이기' })).toBeNull()
   })
 
-  it('열고 나가면 주문 생성을 보내지 않고 재고가 그대로다', async () => {
+  it('열고 나가면 주문 생성을 보내지 않는다', async () => {
     const { router } = await renderSheet()
 
     await act(async () => {
@@ -286,7 +278,6 @@ describe('주문서를 엶', () => {
 
     expect(screen.getByText('상품 목록 화면')).toBeTruthy()
     expect(createRequests()).toHaveLength(0)
-    expect(stockOf(1)).toBe(50)
   })
 
   it.each([
@@ -371,11 +362,7 @@ describe('주문서를 엶', () => {
   })
 
   it('진행 중인 주문이 있으면 결제하기 대신 그 주문이 보인다', async () => {
-    const { orderId } = await createMockOrder(
-      BUYER,
-      { items: [{ productId: 3, quantity: 1 }], expectedAmount: 79000, orderSource: 'DIRECT' },
-      'earlier-key',
-    )
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
 
     expect(screen.getByText('결제하지 않은 주문이 있습니다.')).toBeTruthy()
@@ -397,18 +384,18 @@ describe('결제하기', () => {
       orderSource: 'DIRECT',
     })
     expect(orderKeyOf(0)).toEqual(expect.any(String))
-    const created = await getMockInProgressOrder(BUYER)
+    const created = inProgressOrderOf(BUYER)
     expect(startRequests().map(({ body }) => body)).toEqual([{ orderId: created?.orderId, provider: 'TOSSPAYMENTS' }])
     expect(paymentKeyOf(0)).toEqual(expect.any(String))
     expect(within(checkout()!).getByText('58,000원')).toBeTruthy()
     expect(within(checkout()!).getByText('오버핏 코튼 티셔츠')).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it('결제창에서 인증을 마치면 그 결제의 결제 결과 화면이 열린다', async () => {
     const rendered = await renderSheet()
     await clickPay()
-    const created = await getMockInProgressOrder(BUYER)
+    const created = inProgressOrderOf(BUYER)
 
     const { router } = await payInCheckout(rendered)
 
@@ -416,7 +403,7 @@ describe('결제하기', () => {
     expect(new URLSearchParams(router.state.location.search).get('amount')).toBe('58000')
   })
 
-  it('결제창을 닫으면 안내 없이 주문서이고, 다시 누르면 같은 주문 멱등 키로 같은 주문을 결제하며 재고는 한 번만 준다', async () => {
+  it('결제창을 닫으면 안내 없이 주문서이고, 다시 누르면 같은 주문 멱등 키로 같은 주문을 결제하며 주문은 하나만 만들어진다', async () => {
     await renderSheet()
     await clickPay()
 
@@ -430,7 +417,7 @@ describe('결제하기', () => {
     expect(orderKeyOf(1)).toBe(orderKeyOf(0))
     expect(paidOrderIdOf(1)).toBe(paidOrderIdOf(0))
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it('결제창에서 인증에 실패하면 안내와 함께 주문서이고, 다시 누르면 같은 주문을 결제한다', async () => {
@@ -445,7 +432,7 @@ describe('결제하기', () => {
     await clickPay()
     expect(orderKeyOf(1)).toBe(orderKeyOf(0))
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it('연달아 눌러도 처리하는 동안 주문 생성과 결제 시작이 한 번씩만 나간다', async () => {
@@ -504,7 +491,6 @@ describe('결제하기', () => {
     expect(alertText()).toBe('지금은 결제를 열 수 없습니다.')
     expect(createRequests()).toHaveLength(0)
     expect(startRequests()).toHaveLength(0)
-    expect(stockOf(1)).toBe(50)
   })
 
   it('결제창에서 스스로 그만두면 이유 없이 주문서가 남고 보낼 차례가 지워진다', async () => {
@@ -582,7 +568,7 @@ describe('주문 생성의 결과를 모름', () => {
     expect(checkout()).toBeTruthy()
   })
 
-  it('주문은 만들어졌지만 응답을 잃었으면 다시 보낸 주문 생성이 처음 주문을 돌려줘 그 주문을 결제하고 재고는 한 번만 준다', async () => {
+  it('주문은 만들어졌지만 응답을 잃었으면 다시 보낸 주문 생성이 처음 주문을 돌려줘 그 주문을 결제하고 주문은 하나만 만들어진다', async () => {
     answerWith(CREATE_ORDER, createThenLose)
     await renderSheet()
     await clickPay()
@@ -593,7 +579,7 @@ describe('주문 생성의 결과를 모름', () => {
     expect(createRequests()).toHaveLength(2)
     expect(orderKeyOf(1)).toBe(orderKeyOf(0))
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it('끝내 모른 뒤 다시 눌러 같은 키로 보내면 처음 주문을 결제한다', async () => {
@@ -607,7 +593,7 @@ describe('주문 생성의 결과를 모름', () => {
 
     expect(orderKeyOf(4)).toBe(orderKeyOf(0))
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it.each<[string, Answer, number]>([
@@ -617,7 +603,7 @@ describe('주문 생성의 결과를 모름', () => {
     answerWith(
       CREATE_ORDER,
       async (request) => {
-        await createInMock(request)
+        await createInServer(request)
         return answer
       },
       answer,
@@ -626,7 +612,7 @@ describe('주문 생성의 결과를 모름', () => {
     )
     await renderSheet()
     await clickPay()
-    const { orderId } = (await getMockInProgressOrder(BUYER))!
+    const { orderId } = inProgressOrderOf(BUYER)!
 
     await advance(4 * answerMs + 9_000 - 1)
     expect(screen.queryByRole('alert')).toBeNull()
@@ -641,7 +627,7 @@ describe('주문 생성의 결과를 모름', () => {
     expect(new Set(orderKeys()).size).toBe(1)
     expect(paidOrderIdOf(0)).toBe(orderId)
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it('주문서를 떠나면 남은 재시도를 보내지 않는다', async () => {
@@ -733,11 +719,10 @@ describe('주문 생성의 거부', () => {
     expect(checkout()).toBeTruthy()
   })
 
-  it('결제 기한이 지나 같은 키의 주문 생성이 취소된 주문을 돌려주면 더 결제할 수 없다는 안내가 보이고, 다시 누르면 새 키로 새 주문을 만들어 재고가 한 번 더 준다', async () => {
+  it('결제 기한이 지나 같은 키의 주문 생성이 취소된 주문을 돌려주면 더 결제할 수 없다는 안내가 보이고, 다시 누르면 새 키로 새 주문을 만든다', async () => {
     await renderSheet()
     await clickPay()
     await closeCheckout()
-    expect(stockOf(1)).toBe(48)
 
     await advance(PAST_DEADLINE)
     await clickPay()
@@ -745,23 +730,18 @@ describe('주문 생성의 거부', () => {
     expect(orderKeyOf(1)).toBe(orderKeyOf(0))
     expect(alertBox().textContent).toBe('이 주문은 더 결제할 수 없습니다. 다시 결제하기를 누르면 새로 주문합니다.')
     expect(checkout()).toBeNull()
-    expect(stockOf(1)).toBe(50)
 
     await clickPay()
 
     expect(orderKeyOf(2)).not.toBe(orderKeyOf(0))
     expect(paidOrderIdOf(1)).not.toBe(paidOrderIdOf(0))
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(2)
   })
 
   it('진행 중인 주문이 있다는 거부를 받으면 진행 중인 주문을 다시 조회해 그 주문을 보인다', async () => {
     answerWith(IN_PROGRESS_ORDER, disconnect)
-    const { orderId } = await createMockOrder(
-      BUYER,
-      { items: [{ productId: 3, quantity: 1 }], expectedAmount: 79000, orderSource: 'DIRECT' },
-      'earlier-key',
-    )
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
     expect(payButton()).toBeTruthy()
 
@@ -791,7 +771,7 @@ describe('결제 시작의 결과', () => {
     expect(orderKeyOf(1)).toBe(orderKeyOf(0))
     expect(paymentKeyOf(4)).toBe(paymentKeyOf(0))
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it.each([
@@ -881,27 +861,28 @@ describe('주문서를 연 뒤의 변화', () => {
     await clickPay()
 
     expect(paidOrderIdOf(1)).toBe(paidOrderIdOf(0))
-    expect(statusOf(paidOrderIdOf(0))).toBe('INIT')
+    expect(orderStatusOf(paidOrderIdOf(0))).toBe('INIT')
     expect(checkout()).toBeTruthy()
   })
 
   it.each([
-    ['판매가 중지되면', 'STOPPED', '살 수 없는 상품이 있어 주문하지 못했습니다.'],
-    ['품절되면', 'SOLD_OUT', '주문하려는 수량만큼 살 수 없는 상품이 있어 주문하지 못했습니다.'],
-  ] as const)('상품이 %s 거부되고 재고 수량은 그대로다', async (_, status, message) => {
+    ['판매가 중지되면', 'STOPPED', 'ORDER_PRODUCT_NOT_ORDERABLE', '살 수 없는 상품이 있어 주문하지 못했습니다.'],
+    ['품절되면', 'SOLD_OUT', 'ORDER_OUT_OF_STOCK', '주문하려는 수량만큼 살 수 없는 상품이 있어 주문하지 못했습니다.'],
+  ] as const)('상품이 %s 거부된다', async (_, status, code, message) => {
     await renderSheet()
     changeMockProduct(1, { status })
+    answerWith(CREATE_ORDER, orderErrorAnswer(code))
 
     await clickPay()
 
     expect(alertBox().textContent).toContain(message)
     expect(checkout()).toBeNull()
-    expect(stockOf(1)).toBe(50)
   })
 
   it('가격이 바뀌면 바뀐 가격과 합계가 보이고, 다시 누르면 그 합계로 주문이 만들어진다', async () => {
     await renderSheet()
     changeMockProduct(1, { price: 30000 })
+    answerWith(CREATE_ORDER, orderErrorAnswer('ORDER_AMOUNT_CHANGED'))
 
     await clickPay()
 
@@ -910,14 +891,13 @@ describe('주문서를 연 뒤의 변화', () => {
     expect(startRequests()).toHaveLength(0)
     expect(screen.getByText('30,000원 × 2')).toBeTruthy()
     expect(screen.getAllByText('60,000원')).toHaveLength(2)
-    expect(stockOf(1)).toBe(50)
 
     await clickPay()
 
     expect(createRequests()[1].body).toMatchObject({ expectedAmount: 60000 })
     expect(orderKeyOf(1)).not.toBe(orderKeyOf(0))
     expect(within(checkout()!).getByText('60,000원')).toBeTruthy()
-    expect(stockOf(1)).toBe(48)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 })
 
@@ -951,7 +931,7 @@ describe('계약에 없는 값', () => {
   ])('%s를 받으면 오류 화면과 돌아갈 링크가 보이고 console에 남는다', async (_, arrange) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     arrange()
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -983,8 +963,7 @@ describe('계약에 없는 값', () => {
 })
 
 /** 다른 탭에서 먼저 만든 진행 중인 주문이다. */
-const placeEarlierOrder = (items = [{ productId: 3, quantity: 1 }], expectedAmount = 79000) =>
-  createMockOrder(BUYER, { items, expectedAmount, orderSource: 'DIRECT' }, 'earlier-key')
+const placeEarlierOrder = (items = [{ productId: 3, quantity: 1 }]) => placeOrder(BUYER, items)
 
 const unpaidNotice = () => screen.queryByText('결제하지 않은 주문이 있습니다.')
 const pendingNotice = () => screen.queryByText('결제 결과를 확인하고 있는 주문이 있습니다.')
@@ -998,12 +977,10 @@ const clickRestart = async () => {
   await advance(0)
 }
 
-const statusOf = (orderId: number) => mockOrderStatus(findMockOrder(BUYER, orderId)!)
-
 /** 포기는 받아들여 취소한 뒤 이 거부를 돌려준다. 그 뒤 조회에는 진행 중인 주문이 없다. */
 const abandonThenReject = (code: string) =>
   answerWith(ABANDON_ORDER, async (request) => {
-    await abandonInMock(request)
+    await abandonInServer(request)
     return orderErrorAnswer(code)
   })
 
@@ -1017,10 +994,10 @@ const PENDING_ORDER: InProgressOrder = {
 
 describe('진행 중인 주문 안내', () => {
   it.each([
-    ['같은 상품', [{ productId: 1, quantity: 1 }], 29000, '오버핏 코튼 티셔츠', '29,000원'],
-    ['다른 상품', [{ productId: 3, quantity: 1 }], 79000, '와이드 데님 팬츠', '79,000원'],
-  ])('%s의 진행 중인 주문이 있으면 열 때 그 주문의 품목·주문 금액과 이어서 하기·새로 하기가 보이고 결제하기는 없다', async (_, items, amount, name, price) => {
-    const { orderId } = await placeEarlierOrder(items, amount)
+    ['같은 상품', [{ productId: 1, quantity: 1 }], '오버핏 코튼 티셔츠', '29,000원'],
+    ['다른 상품', [{ productId: 3, quantity: 1 }], '와이드 데님 팬츠', '79,000원'],
+  ])('%s의 진행 중인 주문이 있으면 열 때 그 주문의 품목·주문 금액과 이어서 하기·새로 하기가 보이고 결제하기는 없다', async (_, items, name, price) => {
+    const { orderId } = placeEarlierOrder(items)
     await renderSheet()
 
     expect(unpaidNotice()).toBeTruthy()
@@ -1032,9 +1009,9 @@ describe('진행 중인 주문 안내', () => {
     expect(payButton()).toBeNull()
   })
 
-  it('열고 나서 다른 곳에서 주문이 생겼으면 결제하기를 눌렀을 때 진행 중인 주문이 있다는 거부를 받고 그 주문과 이어서 하기·새로 하기가 보이며 재고가 더 줄지 않는다', async () => {
+  it('열고 나서 다른 곳에서 주문이 생겼으면 결제하기를 눌렀을 때 진행 중인 주문이 있다는 거부를 받고 그 주문과 이어서 하기·새로 하기가 보이며 주문이 더 만들어지지 않는다', async () => {
     await renderSheet()
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
 
     await clickPay()
 
@@ -1044,12 +1021,12 @@ describe('진행 중인 주문 안내', () => {
     expect(restartButton()).toBeTruthy()
     expect(checkout()).toBeNull()
     expect(startRequests()).toHaveLength(0)
-    expect(stockOf(1)).toBe(50)
+    expect(ordersOf(BUYER)).toHaveLength(1)
   })
 
   it('열 때 조회가 실패해도 주문서가 열리고, 진행 중인 주문이 있었으면 결제하기에서 그 주문과 이어서 하기·새로 하기가 보인다', async () => {
     answerWith(IN_PROGRESS_ORDER, disconnect)
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
     expect(payButton()).toBeTruthy()
 
@@ -1098,7 +1075,7 @@ describe('진행 중인 주문 안내', () => {
     await advance(10_000)
 
     expect(inProgressRequests().length).toBeGreaterThan(1)
-    expect(await getMockInProgressOrder(BUYER)).not.toBeNull()
+    expect(inProgressOrderOf(BUYER)).not.toBeNull()
     expect(unpaidNotice()).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(payButton()).toBeTruthy()
@@ -1112,14 +1089,14 @@ describe('진행 중인 주문 안내', () => {
     await advance(10_000)
 
     expect(inProgressRequests().length).toBeGreaterThan(1)
-    expect(await getMockInProgressOrder(BUYER)).not.toBeNull()
+    expect(inProgressOrderOf(BUYER)).not.toBeNull()
     expect(unpaidNotice()).toBeNull()
     expect(alertBox().textContent).toContain('주문했는지 확인하지 못했습니다.')
     expect(payButton()).toBeTruthy()
   })
 
   it('회원이 바뀌면 앞 회원의 진행 중인 주문 안내가 보이지 않는다', async () => {
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
     expect(unpaidNotice()).toBeTruthy()
 
@@ -1151,7 +1128,7 @@ describe('결제하는 동안 상품 조회가 실패함', () => {
     const held = new Promise<void>((resolve) => (release = resolve))
     answerWith(CREATE_ORDER, async (request) => {
       await held
-      return createInMock(request)
+      return createInServer(request)
     })
     await renderSheet()
     await clickPay()
@@ -1170,7 +1147,7 @@ describe('결제하는 동안 상품 조회가 실패함', () => {
     const held = new Promise<void>((resolve) => (release = resolve))
     answerWith(START_PAYMENT, async (request) => {
       await held
-      return startInMock(request)
+      return startInServer(request)
     })
     await renderSheet()
     await clickPay()
@@ -1347,7 +1324,7 @@ describe('상품을 받지 못한 채 안내가 생김', () => {
   /** 새로 하기가 거부돼 안내가 뜬다. */
   const openWithNotice = async () => {
     abandonThenReject('ORDER_ALREADY_PAID')
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
     await clickRestart()
   }
@@ -1389,7 +1366,7 @@ describe('진행 중인 주문 안내가 떠 있을 때 상품 조회가 계약 
   })
 
   it('이어서 하기로 그 주문의 결제 화면에 갈 수 있다', async () => {
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     const { router } = await renderSheet()
     expect(unpaidNotice()).toBeTruthy()
 
@@ -1404,7 +1381,7 @@ describe('진행 중인 주문 안내가 떠 있을 때 상품 조회가 계약 
 
   it('새로 하기를 처리하는 동안에도 안내가 남고, 끝나면 상품을 다시 받아 새로 주문할 수 있다', async () => {
     answerWith(ABANDON_ORDER, disconnect)
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1415,7 +1392,7 @@ describe('진행 중인 주문 안내가 떠 있을 때 상품 조회가 계약 
     handleWith(PRODUCT, async () => shirtOf(29_000))
     await advance(3_000)
 
-    expect(statusOf(orderId)).toBe('CANCELED')
+    expect(orderStatusOf(orderId)).toBe('CANCELED')
     expect(unpaidNotice()).toBeNull()
     await clickPay()
     expect(checkout()).toBeTruthy()
@@ -1423,8 +1400,8 @@ describe('진행 중인 주문 안내가 떠 있을 때 상품 조회가 계약 
 })
 
 describe('이어서 하기', () => {
-  it('누르면 결제 화면에 그 주문의 품목과 처음 주문 금액이 보이고, 결제하면 그 주문이 결제되며 재고가 더 줄지 않는다', async () => {
-    const { orderId } = await placeEarlierOrder()
+  it('누르면 결제 화면에 그 주문의 품목과 처음 주문 금액이 보이고, 결제하면 그 주문이 결제되며 주문이 더 만들어지지 않는다', async () => {
+    const { orderId } = placeEarlierOrder()
     changeMockProduct(3, { price: 99000 })
     const rendered = await renderSheet(SHEET, PAYING_ROUTES)
     const { router } = rendered
@@ -1444,13 +1421,12 @@ describe('이어서 하기', () => {
     await payInCheckout(rendered, PAYING_ROUTES)
     await advance(1_000)
 
-    expect(statusOf(orderId)).toBe('PAID')
+    expect(orderStatusOf(orderId)).toBe('PAID')
     expect(createRequests()).toHaveLength(0)
-    expect(stockOf(3)).toBe(39)
   })
 
   it('새 탭으로 열면 이 화면이 그대로이고 새로 하기를 누를 수 있다', async () => {
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     const { router } = await renderSheet()
 
     await act(() => {
@@ -1468,7 +1444,7 @@ describe('이어서 하기', () => {
   })
 
   it('연달아 눌러도 결제 화면으로 한 번만 가 뒤로 가기는 주문서로 돌아온다', async () => {
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     const { router } = await renderSheet()
 
     await act(() => {
@@ -1486,11 +1462,9 @@ describe('이어서 하기', () => {
 })
 
 describe('새로 하기', () => {
-  it('앞 주문이 마지막 재고를 가졌어도 누르면 앞 주문이 취소되고 곧바로 재고가 돌아오며, 결제하기를 누르면 새 주문 멱등 키로 새 주문이 만들어진다', async () => {
-    changeMockProduct(1, { stockQuantity: 2 })
+  it('누르면 앞 주문이 취소되고, 결제하기를 누르면 새 주문 멱등 키로 새 주문이 만들어진다', async () => {
     answerWith(IN_PROGRESS_ORDER, disconnect)
-    const { orderId } = await placeEarlierOrder([{ productId: 1, quantity: 2 }], 58000)
-    expect(stockOf(1)).toBe(0)
+    const { orderId } = placeEarlierOrder([{ productId: 1, quantity: 2 }])
     await renderSheet()
     await clickPay()
     expect(unpaidNotice()).toBeTruthy()
@@ -1498,8 +1472,7 @@ describe('새로 하기', () => {
     await clickRestart()
 
     expect(abandonedIds()).toEqual([orderId])
-    expect(statusOf(orderId)).toBe('CANCELED')
-    expect(stockOf(1)).toBe(2)
+    expect(orderStatusOf(orderId)).toBe('CANCELED')
     expect(unpaidNotice()).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(payButton()).toBeTruthy()
@@ -1509,12 +1482,12 @@ describe('새로 하기', () => {
     expect(orderKeyOf(1)).not.toBe(orderKeyOf(0))
     expect(paidOrderIdOf(0)).not.toBe(orderId)
     expect(checkout()).toBeTruthy()
-    expect(stockOf(1)).toBe(0)
+    expect(ordersOf(BUYER).map(({ status }) => status)).toEqual(['CANCELED', 'INIT'])
   })
 
   it('연달아 눌러도 포기는 한 번만 나가고 처리하는 동안 두 동작이 막힌다', async () => {
     answerWith(ABANDON_ORDER, disconnect)
-    await placeEarlierOrder()
+    placeEarlierOrder()
     const { router } = await renderSheet()
 
     await act(() => {
@@ -1532,21 +1505,21 @@ describe('새로 하기', () => {
   })
 
   it('늦게 온 조회가 포기한 주문을 돌려줘도 안내를 다시 열지 않는다', async () => {
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
-    const stale = await getMockInProgressOrder(BUYER)
+    const stale = inProgressOrderOf(BUYER)
     handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(stale))
 
     await clickRestart()
 
-    expect(statusOf(orderId)).toBe('CANCELED')
+    expect(orderStatusOf(orderId)).toBe('CANCELED')
     expect(unpaidNotice()).toBeNull()
     expect(payButton()).toBeTruthy()
   })
 
   it('요청이 잘못됐다는 거부를 받으면 안내 안에 요청을 처리할 수 없다는 안내가 보이고 다시 고를 수 있다', async () => {
     answerWith(ABANDON_ORDER, orderErrorAnswer('INVALID_REQUEST'))
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1558,7 +1531,7 @@ describe('새로 하기', () => {
 
   it('주문을 찾을 수 없다는 거부를 받으면 그 안내와 함께 다시 조회한 결과가 보인다', async () => {
     abandonThenReject('ORDER_NOT_FOUND')
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1570,7 +1543,7 @@ describe('새로 하기', () => {
 
   it('이미 결제된 주문이라는 거부를 받으면 안내를 닫고 주문서와 그 안내가 보이며 새로 주문할 수 있다', async () => {
     abandonThenReject('ORDER_ALREADY_PAID')
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1583,7 +1556,7 @@ describe('새로 하기', () => {
 
   it('결제 결과를 확인하고 있다는 거부 뒤 다시 조회해 없으면 결제하기가 보이고 주문할 수 있다', async () => {
     abandonThenReject('PAYMENT_RESULT_PENDING')
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1596,7 +1569,7 @@ describe('새로 하기', () => {
 
   it('결제 결과를 확인하고 있다는 거부 뒤 다시 조회해 확인 중이면 새로 하기 없이 결제 결과 보기가 보인다', async () => {
     answerWith(ABANDON_ORDER, orderErrorAnswer('PAYMENT_RESULT_PENDING'))
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
     handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(PENDING_ORDER))
 
@@ -1609,7 +1582,7 @@ describe('새로 하기', () => {
 
   it('응답을 못 받으면 3초 간격으로 3번 다시 보내는 동안 막히고, 그래도 모르면 취소했는지 확인하지 못했다는 안내와 다시 조회한 결과가 보인다', async () => {
     handleWith(ABANDON_ORDER, disconnect)
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1631,7 +1604,7 @@ describe('새로 하기', () => {
     ['INTERNAL_ERROR를 받으면', orderErrorAnswer('INTERNAL_ERROR'), 0],
   ])('포기가 %s 같은 요청을 3번 다시 보낸 뒤 취소했는지 확인하지 못했다고 보인다', async (_, answer, answerMs) => {
     handleWith(ABANDON_ORDER, async () => answer)
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
 
     await clickRestart()
@@ -1644,7 +1617,7 @@ describe('새로 하기', () => {
 
   it('주문서를 떠나면 포기의 남은 재시도를 보내지 않는다', async () => {
     handleWith(ABANDON_ORDER, disconnect)
-    await placeEarlierOrder()
+    placeEarlierOrder()
     const { router } = await renderSheet()
     await clickRestart()
 
@@ -1657,9 +1630,9 @@ describe('새로 하기', () => {
   })
 
   it('그사이 다른 곳에서 취소된 주문이어도 취소를 받으면 주문서가 보이고 새로 주문할 수 있다', async () => {
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     await renderSheet()
-    await abandonMockOrder(BUYER, orderId)
+    cancelOrder(orderId)
 
     await clickRestart()
 
@@ -1671,7 +1644,7 @@ describe('새로 하기', () => {
   })
 
   it('포기 뒤 다시 조회가 실패하면 3번 다시 부르는 동안 확인 중이고, 그 뒤 주문서와 주문 상태를 불러오지 못했다는 안내가 보인다', async () => {
-    await placeEarlierOrder()
+    placeEarlierOrder()
     await renderSheet()
     handleWith(IN_PROGRESS_ORDER, disconnect)
 
@@ -1776,13 +1749,11 @@ describe('상품 상세에서 연 주문서', () => {
   })
 
   it('주문서에서 결제하면 결제창에 그 주문의 금액이 보인다', async () => {
-    changeMockProduct(1, { stockQuantity: 5 })
     await openFromProductDetail()
 
     await clickPay()
 
     expect(within(checkout()!).getByText('58,000원')).toBeTruthy()
-    expect(stockOf(1)).toBe(3)
   })
 })
 
@@ -1866,7 +1837,7 @@ describe('다시 연 주문서', () => {
 
   it.each(REOPENINGS)('그사이 다른 곳에서 주문이 생겼으면 %s 주문서에 그 주문의 품목·주문 금액과 이어서 하기·새로 하기가 보인다', async (_, reopen) => {
     const sheet = await openSheet()
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
 
     await reopen(sheet)
 
@@ -1970,7 +1941,7 @@ describe('보낸 요청의 로그인이 이어지지 않음', () => {
   })
 
   it('포기가 거부되고 재발급도 거부되면 로그인 화면으로 가고, 로그인해 돌아온 주문서는 포기를 저절로 다시 보내지 않는다', async () => {
-    await placeEarlierOrder()
+    placeEarlierOrder()
     const app = await openApp(SHEET_ENTRY)
     answerWith(ABANDON_ORDER, orderErrorAnswer('UNAUTHORIZED'))
     answerWith(REISSUE, REJECTED, REJECTED, REJECTED)
@@ -2015,11 +1986,11 @@ describe('보낸 요청의 로그인이 이어지지 않음', () => {
     await advance(30_000)
 
     expect(createRequests()).toHaveLength(0)
-    expect(await getMockInProgressOrder(BUYER)).toBeNull()
+    expect(inProgressOrderOf(BUYER)).toBeNull()
   })
 
   it('재발급을 기다리는 동안 주문서를 떠나면 재발급이 끝나도 포기가 나가지 않고 그 주문이 그대로다', async () => {
-    const { orderId } = await placeEarlierOrder()
+    const { orderId } = placeEarlierOrder()
     const { router } = await renderSheet()
     const release = holdReissue()
     expireToken()
@@ -2032,6 +2003,6 @@ describe('보낸 요청의 로그인이 이어지지 않음', () => {
     await advance(30_000)
 
     expect(abandonRequests()).toHaveLength(0)
-    expect(statusOf(orderId)).toBe('INIT')
+    expect(orderStatusOf(orderId)).toBe('INIT')
   })
 })

@@ -6,8 +6,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type PaymentStart, type PaymentStartRequest } from '../../api/payments'
-import { createMockOrder, getMockInProgressOrder, resetMockOrders } from '../../mocks/orders'
-import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
+import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
@@ -30,16 +29,17 @@ import {
   GET_PAYMENT,
   IN_PROGRESS_ORDER,
   START_PAYMENT,
-  answerMockOrders,
-  answerMockPayments,
   approveRequests,
   createRequests,
   inProgressOrderAnswer,
   inProgressRequests,
+  ordersOf,
   paymentAnswer,
   paymentErrorAnswer,
   paymentKeys,
   paymentRequests,
+  placeOrder,
+  runOrderServer,
   startRequests,
 } from '../../test/orders'
 import { answerMockProducts } from '../../test/products'
@@ -103,12 +103,6 @@ function deferred<T>() {
 const answerInProgress = (order: unknown) =>
   handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(order))
 
-/** 주문과 결제 시작을 정해 둔 응답이 아니라 mock 그대로 돌린다. */
-const runMocksAsIs = () => {
-  answerMockOrders()
-  answerMockPayments()
-}
-
 /** 결제 시작에 실린 본문 */
 const startBodies = () => startRequests().map(({ body }) => body as PaymentStartRequest)
 
@@ -171,7 +165,6 @@ async function returnFromPg(rendered: ReturnType<typeof renderPaymentPage>, url:
 }
 
 beforeEach(() => {
-  resetMockOrders()
   resetMockProducts()
   vi.useFakeTimers()
   localStorage.clear()
@@ -860,15 +853,11 @@ describe('조회하다 로그인이 이어지지 않음', () => {
   })
 })
 
-/** mock 그대로 이 회원의 주문을 만든다. 오버핏 코튼 티셔츠는 29,000원이다. */
-const createRealOrder = async (orderSource: InProgressOrder['orderSource'] = 'DIRECT') => {
-  runMocksAsIs()
-  const { orderId, totalPrice } = await createMockOrder(
-    BUYER,
-    { items: [{ productId: 1, quantity: 2 }], expectedAmount: 58000, orderSource },
-    'order-key',
-  )
-  return { orderId, totalPrice, paymentPath: `/orders/${orderId}/payment` }
+/** 주문과 결제 시작에 정해 둔 응답 대신 가짜 서버가 답하고, 이 회원의 주문이 있다. 오버핏 코튼 티셔츠는 29,000원이다. */
+const createRealOrder = (orderSource?: InProgressOrder['orderSource']) => {
+  runOrderServer()
+  const { orderId } = placeOrder(BUYER, [{ productId: 1, quantity: 2 }], orderSource)
+  return { orderId, paymentPath: `/orders/${orderId}/payment` }
 }
 
 const clickLink = (name: string) =>
@@ -878,7 +867,7 @@ const clickLink = (name: string) =>
 
 describe('주문 금액', () => {
   it('주문 뒤 상품 가격이 바뀌어도 결제 화면을 새로고침하면 진행 중인 주문의 주문 금액이 보이고, 결제창 금액도 같으며 주문 생성은 나가지 않는다', async () => {
-    const { paymentPath } = await createRealOrder()
+    const { paymentPath } = createRealOrder()
     changeMockProduct(1, { price: 30000 })
     const first = renderPaymentPage({ route: paymentPath })
     await advance(0)
@@ -898,7 +887,7 @@ describe('주문 금액', () => {
 
 describe('다시 주문하기', () => {
   it('결제 기한이 지난 뒤 결제하기를 누르면 더 결제할 수 없다는 안내와 상품 목록 링크 옆에 다시 주문하기가 보인다', async () => {
-    const { paymentPath } = await createRealOrder()
+    const { paymentPath } = createRealOrder()
     renderPaymentPage({ route: paymentPath })
     await advance(0)
 
@@ -915,7 +904,7 @@ describe('다시 주문하기', () => {
   })
 
   it('다시 주문하기를 누르면 그 주문의 상품·수량·주문 경로로 채운 주문서가 열리고, 결제하기는 앞 주문의 주문 경로로 주문한다', async () => {
-    const { paymentPath, orderId } = await createRealOrder('CART')
+    const { paymentPath, orderId } = createRealOrder('CART')
     const { router } = renderPaymentPage({ route: paymentPath })
     await advance(0)
     await advance(PAST_DEADLINE)
@@ -937,9 +926,10 @@ describe('다시 주문하기', () => {
     expect(createRequests().map(({ body }) => body)).toEqual([
       { items: [{ productId: 1, quantity: 2 }], expectedAmount: 58000, orderSource: 'CART' },
     ])
-    const created = await getMockInProgressOrder(BUYER)
-    expect(created?.orderId).not.toBe(orderId)
-    expect(findMockProduct(1)?.stockQuantity).toBe(48)
+    expect(ordersOf(BUYER)).toEqual([
+      { orderId, totalPrice: 58000, status: 'CANCELED' },
+      { orderId: expect.any(Number), totalPrice: 58000, status: 'INIT' },
+    ])
   })
 
   it('다시 주문하기는 결제할 수 없는 주문이라는 거부에만 보인다', async () => {

@@ -5,22 +5,32 @@ import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-rou
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
-import { addMockCartItem, fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
-import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
-import { createMockPaymentKey } from '../mocks/payments'
-import { changeMockProduct, findMockProduct, resetMockProducts } from '../mocks/products'
+import {
+  addMockCartItem,
+  changeMockCartItemQuantity,
+  fillMockCart,
+  getMockCart,
+  removeMockCartItems,
+  resetMockCarts,
+} from '../mocks/cart'
+import { addMockOrder, getMockOrderHistory, resetMockOrders } from '../mocks/orders'
+import { changeMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
-import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Handler } from '../test/authServer'
 import { createRouterWithHistory, historyOf } from '../test/history'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
   APPROVE_PAYMENT,
-  answerMockOrders,
-  answerMockPayments,
-  approveInMock,
+  CREATE_ORDER,
+  approveInServer,
   approveRequests,
+  orderErrorAnswer,
+  ordersOf,
+  paymentKeyFor,
   paymentRequests,
   queriedNumbers,
+  runOrderServer,
+  type PaymentOutcome,
 } from '../test/orders'
 import { answerMockProducts, answerProductList, detailOf, productDetailAnswer } from '../test/products'
 import { authenticateInCheckout, checkout, closeCheckout, leavePage, resetTossSdk } from '../test/tossSdk'
@@ -42,6 +52,8 @@ vi.mock('../mocks/cart', async (importOriginal) => {
     ...actual,
     getMockCart: vi.fn(actual.getMockCart),
     addMockCartItem: vi.fn(actual.addMockCartItem),
+    changeMockCartItemQuantity: vi.fn(actual.changeMockCartItemQuantity),
+    removeMockCartItems: vi.fn(actual.removeMockCartItems),
   }
 })
 
@@ -50,6 +62,8 @@ notifyManager.setScheduler(queueMicrotask)
 
 const getCart = vi.mocked(getMockCart)
 const addItem = vi.mocked(addMockCartItem)
+const changeQuantity = vi.mocked(changeMockCartItemQuantity)
+const removeItems = vi.mocked(removeMockCartItems)
 
 const SHEET_PATH = '/order-sheet'
 const DETAIL_PATH = '/products/1'
@@ -100,10 +114,9 @@ const click = async (element: HTMLElement) => {
   await advance(0)
 }
 
-/** 결제창에서 인증을 마쳐 결제사가 돌려보낸 주소로 페이지가 새로 열린다. 승인 요청의 결과는 고른 경우대로다. */
-async function payInCheckout(app: Rendered, ...mockCase: Partial<Parameters<typeof createMockPaymentKey>>) {
-  const [caseId = 'SUCCEEDED', pendingOutcome] = mockCase
-  const url = await authenticateInCheckout(createMockPaymentKey(caseId, pendingOutcome))
+/** 결제창에서 인증을 마쳐 결제사가 돌려보낸 주소로 페이지가 새로 열린다. 승인 요청의 결과는 `outcome`이다. */
+async function payInCheckout(app: Rendered, outcome: PaymentOutcome = 'SUCCEEDED') {
+  const url = await authenticateInCheckout(paymentKeyFor(outcome))
   await leavePage(app)
   const next = renderApp(...historyOf(app.router), url)
   await advance(0)
@@ -182,14 +195,15 @@ beforeEach(() => {
   answerAsMember()
   answerProductList()
   answerMockProducts(1, 2, 3)
-  answerMockOrders()
-  answerMockPayments()
+  runOrderServer()
 })
 
 afterEach(() => {
   vi.mocked(useProduct).mockReset()
   getCart.mockReset()
   addItem.mockReset()
+  changeQuantity.mockReset()
+  removeItems.mockReset()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -253,7 +267,7 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     })
     answerWith(APPROVE_PAYMENT, async (request) => {
       await held
-      return approveInMock(request)
+      return approveInServer(request)
     })
     let app = await openCheckout()
 
@@ -324,7 +338,7 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
 
   it('결제 기한이 지나 결제할 수 없게 된 뒤 뒤로 가기는 새로 주문할 주문서, 앞으로 가기·새로고침은 다시 주문하기 없이 상품 목록 링크를 보인다', async () => {
     let app = await openCheckout()
-    expect(findMockProduct(1)?.stockQuantity).toBe(49)
+    expect(ordersOf('buyer@example.com')).toMatchObject([{ status: 'INIT' }])
 
     await advance(PAST_DEADLINE)
     app = await payInCheckout(app)
@@ -333,7 +347,7 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     expect(screen.getByText('이 주문은 더 결제할 수 없습니다. 상품을 다시 주문해 주세요.')).toBeTruthy()
     expect(link('상품 목록')).toBeTruthy()
     expect(screen.queryByRole('link', { name: '다시 주문하기' })).toBeNull()
-    expect(findMockProduct(1)?.stockQuantity).toBe(50)
+    expect(ordersOf('buyer@example.com')).toMatchObject([{ status: 'CANCELED' }])
 
     await go(app.router, -1)
     expectOrderSheet(app)
@@ -683,10 +697,11 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
     expect(screen.queryByRole('button', { name: '결제하기' })).toBeNull()
   }
 
-  /** 주문서에서 결제하고, 결제사가 결과를 확정하지 않는다. */
+  /** 주문서에서 결제하고, 결제사가 결과를 확정하지 않는다. 주문 내역에도 확인 중인 주문이 있다. */
   async function payUnsettled() {
     let app = await openCheckout()
-    app = await payInCheckout(app, 'PENDING', 'UNSETTLED')
+    addMockOrder('buyer@example.com', { lines: [[1, 1]], attempts: [{ status: 'PENDING' }] })
+    app = await payInCheckout(app, 'PENDING')
     expectPending(app)
     return { app, resultPath: pathOf(app) }
   }
@@ -998,14 +1013,23 @@ describe('장바구니 오가기', () => {
       expectPaymentPage(app)
     }
 
-    const pay = async (app: Rendered) => {
+    /** 완료된 주문의 상품을 서버가 장바구니에서 빼는 것을 대신한다. 바지만 풀고 주문했으므로 셔츠와 담겨 있으면 니트까지 뺀다. */
+    const removeOrderedFromCart = () => removeMockCartItems(BUYER, [1, 2])
+
+    const completeCartOrder: Handler = async (request) => {
+      await removeOrderedFromCart()
+      return approveInServer(request)
+    }
+
+    const pay = async (app: Rendered, source: Source) => {
+      if (source === 'CART') answerWith(APPROVE_PAYMENT, completeCartOrder)
       await click(button('결제하기'))
       const next = await payInCheckout(app)
       expectSucceeded(next)
       return next
     }
 
-    /** 승인 요청의 답을 `release`를 부를 때까지 늦춘다. */
+    /** 장바구니에서 연 주문의 승인 요청을 돌려준 함수를 부를 때까지 처리하지 않는다. */
     function holdApproval() {
       let release!: () => void
       const held = new Promise<void>((resolve) => {
@@ -1013,7 +1037,7 @@ describe('장바구니 오가기', () => {
       })
       answerWith(APPROVE_PAYMENT, async (request) => {
         await held
-        return approveInMock(request)
+        return completeCartOrder(request)
       })
       return async () => {
         await act(async () => {
@@ -1049,7 +1073,7 @@ describe('장바구니 오가기', () => {
       let app = await reopen(await openSheet('CART'))
       expect(cartLabel()).toBe('장바구니, 상품 2개')
 
-      app = await pay(app)
+      app = await pay(app, 'CART')
 
       expect(cartLabel()).toBe('장바구니, 상품 1개')
       await click(cartLink())
@@ -1059,7 +1083,7 @@ describe('장바구니 오가기', () => {
     it.each(REOPENINGS)('상품 상세에서 연 주문서를 %s 결제하면 장바구니는 수량까지 그대로다', async (_, reopen) => {
       let app = await reopen(await openSheet('DIRECT'))
 
-      app = await pay(app)
+      app = await pay(app, 'DIRECT')
 
       expect(cartLabel()).toBe('장바구니, 상품 2개')
       await click(cartLink())
@@ -1096,7 +1120,7 @@ describe('장바구니 오가기', () => {
           orderSource: source,
           memberId: memberIdOf(BUYER),
         })
-        app = await pay(app)
+        app = await pay(app, source)
 
         await click(cartLink())
         expectCart(app, left)
@@ -1110,7 +1134,7 @@ describe('장바구니 오가기', () => {
       expect(cartLabel()).toBe('장바구니, 상품 3개')
       await click(link('장바구니 보기'))
       await orderWithoutPants()
-      app = await pay(app)
+      app = await pay(app, 'CART')
       expect(cartLabel()).toBe('장바구니, 상품 1개')
 
       await click(button('로그아웃'))
@@ -1154,12 +1178,13 @@ describe('장바구니 오가기', () => {
     it('확인 중이던 결제가 조회로 완료되면 장바구니를 한 번만 다시 조회해 그 화면의 헤더의 수가 바뀐다', async () => {
       let app = await openSheet('CART')
       await click(button('결제하기'))
-      app = await payInCheckout(app, 'PENDING')
+      app = await payInCheckout(app, 'PENDING_THEN_SUCCEEDED')
       await advance(6_000)
       expect(screen.getByText('결제 결과를 확인하고 있습니다.')).toBeTruthy()
       expect(cartLabel()).toBe('장바구니, 상품 2개')
       const calls = getCart.mock.calls.length
 
+      await removeOrderedFromCart()
       await advance(9_000)
       expectSucceeded(app)
       expect(cartLabel()).toBe('장바구니, 상품 1개')
@@ -1168,9 +1193,21 @@ describe('장바구니 오가기', () => {
       expect(getCart).toHaveBeenCalledTimes(calls + 1)
     })
 
+    it('완료를 본 뒤 장바구니를 다시 조회하기만 하고, 장바구니에서 빼거나 수량을 바꾸는 요청을 보내지 않는다', async () => {
+      const app = await openSheet('CART')
+      await click(button('결제하기'))
+      expectSucceeded(await payInCheckout(app))
+      await advance(60_000)
+
+      expect(removeItems).not.toHaveBeenCalled()
+      expect(changeQuantity).not.toHaveBeenCalled()
+      expect(sentRequests().filter(({ url }) => url.includes('/cart'))).toHaveLength(0)
+      expect(cartLabel()).toBe('장바구니, 상품 2개')
+    })
+
     it('이미 완료된 결제의 결과 화면을 새로고침하면 화면을 열 때의 조회 말고 한 번만 더 장바구니를 조회한다', async () => {
       let app = await openSheet('CART')
-      app = await pay(app)
+      app = await pay(app, 'CART')
       const calls = getCart.mock.calls.length
 
       app = await refresh(app)
@@ -1184,7 +1221,7 @@ describe('장바구니 오가기', () => {
     it('결제 결과 화면을 열 때의 장바구니 조회가 끝나기 전에 완료되면 그 답을 기다리지 않고 다시 조회하며, 늦게 온 그 답이 헤더의 수를 덮지 않는다', async () => {
       let app = await openSheet('CART')
       await click(button('결제하기'))
-      app = await payInCheckout(app, 'PENDING')
+      app = await payInCheckout(app, 'PENDING_THEN_SUCCEEDED')
       const beforePayment = await getMockCart(BUYER)
       let release!: () => void
       getCart.mockImplementationOnce(
@@ -1196,6 +1233,7 @@ describe('장바구니 오가기', () => {
       app = await refresh(app)
       expect(cartLabel()).toBe('장바구니')
 
+      await removeOrderedFromCart()
       await advance(15_000)
       expectSucceeded(app)
       expect(cartLabel()).toBe('장바구니, 상품 1개')
@@ -1223,10 +1261,11 @@ describe('장바구니 오가기', () => {
       expectCart(app, [[PANTS, 1]])
       await click(button('주문하기'))
       await click(button('결제하기'))
-      app = await payInCheckout(app, 'PENDING')
+      app = await payInCheckout(app, 'PENDING_THEN_SUCCEEDED')
       await click(cartLink())
       expectCart(app, [[PANTS, 1]])
       calls = getCart.mock.calls.length
+      await removeMockCartItems(BUYER, [3])
       await advance(60_000)
       expect(getCart).toHaveBeenCalledTimes(calls)
 
@@ -1274,7 +1313,7 @@ describe('장바구니 오가기', () => {
       expectUnpaidOrderNotice(app)
       await click(link('이어서 하기'))
       expectPaymentPage(app)
-      app = await pay(app)
+      app = await pay(app, 'CART')
 
       await click(link('주문 내역'))
       expectOrders(app)
@@ -1329,7 +1368,7 @@ describe('장바구니 오가기', () => {
 
       app = await refresh(app)
       expectPaymentPage(app)
-      app = await pay(app)
+      app = await pay(app, 'CART')
 
       app = await refresh(app)
       expectSucceeded(app)
@@ -1345,13 +1384,14 @@ describe('장바구니 오가기', () => {
     const alertLinks = () => within(screen.getByRole('alert')).getAllByRole('link')
 
     it.each([
-      { status: 'STOPPED' as const, rejection: '살 수 없는 상품', reason: '판매 종료' },
-      { status: 'SOLD_OUT' as const, rejection: '재고 부족', reason: '품절' },
+      { status: 'STOPPED', code: 'ORDER_PRODUCT_NOT_ORDERABLE', rejection: '살 수 없는 상품', reason: '판매 종료' },
+      { status: 'SOLD_OUT', code: 'ORDER_OUT_OF_STOCK', rejection: '재고 부족', reason: '품절' },
     ])(
       '주문이 $rejection 때문에 거부되면 장바구니에서 연 주문서는 장바구니 링크를 보이고, 돌아간 장바구니에 그 상품이 $reason로 보인다',
-      async ({ status, reason }) => {
+      async ({ status, code, reason }) => {
         const app = await openSheet('CART')
         changeMockProduct(1, { status })
+        answerWith(CREATE_ORDER, orderErrorAnswer(code))
         await click(button('결제하기'))
         expect(alertLinks().map((shown) => shown.textContent)).toEqual(['장바구니'])
 
@@ -1366,11 +1406,15 @@ describe('장바구니 오가기', () => {
       },
     )
 
-    it.each(['STOPPED', 'SOLD_OUT'] as const)(
+    it.each([
+      ['STOPPED', 'ORDER_PRODUCT_NOT_ORDERABLE'],
+      ['SOLD_OUT', 'ORDER_OUT_OF_STOCK'],
+    ])(
       '상품 상세에서 연 주문서의 주문이 상품 상태 %s로 거부되면 상품 목록 링크를 보이고 누르면 상품 목록으로 간다',
-      async (status) => {
+      async (status, code) => {
         const app = await openSheet('DIRECT')
         changeMockProduct(1, { status })
+        answerWith(CREATE_ORDER, orderErrorAnswer(code))
         await click(button('결제하기'))
         expect(alertLinks().map((shown) => shown.textContent)).toEqual(['상품 목록'])
 

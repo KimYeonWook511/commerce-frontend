@@ -1,3 +1,4 @@
+import type { InProgressOrderItem } from '../api/orders'
 import type { ProductDetail, ProductSummary } from '../api/products'
 import { findMockProduct } from '../mocks/products'
 import { handleWith, type Answer } from './authServer'
@@ -53,4 +54,11 @@ export const mockProductAnswer = (productId: number): Answer => {
 /** 주문서와 장바구니가 쓰는 mock 상품을 상세의 조회에도 답한다. */
 export const answerMockProducts = (...productIds: number[]) => {
   for (const productId of productIds) handleWith(`/products/${productId}`, async () => mockProductAnswer(productId))
+}
+
+/** 지금의 상품 이름과 가격으로 만든 주문 품목이다. */
+export const orderLineOf = (productId: number, quantity: number): InProgressOrderItem => {
+  const product = findMockProduct(productId)
+  if (!product) throw new Error('상품을 찾을 수 없습니다')
+  return { productId, productName: product.name, unitPrice: product.price, quantity }
 }
