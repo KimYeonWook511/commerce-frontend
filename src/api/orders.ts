@@ -216,6 +216,31 @@ export const abandonOrder = async (
   return order
 }
 
+/** `cursor`는 앞 응답의 `nextCursor`고, 처음 조회면 `null`이다. */
+export const getOrderHistory = async (memberId: number, cursor: number | null): Promise<OrderHistoryPage> => {
+  const data = await requestData(
+    memberId,
+    { url: '/orders', ...(cursor !== null && { params: { cursor } }) },
+    { successStatus: 200, toError: toOrderError, resend: true },
+  )
+  const page = parseOrderHistoryPage(data)
+  if (!page) throw new MalformedResponseError()
+  return page
+}
+
+/** 정확히 나타낼 수 없는 큰 주문 번호는 반올림돼 다른 주문을 조회할 수 있어 보내지 않는다. */
+export const getOrderDetail = async (memberId: number, orderId: number): Promise<OrderHistoryDetail> => {
+  if (!isPositiveInteger(orderId)) throw new OrderError('INVALID_REQUEST')
+  const data = await requestData(
+    memberId,
+    { url: `/orders/${orderId}` },
+    { successStatus: 200, toError: toOrderError, resend: true },
+  )
+  const order = parseOrderHistoryDetail(data, orderId)
+  if (!order) throw new MalformedResponseError()
+  return order
+}
+
 export type OrderFailure<R extends OrderRequestKind> =
   | { kind: 'retryable' }
   | { kind: 'rejected'; code: Exclude<OrderErrorCode<R>, 'INTERNAL_ERROR'> }
