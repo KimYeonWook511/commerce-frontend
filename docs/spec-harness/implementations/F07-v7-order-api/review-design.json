@@ -1,0 +1,891 @@
+{
+  "generated_at": "2026-12-23T20:57:27+09:00",
+  "closed_at": "2026-12-23T21:02:27.948720+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "round": 4,
+  "kind": "이어 보기",
+  "findings": [],
+  "not_applicable": {
+    "clarity": [
+      "거의 같은 요구의 중복: P-FR-001~009에서 찾지 못했다",
+      "서로 충돌하는 요구와 설계: spec.md의 '플랫폼 요구'와 '공통 처리로 정한 상황', screens.md, data-layer.md, verification.md를 맞춰 보았고 HIGH 수준의 충돌은 없다",
+      "측정 기준 없는 보안·성능 형용사: 없다(10초, 3초 간격 3번으로 적혀 있다)",
+      "계약 오류·상태값의 화면 반응: 주문 생성·조회·포기의 계약 코드와 INIT·PAID·CANCELED, pendingPaymentNumber 유무가 screens.md와 지금의 OrderSheetPage.tsx, PaymentPage.tsx에서 하나로 정해진다",
+      "계약에 없는 값의 처리(ErrorPage)는 앞 회차에서 사용자 결정으로 처리됐고 새 실패 시나리오가 없어 다시 열지 않았다",
+      "step: 아직 없다"
+    ],
+    "access": [
+      "호출 주체가 정해지지 않음: 없다. upstream/contract.md '엔드포인트'의 주문 생성·진행 중인 주문 조회·기존 주문 포기가 모두 '로그인한 회원'이고 openapi.yaml도 셋 다 bearerAuth다. data-layer.md 'API 클라이언트'의 세 함수가 모두 memberId를 받아 requestAsMember로 보낸다",
+      "신원 확인 수단이 정해지지 않음: 없다. src/api/client.ts의 prepareToSend가 첫 전송과 재발급 뒤 재전송 직전에 저장된 로그인 기록을 다시 읽어 회원 번호를 비교하고, 다르면 보내지 않는다. 보내기 직전에 화면이 남았는지 보는 것(P-FR-008)은 이 확인에 더하는 것이라 약하게 만들지 않는다",
+      "식별자만 알면 남의 주문이 보이는 경로: 없다. 진행 중인 주문 조회는 주문 번호를 받지 않고, 결제 화면은 자기 진행 중인 주문의 번호가 주소의 번호와 같을 때만 주문을 보인다",
+      "상태를 바꾸는 요청의 권한: 주문 생성과 포기는 서버가 로그인을 먼저 판정하고, 포기는 남의 주문이면 ORDER_NOT_FOUND로 거부해 주문과 재고를 바꾸지 않는다(contract.md '판정 순서'·'오류')",
+      "회원이 바뀐 뒤 앞 회원의 주문이 보이거나 이어지는 것: 없다. MemberOnly가 회원 번호를 key로 화면을 새로 그리고, query key에 이메일이 들며, 요청의 회원 번호와 key의 이메일을 같은 때의 authStore에서 읽는다. 주문서의 방문 기록은 회원 번호가 다르면 버리고, 로그인 뒤 돌아갈 화면도 보던 회원이 다르면 상품 목록으로 간다",
+      "뒤로 가기로 되살아난 주문서(앞 회차에서 고친 곳): 화면을 새로 그리는 것이 로그인 기록을 읽는 것보다 먼저여도, 조회를 보내기 직전에 회원을 다시 확인하므로 앞 회원의 조회가 나가지 않는다",
+      "토큰·개인정보가 console로 새는 것: 없다. data-layer.md '오류'가 axios 오류를 그대로 던지지 않게 하고, logError는 stack만 남기며, main.tsx가 화면을 그리다 난 오류도 logError로 받는다. P-SCN-004가 확인한다",
+      "주문 내역·상세·취소: 이번 범위에서 mock으로 남아 서버의 남의 데이터를 부르지 않는다. 사용자가 정했다(P-FR-005)",
+      "관리자·비회원 기능: 해당 없음. 이번 세 엔드포인트에 관리자나 비회원이 부르는 것이 없다"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향: 요청은 src/api/에 모으고 화면은 hook으로만 쓴다. 세 요청 모두 requestAsMember에 회원 번호를 넘기고, resend: true는 계약이 UNAUTHORIZED일 때 아무것도 바꾸지 않는다고 정한 요청에만 준다. 새 localStorage 접근이 없고, pageshow를 다루는 useRestoreCount는 웹 전용인 src/components/layout/에 둔다. 위반 없음",
+      "ADR 20261223-pr66-request-as-member: 보내기 직전에 화면이 남았는지 확인하는 함수를 선택 인자로 더할 뿐, 회원 확인과 '고른 요청만 한 번 다시 보낸다'는 결정은 그대로다",
+      "ADR 20261215-pr54-mock-order-settings: 서버를 연결할 때 component와 hook, 화면의 한 줄을 지운다는 결정대로다. 대체가 필요하지 않다",
+      "ADR member-in-query-key, header-cart-count-keeps-last-value, local-storage-in-three-stores: 어긋남 없음",
+      "데모 단계의 '화면 코드는 고치지 않는다': plan.md '복잡도·예외 기록'이 고치는 이유마다 규칙의 예외인지 아닌지 적었다. 이전 회차에 RU3으로 처리됐다",
+      "공통 처리 적기 규칙: P-FR-007과 '공통 처리로 정한 상황' 표에 상황·유형·보이는 것이 있고, 빈 common-handling-checks.md가 있다",
+      "주문 생성·포기가 계약 밖 응답을 받으면 '그 밖'으로 두는 것: 사용자가 정했고 이유가 spec.md 표에 있다. 이전 회차에 RU2로 반려됐고 새 실패 시나리오가 없다",
+      "가져온 요구의 변경·약화: P-FR-001~009를 upstream과 대조했고 없다. 되살아난 주문서를 새 의도로 보는 것(P-FR-009)은 contract.md '식별'의 '뒤로가기로 돌아오는 것이 여기에 든다'와 맞는다. 주문 내역이 mock으로 남는 것(P-FR-005)은 사용자가 정한 범위다",
+      "계약 밖 서버 동작: 재발급 뒤 다시 보내기, 같은 주문 멱등 키로 다시 보내기, 멱등 키 없는 포기 재전송은 모두 contract.md '오류'와 '요청 규칙'의 약속에 기댄다",
+      "핵심 산출물 누락: spec, plan, screens, data-layer, verification, common-handling-checks가 있다. adr.md를 쓰지 않은 이유는 plan.md에 있다",
+      "step·AC: 아직 없다"
+    ],
+    "traceability": [
+      "step과 Acceptance Criteria: 아직 없다",
+      "F07 P-FR-006의 시나리오: 작업 절차라 common-handling-checks.md가 맡는다(TR9에서 반려됨)"
+    ],
+    "concurrency": [
+      "주문 생성을 10초 뒤 다시 보내 첫 요청과 겹침: 저절로 다시 보내기, 재발급 뒤 다시 보내기, 결과를 모른 뒤 다시 누르기가 모두 같은 주문 멱등 키와 본문이다. contract.md '주문 생성 멱등'이 동시에 와도 같은 주문을 돌려준다고 정했다",
+      "주문은 만들어졌는데 웹이 응답을 받지 못하거나 새로고침함: 같은 화면에서는 같은 키로 그 주문을 받고, 새로 연 주문서에서는 진행 중인 주문으로 보인다. 계약에 없는 성공 응답이 오류 화면이 되는 것은 사용자가 정했고 주문서를 다시 열면 같은 길로 회복된다",
+      "주문은 만들어졌는데 결제 시작이나 결제창 열기가 실패함: 같은 주문서에서 다시 누르면 같은 키로 같은 주문을 받아 결제만 다시 시작한다",
+      "결제하기 연타: handlePay의 busyRef가 주문 생성부터 결제 시작까지 막고, screens.md '결제창'이 여는 중과 열림에서 버튼을 막는다. 새로 하기와 이어서 하기는 choosingRef가 막는다",
+      "뒤로 가기로 되살아난 주문서: P-FR-009가 새 키와 다시 조회를 정했다. 내용을 새로 그리면 앞 화면이 사라진 것으로 되어 남은 재시도도 나가지 않는다. 새 키로 보내도 ORDER_IN_PROGRESS로 거부되어 주문이 둘 생기지 않는다",
+      "포기를 다시 보내는 것과 떠난 화면의 포기가 늦게 나가는 것: 다시 보내는 것은 계약이 멱등으로 정했고, 늦게 나가는 것은 P-FR-008이 보내기 직전마다 화면을 확인하게 했다. 포기와 승인 요청이 겹치는 것은 서버가 판정한다",
+      "다시 보내기의 횟수가 겹쳐 늘어남: LoginError는 3초 간격 재시도 대상이 아니고, UNAUTHORIZED 뒤 다시 보내기는 한 번뿐이다",
+      "탭 둘에서 동시에 같은 버튼을 누르는 상황: 공통 안내에 따라 보지 않았다",
+      "step과 AC의 테스트 방식: 아직 없다"
+    ],
+    "domain": [
+      "주문서 상태: screens.md '화면별 상태'의 여덟 상태를 OrderSheetPage.tsx의 InProgressCheck와 맞춰 보았다. 모두 들어오는 조건과 나가는 동작이나 링크가 있다. 열 때의 조회와 다시 조회는 요청 10초와 횟수가 정해진 재발급 뒤에 끝난다",
+      "되살아난 주문서: 내용을 새로 그려 새 주문 멱등 키를 만들고 진행 중인 주문을 다시 조회한다(P-FR-009, P-SCN-005). 계약 '식별'의 '뒤로가기로 돌아오는 것'과 F07-SCN-033·044를 만족한다",
+      "주문 멱등 키를 새로 쓰는 때: 계약의 목록(합계가 바뀜, 결제 완료나 결제할 수 없는 주문이라는 응답, 키 충돌, 포기)과 지금 코드의 renewKey가 맞는다. 포기의 결과를 모른 뒤에도 묶인 키면 CANCELED를 받아 새 키로 바뀌고, 묶이지 않은 키면 그대로 새 주문이 된다",
+      "되돌릴 수 없는 전이(기존 주문 포기): 구매자가 새로 하기를 누를 때만 보내고, 확인 중인 결제가 있으면 새로 하기가 없다. 재발급을 기다리다 화면을 떠나면 보내지 않는다(P-FR-008)",
+      "주문 금액·주문 상태의 미확정 값: 없다. 금액과 상태는 서버 응답을 검사해 쓰고, 응답 검사 조건이 openapi.yaml의 필수·선택 항목과 맞는다(pendingPaymentNumber는 있을 때만 온다)",
+      "위험영역이 `유동`으로만 표시된 요구: 없다. F07-SCN-053~056은 문구만 정하고 같은 요구에 `불변` 시나리오가 따로 있다",
+      "주문 만료와 재고 복구의 상태 전이: 서버의 몫이다",
+      "계약에 없는 값을 받은 주문 생성·포기·조회가 오류 화면으로 가는 것, 서버에 만든 주문이 주문 내역 mock에 보이지 않는 것: 사용자가 정했다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F07-FR-001",
+      "scenarios": "SCN-001,049,050,052,059",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-002",
+      "scenarios": "SCN-002,003",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-003",
+      "scenarios": "SCN-004~006,036,055",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-004",
+      "scenarios": "SCN-007~009,055",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-005",
+      "scenarios": "SCN-010~012",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-006",
+      "scenarios": "SCN-001,003,013",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-007",
+      "scenarios": "SCN-014~018,031,032,034,054,060",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-008",
+      "scenarios": "SCN-019,053",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-009",
+      "scenarios": "SCN-005,007,008,010,017,019,028,030,059",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-010",
+      "scenarios": "SCN-020",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-011",
+      "scenarios": "SCN-021,023~027",
+      "steps": "—",
+      "note": "서버"
+    },
+    {
+      "key": "F07-FR-012",
+      "scenarios": "SCN-022,025~027,036,046",
+      "steps": "—",
+      "note": "서버"
+    },
+    {
+      "key": "F07-FR-013",
+      "scenarios": "SCN-028,037,048,057,061",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-014",
+      "scenarios": "SCN-029",
+      "steps": "—",
+      "note": "서버"
+    },
+    {
+      "key": "F07-FR-015",
+      "scenarios": "SCN-030,031,047,056,P-SCN-001",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-016",
+      "scenarios": "SCN-038",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-017",
+      "scenarios": "SCN-033,039,044,057,061,P-SCN-011",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-018",
+      "scenarios": "SCN-040~043,045,046,058",
+      "steps": "—"
+    },
+    {
+      "key": "F07-FR-019",
+      "scenarios": "SCN-049~051,P-SCN-005",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-001",
+      "scenarios": "P-SCN-001,002",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-002",
+      "scenarios": "P-SCN-003",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-003",
+      "scenarios": "P-SCN-004",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-004",
+      "scenarios": "P-SCN-006",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-005",
+      "scenarios": "P-SCN-006",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-006",
+      "scenarios": "(없음)",
+      "steps": "—",
+      "note": "작업 절차"
+    },
+    {
+      "key": "F07/P-FR-007",
+      "scenarios": "P-SCN-007,010",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-008",
+      "scenarios": "P-SCN-009",
+      "steps": "—"
+    },
+    {
+      "key": "F07/P-FR-009",
+      "scenarios": "P-SCN-005",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-001",
+      "scenarios": "SCN-001,002,004",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-002",
+      "scenarios": "SCN-006",
+      "steps": "—",
+      "note": "서버"
+    },
+    {
+      "key": "F07-SC-003",
+      "scenarios": "SCN-005,007,008,010,055",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-004",
+      "scenarios": "SCN-014,016,032",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-005",
+      "scenarios": "SCN-020~022,025~027",
+      "steps": "—",
+      "note": "서버"
+    },
+    {
+      "key": "F07-SC-006",
+      "scenarios": "SCN-023,024,027",
+      "steps": "—",
+      "note": "서버"
+    },
+    {
+      "key": "F07-SC-007",
+      "scenarios": "SCN-030,031,047",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-008",
+      "scenarios": "SCN-028,033,037",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-009",
+      "scenarios": "SCN-040,041,045",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-010",
+      "scenarios": "SCN-028,043~045",
+      "steps": "—"
+    },
+    {
+      "key": "F07-SC-011",
+      "scenarios": "SCN-049~051",
+      "steps": "—",
+      "note": "웹은 주문 경로까지, 장바구니는 F06"
+    }
+  ],
+  "clarify_decisions": [
+    {
+      "id": "C1",
+      "summary": "로그인 필요 응답을 받은 주문 요청",
+      "disposition": {
+        "kind": "decided",
+        "decision": "주문 생성·조회·포기가 로그인 필요 응답을 받으면 로그인을 이어 간 뒤 같은 요청을 한 번 다시 보낸다. 주문 생성은 같은 주문 멱등 키를 싣는다",
+        "reason": "계약이 허용한다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F07-v7-order-api/upstream/contract.md",
+            "quote": "주문을 만들거나 바꾸지 않고 재고를 바꾸지 않는다"
+          }
+        ],
+        "relies_on": [
+          "서버는 로그인 필요로 답한 요청으로 주문과 재고를 바꾸지 않는다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-23T20:48:43+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-23T20:53:15+09:00"
+        },
+        "rechecked_at": "2026-12-23T21:00:50+09:00",
+        "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+      }
+    },
+    {
+      "id": "C2",
+      "summary": "주문 요청의 응답 제한 시간",
+      "disposition": {
+        "kind": "decided",
+        "decision": "10초 안에 응답이 없으면 받지 못한 것으로 보고, 주문 생성은 같은 주문 멱등 키로 다시 보낸다",
+        "reason": "이미 연결된 요청과 같다",
+        "evidence": [
+          {
+            "source": "src/api/products.ts",
+            "quote": "TIMEOUT_MS = 10_000"
+          },
+          {
+            "source": "docs/spec-harness/implementations/F07-v7-order-api/upstream/contract.md",
+            "quote": "주문 멱등 키 하나는 많아야 한 주문에 묶인다"
+          }
+        ],
+        "relies_on": [
+          "10초 뒤에 서버가 주문을 만들어도 같은 키로 다시 보내면 그 주문을 받는다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-23T20:48:43+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-23T20:53:15+09:00"
+        },
+        "rechecked_at": "2026-12-23T21:00:50+09:00",
+        "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+      }
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "TR6",
+          "category": "screens-scenario-ref",
+          "severity": "MEDIUM",
+          "location": "F07 screens.md#화면별 상태",
+          "summary": "'주문할 수 있음' 상태가 진행 중인 주문을 보이는 F07-SCN-033을 가리킨다.",
+          "scenario": "developer가 이 상태의 테스트를 F07-SCN-033에서 찾으면 -> 조회가 실패해도 주문서가 열리는 경우(F07-SCN-061)와 진행 중인 주문이 없어 다시 주문하는 경우(F07-SCN-057)를 이 상태와 잇지 못한다.",
+          "conditions": 1,
+          "evidence": "screens.md '주문할 수 있음 | ... 진행 중인 주문이 없음. 열 때의 조회가 실패해도 이 상태로 연다 | F07-SCN-033'. upstream F07-SCN-033은 '진행 중인 주문이 있는 구매자가 ... 그 주문이 ... 보이고'다.",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "관련 시나리오를 F07-SCN-057, F07-SCN-061로 바꾼다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "주문할 수 있음 상태의 관련 시나리오를 F07-SCN-057과 F07-SCN-061로 바꾼다",
+            "reason": "맞는 시나리오를 가리킨다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F07-v7-order-api/screens.md",
+                "quote": "열 때의 조회가 실패해도 이 상태로 연다"
+              }
+            ],
+            "relies_on": [
+              "두 시나리오가 진행 중인 주문이 없거나 조회하지 못한 주문서를 다룬다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "TR7",
+          "category": "unverified-design-behavior",
+          "severity": "MEDIUM",
+          "location": "F07 verification.md#F07-SCN-054",
+          "summary": "ORDER_IDEMPOTENCY_KEY_CONFLICT 뒤 새 주문 멱등 키로 보내는 동작을 어느 시나리오도 확인하지 않는다.",
+          "scenario": "서버가 키 충돌로 거부한 뒤 구매자가 안내대로 결제하기를 다시 누를 때, 구현이 같은 키를 실으면 -> 계속 같은 거부를 받는데 테스트는 안내 문구만 보므로 통과한다.",
+          "conditions": 2,
+          "evidence": "screens.md '계약 오류 → 화면 반응'의 '다음 주문 생성은 새 주문 멱등 키로 보낸다'. verification.md F07-SCN-054는 '주문하지 못했다고 보인다'만 확인한다.",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "F07-SCN-054의 화면 테스트에 '다시 누르면 새 주문 멱등 키가 나간다'를 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "키 충돌 뒤 다시 누르면 새 주문 멱등 키가 나가는 것을 테스트로 확인한다",
+            "reason": "이미 정한 동작의 확인이다",
+            "evidence": [
+              {
+                "source": "src/pages/orders/OrderSheetPage.tsx",
+                "quote": "case 'ORDER_IDEMPOTENCY_KEY_CONFLICT':"
+              }
+            ],
+            "relies_on": [
+              "지금 주문서가 이미 새 키를 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "DO1",
+          "category": "문서 사이 어긋남",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/data-layer.md#오류",
+          "summary": "주문과 결제가 함께 쓰는 오류 표에 `resend: false`인 요청이 처음 받은 `UNAUTHORIZED`를 무엇으로 바꿔 던지는지 없다",
+          "scenario": "F07 phase가 `src/api/memberRequest.ts`를 이 표대로 먼저 만든다 → 구매자가 결제창에서 돌아와 보낸 승인 요청이 `UNAUTHORIZED`를 받고 재발급은 성공한다(인프라·토큰 만료) → `requestAsMember`는 다시 보내지 않고 받은 401을 그대로 던진다 → 표의 '다시 보낸 뒤에도 받은 `UNAUTHORIZED`'에 맞지 않아 '`code`가 있는 오류 응답' 줄로 간다 → 결제 쪽 분류가 결과를 모름으로 보아, 처리되지 않았다고 알려야 하는 화면이 아직 확인하지 못했다고 보인다",
+          "conditions": 1,
+          "evidence": "F07 data-layer.md '오류': '다시 보낸 뒤에도 받은 `UNAUTHORIZED` → `LoginError('unavailable')`', '`code`가 있는 오류 응답 → `OrderError(code)`'. F01 data-layer.md '오류'는 `LoginError`가 '서버가 `UNAUTHORIZED`로 답한 때'에도 나온다고 전제한다. `src/api/client.ts`의 `requestAsMember`는 `if (!resend) throw error`로 axios 오류를 던지고, `src/api/payments.ts`의 `classifyApprovalError`는 `UNAUTHORIZED`를 결과를 모름으로 본다. F01-SCN-077(불변)의 화면 테스트가 나중에 잡을 수 있어 MEDIUM이다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "표의 조건을 '`requestAsMember`가 끝내 던진 `UNAUTHORIZED`(다시 보낸 뒤든, 다시 보내지 않는 요청이 처음 받은 것이든) → `LoginError('unavailable')`'로 넓힌다. 확인은 `memberRequest`의 api 테스트로 `resend` 두 값 모두에서 한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "승인 요청이 받은 UNAUTHORIZED도 LoginError로 바꿔 처리되지 않음으로 보인다. 앞서 보낸 승인 요청의 결과를 모르면 아직 확인하지 못함이다",
+            "reason": "사용자가 정한 화면이 나오도록 오류를 바꾸는 표의 빈칸을 채운다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/upstream/scenarios.md",
+                "quote": "결제 결과 화면은 그 승인 요청이 처리되지 않았다는 것과 다시 보내기·새 결제 시작을 보인다"
+              }
+            ],
+            "relies_on": [
+              "서버는 로그인 필요로 답한 승인 요청으로 결제사를 부르지 않는다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T20:53:15+09:00"
+            },
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "CO1",
+          "category": "멱등 키 규칙",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/data-layer.md#요청 규칙 지키기, docs/spec-harness/implementations/F01-v5-payment-api/screens.md#결제창",
+          "summary": "결제사 화면에서 뒤로 가기로 되살아난 주문서가 새 주문 멱등 키를 쓰고 진행 중인 주문을 다시 확인해야 하는지 정해지지 않았고, 적힌 대로면 앞 키를 그대로 쓴다",
+          "scenario": "구매자가 주문서에서 결제하기를 눌러 주문이 만들어지고 카드사 화면으로 넘어간다 → 뒤로 가기를 누르면 브라우저가 보관한 주문서가 메모리의 주문 멱등 키와 '진행 중인 주문 없음' 판단을 가진 채 되살아난다 → 설계대로 결제창만 닫히고 결제하기가 풀린다 → 결제하기를 누르면 앞 키로 주문 생성이 나가 같은 주문을 받고 바로 결제창이 열린다. F07-SCN-033이 정한 진행 중인 주문의 안내와 이어서 하기·새로 하기 선택은 보이지 않는다. 브라우저가 페이지를 새로 열면 안내가 보여, 같은 동작의 결과가 브라우저마다 갈린다. 한쪽 구현은 F01 표대로 결제창만 닫고, 다른 쪽은 P-SCN-005대로 새 키를 만들고 다시 조회한다. 주문이 둘 생기거나 돈이 잘못 나가지는 않는다. 출처: 흐름 안의 사람 행동(뒤로 가기)",
+          "conditions": 1,
+          "evidence": "upstream/contract.md '식별' '주문서를 새로 불러오면 새 의도다. 새로 열기, 새로고침, 뒤로가기로 돌아오는 것이 여기에 든다'. upstream/scenarios.md F07-SCN-033(불변) '뒤로가기로 돌아온 주문서에서 결제하려 하면 그 주문이 … 보이고 이어서 할지 새로 할지 고르게 된다'. F07 data-layer.md는 '주문서 화면이 열릴 때 주문 멱등 키를 만들고 … 새 키를 쓰는 때는 지금 주문서의 규칙을 그대로 둔다'인데, 지금 OrderSheetPage.tsx는 컴포넌트가 처음 그려질 때만 키(initialKey)를 만들고 조회하며 pageshow를 다루지 않는다. F01 screens.md '결제창' 표의 pageshow persisted 줄은 '없앤다 / TO_SEND 지운다'뿐이다. F07 P-SCN-005는 뒤로 가기 뒤 '새 주문 멱등 키로 나간다'고 하지만 jsdom 테스트로는 이 경우가 드러나지 않는다",
+          "same_kind": [
+            "다른 사이트로 나갔다가 뒤로 가기로 되살아난 주문서"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "브라우저가 보관했던 주문서가 되살아나면(pageshow의 persisted) 새로 연 주문서와 같이 다룬다고 정한다: 주문 멱등 키를 새로 만들고 진행 중인 주문을 다시 조회한다. 웹이 pageshow로 지킬 수 있고, F01 P-SCN-009의 브라우저 확인과 persisted 화면 테스트에 '진행 중인 주문이 보인다'를 더해 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "뒤로 가기로 되살아난 주문서·결제 화면·결제 결과 화면은 내용을 새로 그려 새로 연 화면과 같이 시작한다. 주문서는 새 주문 멱등 키를 만들고 진행 중인 주문을 다시 조회한다",
+            "reason": "계약이 정한 대로다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F07-v7-order-api/upstream/contract.md",
+                "quote": "뒤로가기로 돌아오는 것이 여기에 든다"
+              }
+            ],
+            "relies_on": [
+              "새 키로 보낸 주문 생성은 진행 중인 주문이 있으면 거부되어 주문이 둘 생기지 않는다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T20:53:15+09:00"
+            },
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "CO2",
+          "category": "늦게 나가는 요청",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/data-layer.md#hook (`src/hooks/useOrders.ts`)",
+          "summary": "재발급을 기다리는 동안 화면을 떠났을 때 그 요청이 나가도 되는지 정해지지 않았다",
+          "scenario": "진행 중인 주문의 안내를 오래 띄워 둬 access token이 끝났다 → 새로 하기를 눌렀는데 연결이 좋지 않아 재발급이 이어진다(3초 간격으로 3번까지 다시 보내고 요청마다 10초 제한) → 구매자가 머리글 링크로 나갔다가 주문서를 다시 열어 이어서 하기를 고른다 → 재발급이 끝나자 앞 화면의 포기가 그제야 나가 이어서 하던 주문이 취소되고, 결제하려 하면 더 결제할 수 없다고 나온다. 승인은 서버가 거부하므로 돈은 나가지 않는다. 출처: 인프라 장애(네트워크 끊김)와 사람 행동",
+          "conditions": 3,
+          "evidence": "data-layer.md 'hook' '3초 간격으로 3번까지 다시 보낸다. 화면이 사라지면 남은 것을 보내지 않는다'는 재시도만 다룬다. useAbandonOrder의 주석은 '멈춰 있던 포기가 늦게 나가 구매자가 이어서 하던 주문을 취소하지 않게 하려는 것'이라고 목적을 적었다. client.ts의 requestAsMember는 재발급을 기다린 뒤 회원만 다시 확인하고 바로 보내며, UNAUTHORIZED 뒤 다시 보내기(resend)도 화면이 남았는지 보지 않는다",
+          "same_kind": [
+            "주문 생성: 주문서를 떠난 뒤 주문이 만들어져 재고를 잡는다",
+            "F01 결제 시작: 떠난 화면의 결제 시작이 늦게 나가 다른 화면에서 막 연 결제 시도를 중단으로 끝낸다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "주문 생성·포기·결제 시작은 재발급을 기다린 뒤 보내는 것과 재발급 뒤 다시 보내는 것도, 요청한 화면이 사라졌으면 보내지 않는다고 정한다. 웹이 보내기 직전에 확인할 수 있고, 재발급의 답을 늦춘 화면 테스트로 확인한다. 승인 요청은 대상이 아니다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "주문 생성과 포기는 보내기 직전마다 화면이 남았는지 확인하고, 사라졌으면 보내지 않는다. 이미 나간 요청은 취소하지 않는다",
+            "reason": "떠난 화면의 포기가 늦게 나가 이어서 하던 주문을 취소하지 않게 한다",
+            "evidence": [
+              {
+                "source": "src/hooks/useOrders.ts",
+                "quote": "멈춰 있던 포기가 늦게 나가 구매자가 이어서 하던 주문을 취소하지 않게 하려는 것이다"
+              }
+            ],
+            "relies_on": [
+              "보내지 않은 요청은 서버의 주문과 재고를 바꾸지 않는다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T20:53:15+09:00"
+            },
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "RU1",
+          "category": "공통 처리 적기 규칙",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/spec.md#플랫폼 요구",
+          "summary": "공통 처리로 정한 상황을 유형·보이는 것과 함께 요구 하나로 모아 적지 않았고, 이미 설계에 정한 처리를 '적지 않은 예외'(P-FR-006)에 연결했다",
+          "scenario": "응답이 없는 서버(인프라 장애) 때문에 진행 중인 주문의 다시 조회가 실패하는 처리를 구현한다 → 구현하는 쪽이 P-SCN-007의 관련 요구 P-FR-006을 보면 '적지 않은 예외'라 common-handling-checks.md에 적어야 하고, screens.md를 보면 이미 정한 상태라 적지 않는다 → 적으면 이미 정한 것을 사용자에게 다시 확인받을 때까지 Root Sync가 막히고, 적지 않으면 reviewer가 기록 없는 공통 처리로 지적한다",
+          "conditions": 1,
+          "evidence": "common-handling.md '적기': \"공통 처리로 정한 상황은 구현 spec의 `## 플랫폼 요구`에 요구 하나로 모아 상황, 유형, 이 화면에서 보이는 것을 적는다\". spec.md '플랫폼 요구'에는 P-FR-006 \"적지 않은 예외는 …\"만 있다. verification.md P-SCN-007은 \"(공통 처리 '불러오기 실패')\"라고 쓰고 P-FR-006에 연결했다. 로그인이 끊김은 Clarifications의 '정한 것'에만 있다. 화면 결과는 screens.md에 정해져 있어 CRITICAL이 아니라 MEDIUM으로 본다",
+          "same_kind": [
+            "F07 screens.md '응답을 받지 못함'(보낸 요청의 결과를 모름)",
+            "F07 spec.md Clarifications의 '로그인을 이어 가지 못해 요청을 보내지 못했을 때'(로그인이 끊김)",
+            "F01 spec.md#플랫폼 요구 (R6)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "두 spec.md의 '플랫폼 요구'에 '공통 처리로 정한 상황' 요구 하나와 유형·상황·보이는 것의 표를 두고, 이미 정한 처리를 확인하는 시나리오는 '적지 않은 예외' 대신 그 요구에 연결한다. 새 보장은 더하지 않고 screens.md에 있는 결과를 가리키기만 한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "공통 처리로 정한 상황을 요구 하나와 표로 모은다",
+            "reason": "저장소 규칙대로 적는다",
+            "evidence": [
+              {
+                "source": "docs/conventions/common-handling.md",
+                "quote": "요구 하나로 모아 상황, 유형, 이 화면에서 보이는 것을 적는다"
+              }
+            ],
+            "relies_on": [
+              "표의 내용은 screens.md에 이미 정한 것과 같다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "RU2",
+          "category": "공통 처리 유형의 우선순위",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/screens.md#계약 오류 → 화면 반응",
+          "summary": "주문 생성과 포기가 모양이 어긋난 성공 응답이나 계약에 없는 code를 받으면 '보낸 요청의 결과를 모름'이 아니라 '그 밖'(오류 화면)으로 처리한다",
+          "scenario": "구매자가 결제하기를 눌러 서버에 주문이 만들어졌는데 중간 장비가 계약과 다른 성공 응답을 돌려준다(인프라 장애) → 웹이 같은 주문 멱등 키로 다시 보내지 않고 오류 화면으로 바꾼다 → 구매자는 주문이 만들어졌을 수 있다는 안내와 주문 내역 링크를 받지 못하고, 주문서를 다시 열어 진행 중인 주문을 보고서야 안다",
+          "conditions": 1,
+          "evidence": "common-handling.md '유형': \"두 유형에 걸치면 '보낸 요청의 결과를 모름'이 먼저다\". F07 data-layer.md '오류': 검사를 통과하지 못한 성공 응답은 `MalformedResponseError`이고 `other`. screens.md: \"오류 화면(`ErrorPage`). … 주문 생성, 포기가 모두 같다\". 같은 PR의 F01 data-layer.md '오류'는 결제 시작의 같은 응답을 \"결과를 모름. 다시 보낸다\"로 둔다. 두 번 주문되거나 결제되지는 않아 CRITICAL이 아니라 MEDIUM으로 본다",
+          "same_kind": [
+            "기존 주문 포기가 모양이 어긋난 성공 응답이나 계약에 없는 code를 받았을 때"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "서버가 처리했을 수 있는 요청(주문 생성, 포기)이 계약 밖 응답을 받으면 결과를 모름으로 다룬다. 지금처럼 오류 화면을 유지하려면 이 유형과 다르게 두는 것을 사용자에게 확인받아 spec.md의 플랫폼 요구에 이유와 함께 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": "이전 결과 파일은 받지 않았다. 다만 보관된 주문 mock 구현 spec(_archive/pr-54-F07-v7-order-mock/spec.md)에서 사용자가 \"계약에 없는 값을 받으면 → 공통 처리의 '그 밖'\"으로 정했다. 이번 spec.md의 Clarifications에는 이 결정이 없다. 그 뒤 결제 시작은 _archive/pr-62-F01-v5-payment-mock/spec.md에서 '결과를 모름'으로 다시 정했다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "rejected",
+            "reason": "계약에 없는 값을 받은 주문 생성·포기를 오류 화면으로 두는 것은 주문 mock 작업에서 사용자가 정했고, 공통 처리 문서는 사용자가 고른 것을 다시 묻지 않게 한다. 주문이 만들어졌더라도 주문서를 다시 열면 진행 중인 주문으로 보여 피해가 없다. spec.md의 공통 처리 표에 다르게 두는 이유를 적었다"
+          }
+        },
+        {
+          "id": "RU3",
+          "category": "데모 단계 규칙",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/plan.md#복잡도·예외 기록",
+          "summary": "API를 연결할 때 화면 코드를 고치지 않는다는 규칙의 예외 셋 가운데 어느 것인지 밝히지 않고 주문서 화면을 고친다",
+          "scenario": "OrderSheetPage에서 로그인 필요 응답을 오류 화면으로 넘기는 코드를 지우는 PR을 reviewer가 code-structure.md로 검토한다 → 예외 셋에 그대로 맞는 것이 없어 규칙 위반으로 지적하고, 허용된 변경인지 다시 판단해야 한다",
+          "conditions": 1,
+          "evidence": "code-structure.md '데모 단계': \"화면 코드는 고치지 않는다. 예외는 아래 셋이다\". plan.md '복잡도·예외 기록': \"주문서 화면은 API를 연결하면서 고친다\". mock 설정 component를 쓰는 줄을 지우는 것은 예외에 있지만 로그인 필요 처리를 지우는 것은 없다",
+          "same_kind": [
+            "F01 plan.md#복잡도·예외 기록 (R8)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "두 plan.md의 '복잡도·예외 기록'에 고치는 화면마다 code-structure.md의 어느 예외인지 적고, 맞는 예외가 없는 것은 규칙과 다르게 두는 이유를 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "화면을 고치는 이유마다 데모 단계의 예외인지 적는다",
+            "reason": "규칙과 다른 곳을 드러낸다",
+            "evidence": [
+              {
+                "source": "docs/conventions/code-structure.md",
+                "quote": "화면 코드는 고치지 않는다. 예외는 아래 셋이다"
+              }
+            ],
+            "relies_on": [
+              "고치는 화면은 plan.md의 구조 결정에 적힌 것이 전부다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "RU4",
+          "category": "문서 작성 규칙",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/spec.md#Clarifications",
+          "summary": "'근거'가 다른 문서와 소스를 줄 번호로 가리킨다",
+          "scenario": "이 PR이 src/api/client.ts나 common-handling.md를 고친 뒤 누가 근거를 확인한다 → 줄 번호가 다른 문장을 가리킨다. 인용문이 함께 있어 찾을 수는 있다",
+          "conditions": 1,
+          "evidence": "CLAUDE.md '문서 작성': \"다른 문서는 파일이나 절 이름으로 가리킨다. 줄·장 번호는 … 쓰지 않는다\". spec.md: \"upstream/contract.md:91\", \"src/api/client.ts:27\", \"docs/conventions/common-handling.md:22\", \"src/api/products.ts:57\"",
+          "same_kind": [
+            "F01 spec.md#Clarifications의 근거 (R9)"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "두 spec.md의 근거에서 줄 번호를 빼고 파일과 절(소스는 함수나 상수) 이름으로 가리킨다. 인용문은 그대로 둔다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "근거에서 줄 번호를 빼고 절 이름으로 가리킨다",
+            "reason": "저장소 규칙이다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md",
+                "quote": "줄·장 번호는 문서가 조금만 바뀌어도 어긋나므로 쓰지 않는다"
+              }
+            ],
+            "relies_on": [
+              "인용문은 그대로 남는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "CL4",
+          "category": "빠진 화면 상태",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F07-v7-order-api/screens.md#화면별 상태",
+          "summary": "결제 화면에서 조회한 주문이 주소의 주문과 같고 `pendingPaymentNumber`가 있을 때의 상태가 표에 없다.",
+          "scenario": "흐름 안의 사람 행동: 결제를 확인 중인 주문의 결제 화면을 새로고침하면 표에는 맞는 줄이 없다. 지금 코드는 결제 결과 화면으로 보내고, '바뀌는 것' 문장 때문에 그대로 두는 것으로 읽혀 영향은 작다.",
+          "conditions": 1,
+          "evidence": "screens.md '결제할 주문'은 '확인 중인 결제가 없음', '결제할 주문 없음'은 '진행 중인 주문이 없거나 주소의 주문과 다름'. src/pages/payments/PaymentPage.tsx는 `<Navigate replace to={paymentResultPath(...)}>`.",
+          "same_kind": [
+            "같은 파일 '화면 흐름' 그림에 결제 화면에서 결제 결과로 가는 화살표가 없다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "표와 흐름 그림에 '결제 화면에서 확인 중인 결제가 있으면 지금처럼 결제 결과 화면으로 간다'를 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "결제 화면 상태 표와 흐름 그림에 확인 중인 결제면 결제 결과 화면으로 간다는 줄을 더한다",
+            "reason": "지금 동작을 적는다",
+            "evidence": [
+              {
+                "source": "src/pages/payments/PaymentPage.tsx",
+                "quote": "paymentResultPath("
+              }
+            ],
+            "relies_on": [
+              "결제 화면의 이 동작은 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:48:43+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "TR8",
+          "category": "screens-scenario-ref",
+          "severity": "MEDIUM",
+          "location": "F07 screens.md#화면별 상태 (결제 화면 '결제 확인 중')",
+          "summary": "새로 더한 결제 화면의 '결제 확인 중' 행이 가리키는 F07-SCN-044의 검증은 주문서만 보고, 결제 결과 화면으로 넘어가는 것은 확인하지 않는다.",
+          "scenario": "결제를 확인 중인 주문의 결제 화면 주소를 다시 열 때, 이번에 화면을 고치다 이동이 빠지면 -> 결제 결과 화면으로 가지 않는데 F07-SCN-044의 테스트는 통과한다.",
+          "conditions": 2,
+          "evidence": "screens.md '결제 화면 | 결제 확인 중 | 그 결제의 결제 결과 화면으로 간다 | ... | F07-SCN-044'. verification.md F07-SCN-044는 '새로 하기가 없고 결제 결과 보기가 ... 이어서 하기와 새로 하기가 보인다'로 주문서의 동작만 적는다.",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "F07-SCN-044의 화면 테스트에 '그 주문의 결제 화면을 열면 결제 결과 화면으로 간다'를 더한다.",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "결제를 확인 중인 주문의 결제 화면을 열면 결제 결과 화면으로 가는 것을 화면 테스트로 확인한다",
+            "reason": "빠진 확인을 더한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F07-v7-order-api/verification.md",
+                "quote": "결제를 확인 중인 주문의 결제 화면을 열면 그 결제의 결제 결과 화면으로 간다"
+              }
+            ],
+            "relies_on": [
+              "지금 화면의 동작이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T20:53:15+09:00",
+            "rechecked_at": "2026-12-23T21:00:50+09:00",
+            "confirmed_at": "2026-12-23T21:02:27.874204+09:00"
+          }
+        },
+        {
+          "id": "TR9",
+          "category": "requirement-without-scenario",
+          "severity": "LOW",
+          "location": "F07 spec.md#플랫폼 요구 (P-FR-006)",
+          "summary": "P-SCN-007의 관련 요구가 P-FR-007로 옮겨 가 P-FR-006을 가리키는 시나리오가 없다.",
+          "scenario": "P-FR-006은 표에 없는 예외를 기록하고 확인받는 작업 절차라서 시나리오가 없어도 구현과 결과가 달라지지 않는다.",
+          "conditions": 1,
+          "evidence": "verification.md '플랫폼 시나리오'의 '관련' 칸에 P-FR-006이 없다. 절차의 확인은 common-handling-checks.md가 맡는다.",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "그대로 두거나, verification.md에 P-FR-006은 common-handling-checks.md로 확인한다고 한 줄 적는다.",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "rejected",
+            "reason": "표에 없는 예외를 기록하고 확인받는 작업 절차라 화면에서 확인할 것이 없다. common-handling-checks.md가 확인하는 자리다"
+          }
+        }
+      ],
+      "resolved": [
+        "TR6",
+        "TR7",
+        "DO1",
+        "CO1",
+        "CO2",
+        "RU1",
+        "RU2",
+        "RU3",
+        "RU4",
+        "CL4"
+      ]
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전",
+      "findings": [],
+      "resolved": []
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "ae27033377ce",
+    "verification.md": "50c58fa0b0df",
+    "plan.md": "03f46dd07168",
+    "screens.md": "d531185c85c8",
+    "data-layer.md": "1afb579280a1",
+    "upstream/contract.md": "517cd24461ea",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "9f9f9705501e",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "81b1e524ea76",
+    "upstream/spec.md": "f3252cf054dd"
+  },
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-23T21:02:27.939652+09:00"
+  }
+}
