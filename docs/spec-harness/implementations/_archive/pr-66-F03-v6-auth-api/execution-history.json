@@ -1,0 +1,163 @@
+{
+  "spec": "F03-v6-auth-api",
+  "exported_at": "2026-12-23T16:06:58.787499+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-23T14:06:22.817393+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "login-state",
+          "status": "completed",
+          "summary": "authStore가 user·loginId·accessToken·accessTokenExpiresAt과 startLogin·continueLogin('continued'|'changed'|'skipped')·endLogin(boolean)·syncFromStorage를 갖고, src/api/auth.ts의 signup·login·reissue·logout이 실패를 AuthError(code 또는 'RESULT_UNKNOWN', fieldReasons)로 던진다. apiClient는 토큰 없는 인스턴스이고, 테스트는 src/test/authServer.ts(answerWith·NO_ANSWER·sentRequests, setup.ts가 설치·초기화)와 src/test/member.ts(signIn·signOut)를 함께 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T13:42:59.469542+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "설계 문서에 글자 그대로 없어 가까운 규칙을 넓혀 적용한 것: (1) localStorage의 기록을 지우지 못한 것도 ’쓰지 못함’으로 보아 끝낸 로그인이 syncFromStorage로 되살아나지 않게 했다. (2) 저장소를 읽지 못하면 continueLogin·endLogin도 메모리의 loginId와 비교한다. (3) code가 없는 오류 응답은 계약에 없는 code와 달리 console에 남기지 않는다. 가짜 인증 서버는 axios 인스턴스가 생성 때 기본값을 베끼므로 setup.ts에서 설치했고, 그래서 모든 테스트에서 실…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "reissue-and-member-request",
+          "status": "completed",
+          "summary": "src/api/session.ts가 reissue()·setReissueLock(lock)·RESEND(횟수와 간격, 로그아웃은 RESEND.resultUnknown을 쓴다)를, src/api/client.ts가 requestAsMember(memberId, config, { resend })와 LoginError(reason: 'changed'|'ended'|'unavailable')를 갖는다. ReissueLock은 (signal, task)를 받고 기다리다 중단되면 reject해야 한다. 테스트는 src/test/authServer.ts의 handleWith(요청마다 답하는 handler)와 src/test/tab.ts의 openTab을 함께 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T13:48:50.365601+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "확인 필요: 잠금 요청 자체가 오류로 끝나면 결과를 모름으로 처리하고 common-handling-checks.md에 미확인 항목 1개를 적었다. data-layer.md에 세 가지를 보탰다: 응답 적용 때 기록이 없으면 ended, 마지막 거부의 endLogin은 잠금 안에서 부름, 재발급 직후 같은 회원의 재로그인으로 토큰이 버려지면 LoginError(’changed’). ADR 충돌은 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "login-and-signup-screens",
+          "status": "completed",
+          "summary": "로그인·가입 화면이 useLogin·useSignup(mutation, 성공하면 startLogin)으로 서버에 연결되고, src/components/auth/returnTo.ts가 돌아갈 화면(state의 returnTo)을 싣고 읽으며, GuestRoute가 로그인 뒤 이동을 맡고, PrivateRoute·AdminRoute는 MemberOnly로 회원이 바뀌면 새로 그리고 일반 회원에게 ForbiddenPage를 보인다. 테스트는 src/test/app.tsx(openApp·refresh·goBack·press·fill)와 src/test/member.ts의 loginAnswer를 함께 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T13:56:36.899085+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 새로 따른 공통 처리는 없어 common-handling-checks.md에 더한 항목이 없다. 문서가 정하지 않아 판단한 것: (1) 빈칸 판정은 계약의 공백 정의대로 U+0020만 센다. (2) 가입 화면의 비밀번호 확인 빈칸·불일치와 이름 빈칸 문구는 표에 없어 기존 문구와 같은 말투로 정했다. (3) 연달아 누름은 버튼이 막히기 전의 두 번째 누름까지 거르려고 화면의 ref로도 막는다. 참고: gcTime 0이라 응답 전에 화면을 떠나면 TanStack Query가 답이 올 때까지(최대 10초) 0초 타이머를 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "login-lifecycle",
+          "status": "completed",
+          "summary": "useAuth가 useLogout({logout, isLoggingOut}, 결과는 succeeded·unknown·stopped, 처리 중이면 null)과 useRestoreLogin을 갖고, AuthRoot가 routes의 모든 경로를 감싸 앱을 열 때 재발급으로 로그인을 확인하고 navigator.locks를 연결하며 storage·pageshow·visibilitychange에서 다른 탭의 변경을 따르고, 헤더가 로그아웃을 서버에 보낸다. routes를 그리는 테스트는 src/test/member.ts의 answerAsMember를 먼저 부른다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T14:02:22.183778+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "설계를 구체화한 두 곳을 data-layer.md에 반영했다. (1) 로그아웃은 마지막 실패 뒤에도 로그인이 바뀌었는지 보고, 바뀌었으면 알리지 않는다. (2) useRestoreLogin은 mutation이 아니라 effect에서 reissue()를 바로 부른다. AuthRoot는 errorElement 바깥에 두어 오류 화면에서도 남는다. 새로 적을 공통 처리는 없었다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "order-items-owner",
+          "status": "completed",
+          "summary": "OrderSheetState가 memberId를 필수로 갖고, 주문서와 결제 결과 화면은 parseOrderSheetState·parseReorderState(state, 지금 회원 번호)로 읽어 다른 회원이 고른 상품이면 없는 것으로 본다. 상품 상세·장바구니·결제 부품(reorderOf(order, memberId))이 회원 번호를 싣는다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T14:06:17.335767+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) OrderSheetPage.test.tsx의 '회원이 바뀌면 앞 회원의 진행 중인 주문 안내가 보이지 않는다'는 회원 번호 추가만으로 통과할 수 없다. 바뀐 회원에게 결제하기가 보인다는 마지막 단언이 이번 요구와 반대라 '주문할 상품이 없습니다.'로 바꿨다. 2) mock에서 다른 회원의 결제 결과는 늘 '찾을 수 없음'이라 router의 다시 주문하기 숨김 테스트는 수정 전에도 통과한다. 실제 검증은 PaymentResultPage.test.tsx의 다른 회원·번호 없음 경우가 한다. 3) 장바구니·결제 부품은 타입상 회원이…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
