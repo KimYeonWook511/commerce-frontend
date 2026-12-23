@@ -2,7 +2,6 @@ import { act } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Payment, type PaymentStart } from '../api/payments'
-import { MOCK_CHECKOUT_CASES } from '../mocks/payments'
 import { useAuthStore } from '../store/authStore'
 import { answerWith, disconnect, handleWith, type Answer, type Handler } from '../test/authServer'
 import { answerAsMember, loginAnswer, signIn } from '../test/member'
@@ -16,7 +15,7 @@ import {
   startRequests,
 } from '../test/orders'
 import { renderHookWithProviders } from '../test/render'
-import { paymentQueryKey, useMockCheckout, usePayment, useStartPayment } from './usePayments'
+import { paymentQueryKey, usePayment, useStartPayment } from './usePayments'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -599,14 +598,5 @@ describe('useStartPayment', () => {
     await advance(60_000)
 
     expect(startRequests()).toHaveLength(2)
-  })
-})
-
-describe('useMockCheckout', () => {
-  it('mock 결제창의 경우 목록과 고른 경우를 담은 결제 키 만들기를 건넨다', () => {
-    const { result } = renderHookWithProviders(() => useMockCheckout())
-
-    expect(result.current.cases).toBe(MOCK_CHECKOUT_CASES)
-    expect(result.current.createPaymentKey('PENDING', 'FAILED')).toMatch(/^mock\.PENDING\.FAILED\./)
   })
 })

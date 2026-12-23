@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager, type QueryClient } from '@tanstack/react-query'
-import { parsePath, type InitialEntry, type RouteObject } from 'react-router-dom'
+import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type Payment, type PaymentStart } from '../../api/payments'
@@ -17,9 +17,10 @@ import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { routes } from '../../router'
-import { fill, openApp, press, refresh, screenOf } from '../../test/app'
+import { alertText, fill, goBack, openApp, press, refresh, restoreFromCache, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler } from '../../test/authServer'
-import { answerAsMember, loginAnswer, memberIdOf, signIn } from '../../test/member'
+import { historyOf } from '../../test/history'
+import { answerAsMember, loginAnswer, signIn } from '../../test/member'
 import {
   APPROVE_PAYMENT,
   GET_PAYMENT,
@@ -40,8 +41,23 @@ import {
   startRequests,
 } from '../../test/orders'
 import { renderWithProviders } from '../../test/render'
+import {
+  authenticateInCheckout,
+  checkout,
+  checkouts,
+  closeCheckout,
+  leavePage,
+  loadTossPayments,
+  requestInCheckout,
+  resetTossSdk,
+} from '../../test/tossSdk'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
+
+vi.mock('@tosspayments/tosspayments-sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tosspayments/tosspayments-sdk')>()),
+  ...(await import('../../test/tossSdk')).fakeTossSdk,
+}))
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -184,7 +200,10 @@ const OTHER_SCREENS: RouteObject[] = [
 ]
 
 /** 새로고침과 다른 탭은 `queryClient`를 생략해 새로 만든다. 방문 기록의 state를 실으려면 `{ pathname, state }`로 준다. */
-function renderResult({ route = RESULT_PATH, queryClient }: { route?: InitialEntry; queryClient?: QueryClient } = {}) {
+function renderResult({
+  route = RESULT_PATH,
+  queryClient,
+}: { route?: InitialEntry | InitialEntry[]; queryClient?: QueryClient } = {}) {
   return renderWithProviders(<PaymentResultPage />, {
     route,
     path: '/orders/:orderId/payments/:paymentNumber',
@@ -207,23 +226,27 @@ const resendButton = () => screen.queryByRole('button', { name: '다시 보내�
 const repayButton = () => screen.queryByRole('button', { name: '다시 결제하기' })
 const ordersLinks = () => screen.queryAllByRole('link', { name: '주문 내역' })
 const productsLinks = () => screen.queryAllByRole('link', { name: '상품 목록' })
-const checkout = () => screen.queryByRole('dialog', { name: '결제창' })
 
 const click = (button: HTMLElement | null) =>
   act(() => {
     fireEvent.click(button!)
   })
 
-const choose = (label: string) =>
-  act(() => {
-    fireEvent.click(within(screen.getByRole('dialog', { name: '결제창' })).getByRole('button', { name: label }))
-  })
+/** 결제창에서 인증을 마쳐 결제사가 돌려보낸 주소로 페이지가 새로 열린다. */
+async function payInCheckout(rendered: ReturnType<typeof renderResult>, caseId: MockApprovalCaseId = 'SUCCEEDED') {
+  const url = await authenticateInCheckout(createMockPaymentKey(caseId))
+  await leavePage(rendered)
+  const next = renderResult({ route: [...historyOf(rendered.router), url] })
+  await advance(0)
+  return next
+}
 
 const searchOf = (router: Router) => new URLSearchParams(router.state.location.search)
 
 beforeEach(() => {
   resetMockOrders()
   resetMockProducts()
+  resetTossSdk()
   vi.useFakeTimers()
   localStorage.clear()
   answerInProgress(ORDER)
@@ -716,7 +739,8 @@ describe('결제사 장애', () => {
   it('결제사 장애를 받은 화면에서 다시 결제하면 주소가 바뀌지 않은 채 결제창이 열리고, 인증을 마치면 새 결제의 결과 화면에서 완료를 본다', async () => {
     runMocksAsIs()
     const { buyer, withKey, orderId, paymentNumber } = await startRealPayment()
-    const { router } = renderResult({ route: withKey('PG_UNAVAILABLE') })
+    const rendered = renderResult({ route: withKey('PG_UNAVAILABLE') })
+    let { router } = rendered
     await advance(0)
     const before = router.state.location
 
@@ -728,8 +752,7 @@ describe('결제사 장애', () => {
     expect(router.state.location.pathname).toBe(before.pathname)
     expect(router.state.location.search).toBe(before.search)
 
-    await choose('완료')
-    await advance(0)
+    router = (await payInCheckout(rendered)).router
     const next = latestPaymentOf(buyer, orderId)
     expect(next.paymentNumber).not.toBe(paymentNumber)
     expect(router.state.location.pathname).toBe(`/orders/${orderId}/payments/${next.paymentNumber}`)
@@ -989,7 +1012,7 @@ describe('결과별 화면', () => {
     expect(paymentRequests()).toHaveLength(calls)
   })
 
-  it('mock 결제창에서 확인 중을 고르면 확인 중을 보이다가 10초 뒤 함께 고른 결과로 바뀐다', async () => {
+  it('확인 중이던 결제는 아무것도 하지 않아도 10초 뒤 확정된 결과로 바뀐다', async () => {
     runMocksAsIs()
     const { withKey } = await startRealPayment()
     renderResult({ route: withKey('PENDING', 'REJECTED') })
@@ -1001,7 +1024,7 @@ describe('결과별 화면', () => {
     expect(shown('돌려드릴 금액 29,000원')).toBe(true)
   })
 
-  it('mock 결제창에서 확인 중과 확정되지 않음을 고르면 1시간이 넘게 지나도 확인 중과 주문 내역 링크를 보이고 3초 간격으로 조회를 이어 간다', async () => {
+  it('결제가 확정되지 않으면 1시간이 넘게 지나도 확인 중과 주문 내역 링크를 보이고 3초 간격으로 조회를 이어 간다', async () => {
     runMocksAsIs()
     const { paymentNumber, withKey } = await startRealPayment()
     renderResult({ route: withKey('PENDING', 'UNSETTLED') })
@@ -1268,7 +1291,8 @@ describe('다시 결제', () => {
   it('아직 확인하지 못함에서 다시 결제해 결제창이 떠 있는 동안 앞 결제가 중단으로 조회돼 화면과 주소가 바뀌어도 결제창과 보낼 차례 기록이 그대로다', async () => {
     runMocksAsIs()
     const { buyer, withKey, paymentNumber, orderId } = await startRealPayment()
-    const { router } = renderResult({ route: withKey('REQUEST_LOST') })
+    const rendered = renderResult({ route: withKey('REQUEST_LOST') })
+    let { router } = rendered
     await advance(0)
     expect(shown(TEXT.unconfirmed)).toBe(true)
 
@@ -1284,8 +1308,7 @@ describe('다시 결제', () => {
     expect(checkout()).toBeTruthy()
     expect(recordOf(next.paymentNumber)?.state).toBe('TO_SEND')
 
-    await choose('완료')
-    await advance(0)
+    router = (await payInCheckout(rendered)).router
     expect(router.state.location.pathname).toBe(`/orders/${orderId}/payments/${next.paymentNumber}`)
     expect(shown(TEXT.succeeded)).toBe(true)
   })
@@ -1298,21 +1321,20 @@ describe('다시 결제', () => {
     expect(shown(TEXT.rejected)).toBe(true)
     await click(repayButton())
     await advance(0)
-    await choose('완료')
-    await advance(0)
+    const paid = await payInCheckout(first)
     expect(shown(TEXT.succeeded)).toBe(true)
-    first.unmount()
+    paid.unmount()
 
     const fromPaymentPage = await startRealPayment()
-    const { router } = renderResult({ route: fromPaymentPage.withKey('REJECTED') })
+    const rendered = renderResult({ route: fromPaymentPage.withKey('REJECTED') })
+    let { router } = rendered
     await advance(0)
     expect(shown(TEXT.rejected)).toBe(true)
     await go(router, `/orders/${fromPaymentPage.orderId}/payment`)
     await advance(0)
     await click(screen.getByRole('button', { name: '결제하기' }))
     await advance(0)
-    await choose('완료')
-    await advance(0)
+    router = (await payInCheckout(rendered)).router
     expect(router.state.location.pathname).toMatch(new RegExp(`^/orders/${fromPaymentPage.orderId}/payments/`))
     expect(shown(TEXT.succeeded)).toBe(true)
   })
@@ -1324,12 +1346,11 @@ describe('결제 결과 화면을 다시 엶', () => {
     const { buyer, orderId } = await startRealPayment()
     localStorage.clear()
     signIn(buyer)
-    const { router, unmount } = renderResult({ route: `/orders/${orderId}/payment` })
+    const opened = renderResult({ route: `/orders/${orderId}/payment` })
     await advance(0)
     await click(screen.getByRole('button', { name: '결제하기' }))
     await advance(0)
-    await choose('실패(사유 있음)')
-    await advance(0)
+    const { router, unmount } = await payInCheckout(opened, 'FAILED_WITH_REASON')
     expect(shown(MOCK_FAILURE_REASON)).toBe(true)
 
     await go(router, -1)
@@ -1372,8 +1393,8 @@ describe('결제 결과 화면을 다시 엶', () => {
   })
 })
 
-describe('mock 결제창의 경우별 결과 화면', () => {
-  it('인증을 마치는 경우마다 결과 화면이 보인다', async () => {
+describe('승인 요청의 결과별 화면', () => {
+  it('승인 요청의 결과마다 맞는 화면이 보인다', async () => {
     runMocksAsIs()
     const cases: { caseId: MockApprovalCaseId; text: string }[] = [
       { caseId: 'SUCCEEDED', text: TEXT.succeeded },
@@ -1397,7 +1418,7 @@ describe('mock 결제창의 경우별 결과 화면', () => {
     }
   })
 
-  it('늦게 처리됨을 고르면 아직 확인하지 못함을 보이다가 확인 중, 완료로 바뀐다', async () => {
+  it('승인 요청이 늦게 처리되면 아직 확인하지 못함을 보이다가 확인 중, 완료로 바뀐다', async () => {
     runMocksAsIs()
     const { withKey } = await startRealPayment()
     renderResult({ route: withKey('LATE') })
@@ -1412,100 +1433,40 @@ describe('mock 결제창의 경우별 결과 화면', () => {
   })
 })
 
+/** 결제사가 돌려보낼 때 붙이는 값이 모두 든 주소다. */
+const RETURNED = `${RESULT_PATH}?paymentType=NORMAL&orderId=${PAYMENT}&paymentKey=${KEY}&amount=${AMOUNT}`
+
 const reorderLink = () => screen.queryByRole('link', { name: '다시 주문하기' })
 
-/** `email`의 회원이 오버핏 코튼 티셔츠 1개를 바로 구매로 주문한 상품이다. */
-const reorderBy = (email: string) => ({
-  items: [{ productId: 1, quantity: 1 }],
-  orderSource: 'DIRECT',
-  memberId: memberIdOf(email),
-})
-
-describe('다시 주문하기', () => {
-  it('결제창에서 인증한 뒤 결제할 수 없는 주문이라는 거절을 받으면 안내와 상품 목록 옆에 다시 주문하기가 보이고, 주소의 결제 키를 지워도 state가 남는다', async () => {
+describe('결제할 수 없게 된 주문', () => {
+  it('승인 요청이 결제할 수 없는 주문이라고 거절되면 상품 목록 링크로 안내하고 다시 주문하기가 없으며, 새로고침해도 같다', async () => {
     runMocksAsIs()
-    const { buyer, orderId } = await startRealPayment()
-    const reorder = reorderBy(buyer)
-    const { router } = renderResult({ route: `/orders/${orderId}/payment` })
-    await advance(0)
-    await click(screen.getByRole('button', { name: '결제하기' }))
-    await advance(0)
-
-    await choose('주문 만료')
+    const { withKey } = await startRealPayment()
+    const first = renderResult({ route: withKey('ORDER_EXPIRED') })
     await advance(0)
 
     expect(shown(TEXT.notPayable)).toBe(true)
-    expect(reorderLink()?.getAttribute('href')).toBe('/order-sheet')
     expect(productsLinks()[0].getAttribute('href')).toBe('/')
     expect(repayButton()).toBeNull()
-    expect(searchOf(router).has('paymentKey')).toBe(false)
-    expect(router.state.location.state).toEqual({ reorder })
-
-    // 주소의 결제 키는 방문 기록 항목을 바꿔 지우므로 뒤로 가기는 결제 화면으로 간다.
-    await click(reorderLink())
-    await advance(0)
-    expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual(reorder)
-    await go(router, -1)
-    expect(router.state.location.state).toEqual({ reorder })
-    await go(router, -1)
-    expect(router.state.location.pathname).toBe(`/orders/${orderId}/payment`)
-  })
-
-  it('결제할 수 없는 주문이라는 거절 뒤 새로고침하면 승인 요청이 다시 나가지 않고 조회한 상태를 보이며, 방문 기록의 state로 다시 주문하기가 그대로 보인다', async () => {
-    runMocksAsIs()
-    const { buyer, withKey } = await startRealPayment()
-    const reorder = reorderBy(buyer)
-    const first = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state: { reorder } } })
-    await advance(0)
-    expect(shown(TEXT.notPayable)).toBe(true)
-    expect(reorderLink()).toBeTruthy()
-    const { pathname, search, state } = first.router.state.location
+    expect(reorderLink()).toBeNull()
+    const { pathname, search } = first.router.state.location
     expect(search).toBe('')
     first.unmount()
 
-    const { router } = renderResult({ route: { pathname, search, state } })
+    renderResult({ route: { pathname, search } })
     await advance(0)
     expect(approveRequests()).toHaveLength(1)
     expect(shown(TEXT.closed)).toBe(true)
     expect(shown('다시 결제할 수 있는 주문이 없습니다.')).toBe(true)
+    expect(productsLinks().length).toBeGreaterThan(0)
     expect(repayButton()).toBeNull()
-
-    await click(reorderLink())
-    await advance(0)
-    expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual(reorder)
+    expect(reorderLink()).toBeNull()
   })
 
-  it('방문 기록의 state로 상품을 받지 못했거나 그 값이 주문서의 조건을 어기거나 다른 회원이 고른 것이면 다시 주문하기 없이 상품 목록 링크를 보인다', async () => {
-    runMocksAsIs()
-    type Reorder = ReturnType<typeof reorderBy>
-    const stateOf: ((reorder: Reorder) => unknown)[] = [
-      () => undefined,
-      (reorder) => ({ reorder: { ...reorder, items: [] } }),
-      (reorder) => ({ reorder: { ...reorder, items: [{ productId: 1, quantity: 100 }] } }),
-      (reorder) => ({ reorder: { ...reorder, orderSource: 'GIFT' } }),
-      ({ items, orderSource }) => ({ reorder: { items, orderSource } }),
-      () => ({ reorder: reorderBy('other@example.com') }),
-      (reorder) => reorder,
-    ]
-    for (const toState of stateOf) {
-      const { buyer, withKey } = await startRealPayment()
-      const state = toState(reorderBy(buyer))
-      const { unmount } = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state } })
-      await advance(0)
-      expect(shown(TEXT.notPayable)).toBe(true)
-      expect(productsLinks().length).toBeGreaterThan(0)
-      expect(reorderLink()).toBeNull()
-      unmount()
-    }
-  })
-
-  it('다시 결제하는 부분이 결제할 수 없는 주문이라는 거부를 받으면 그 주문의 상품·수량·주문 경로로 채운 다시 주문하기가 보인다', async () => {
+  it('다시 결제하는 부분이 결제할 수 없는 주문이라는 거부를 받아도 상품 목록 링크만 보이고 다시 주문하기가 없다', async () => {
     handleWith(GET_PAYMENT, async () => paymentAnswer(FAILED))
-    answerInProgress({ ...ORDER, orderSource: 'CART' })
     answerWith(START_PAYMENT, paymentErrorAnswer('ORDER_NOT_PAYABLE'))
-    const { router } = renderResult()
+    renderResult()
     await advance(0)
     await click(repayButton())
     await advance(0)
@@ -1513,23 +1474,159 @@ describe('다시 주문하기', () => {
     const repay = screen.getByRole('region', { name: '다시 결제' })
     const alert = within(repay).getByRole('alert')
     expect(alert.textContent).toContain(TEXT.notPayable)
-    await click(within(alert).getByRole('link', { name: '다시 주문하기' }))
+    expect(within(alert).getAllByRole('link').map((link) => link.textContent)).toEqual(['상품 목록'])
+    expect(reorderLink()).toBeNull()
+    expect(repayButton()).toBeNull()
+  })
+})
+
+describe('결제창에서 돌아와 페이지가 새로 열림', () => {
+  const forgetToken = () => useAuthStore.setState({ accessToken: null, accessTokenExpiresAt: null })
+
+  it('access token 없이 열려도 로그인 화면으로 가지 않고, 재발급이 끝난 뒤 승인 요청이 한 번만 나가며 답이 오기 전에는 완료가 보이지 않는다', async () => {
+    markToSend()
+    forgetToken()
+    const reissued = deferred<Answer>()
+    const approved = deferred<Answer>()
+    handleWith('/auth/reissue', () => reissued.promise)
+    handleWith(APPROVE_PAYMENT, () => approved.promise)
+    const app = await openApp(RETURNED)
+    await advance(1_000)
+
+    expect(approveRequests()).toHaveLength(0)
+    expect(shown(TEXT.confirming)).toBe(true)
+    expect(screenOf(app).pathname).toBe(RESULT_PATH)
+
+    reissued.resolve(loginAnswer(BUYER))
     await advance(0)
-    expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual({ ...reorderBy(BUYER), orderSource: 'CART' })
+    expect(approvals()).toEqual([[PAYMENT, { paymentKey: KEY, amount: AMOUNT }]])
+    expect(approveRequests()[0].headers.authorization).toBe('Bearer test-access-token')
+    expect(shown(TEXT.confirming)).toBe(true)
+    expect(shown(TEXT.succeeded)).toBe(false)
+
+    approved.resolve(paymentAnswer(SUCCEEDED))
+    await advance(0)
+    expect(shown(TEXT.succeeded)).toBe(true)
+    expect(screenOf(app)).toMatchObject({ pathname: RESULT_PATH, search: '' })
+    expect(approveRequests()).toHaveLength(1)
   })
 
-  it('다시 결제하는 부분에서 인증을 마치면 그 주문의 상품을 방문 기록의 state에 싣고 새 결제의 결과 화면으로 간다', async () => {
+  it('결과가 정해지면 결제사가 붙인 값이 모두 주소에서 빠지고 방문 기록이 늘지 않으며, 새로고침해도 승인 요청이 다시 나가지 않는다', async () => {
+    markToSend()
+    handleWith(APPROVE_PAYMENT, async () => paymentAnswer(SUCCEEDED))
+    handleWith(GET_PAYMENT, async () => paymentAnswer(SUCCEEDED))
+    const app = await openApp('/orders/7/payment', `${RETURNED}&from=checkout`)
+    expect(screenOf(app)).toMatchObject({ pathname: RESULT_PATH, search: '?from=checkout' })
+
+    await refresh(app)
+    expect(shown(TEXT.succeeded)).toBe(true)
+    expect(approveRequests()).toHaveLength(1)
+  })
+
+  it('결과가 정해지기 전에는 주소를 그대로 두고, 뒤로 가기·앞으로 가기·새로고침을 해도 승인 요청이 다시 나가지 않고 로딩이 끝난다', async () => {
+    markToSend()
+    handleWith(APPROVE_PAYMENT, disconnect)
+    handleWith(GET_PAYMENT, async () => paymentAnswer(READY))
+    const app = await openApp('/orders/7/payment', RETURNED)
+    expect(shown(TEXT.unconfirmed)).toBe(true)
+    expect(`${screenOf(app).pathname}${screenOf(app).search}`).toBe(RETURNED)
+
+    await goBack(app)
+    expect(screen.getByRole('button', { name: '결제하기' })).toBeTruthy()
+    await go(app.router, 1)
+    await advance(0)
+    expect(shown(TEXT.unconfirmed)).toBe(true)
+
+    await refresh(app)
+    expect(shown(TEXT.unconfirmed)).toBe(true)
+    expect(resendButton()).toBeTruthy()
+    expect(approveRequests()).toHaveLength(1)
+  })
+
+  it('주소의 금액이나 결제 키를 고쳐 열어도 그대로 싣기만 하고 서버의 응답대로 보인다', async () => {
+    markToSend()
+    handleWith(APPROVE_PAYMENT, async () => paymentAnswer(FAILED))
+    await openApp(`${RESULT_PATH}?paymentKey=forged&amount=1&orderId=pay_forged&paymentType=NORMAL`)
+
+    expect(approvals()).toEqual([[PAYMENT, { paymentKey: 'forged', amount: 1 }]])
+    expect(shown(TEXT.failedWithoutReason)).toBe(true)
+    expect(shown(TEXT.succeeded)).toBe(false)
+  })
+
+  it('주소에 결제 키가 없으면 승인 요청이 나가지 않고 조회한 상태를 보인다', async () => {
+    markToSend()
+    handleWith(GET_PAYMENT, async () => paymentAnswer(READY))
+    await openApp(`${RESULT_PATH}?amount=${AMOUNT}&orderId=${PAYMENT}`)
+    await advance(30_000)
+
+    expect(approveRequests()).toHaveLength(0)
+    expect(shown(TEXT.ready)).toBe(true)
+  })
+})
+
+describe('다시 결제하는 결제창', () => {
+  beforeEach(() => {
     handleWith(GET_PAYMENT, async () => paymentAnswer(FAILED))
-    const { router } = renderResult()
+  })
+
+  it('새 결제의 결제 결과 화면과 그 주문의 결제 화면의 주소를 넘긴다', async () => {
+    renderResult()
     await advance(0)
     await click(repayButton())
     await advance(0)
 
-    await choose('완료')
+    expect(await requestInCheckout()).toMatchObject({
+      orderId: 'pay_2',
+      successUrl: `${window.location.origin}/orders/7/payments/pay_2`,
+      failUrl: `${window.location.origin}/orders/7/payment`,
+    })
+  })
+
+  it('닫으면 안내 없이 결과와 다시 결제하기가 남고 보낼 차례가 지워지며 다시 열 수 있다', async () => {
+    renderResult()
     await advance(0)
-    expect(router.state.location.pathname).toBe('/orders/7/payments/pay_2')
-    expect(router.state.location.state).toEqual({ reorder: reorderBy(BUYER) })
+    await click(repayButton())
+    await advance(0)
+    await closeCheckout()
+
+    expect(shown(TEXT.failedWithoutReason)).toBe(true)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(recordOf('pay_2')).toBeNull()
+
+    await click(repayButton())
+    await advance(0)
+    expect(checkouts()).toHaveLength(1)
+  })
+
+  it('클라이언트 키가 비어 있으면 결제 시작을 보내지 않고 결제를 열 수 없다고 보인다', async () => {
+    vi.stubEnv('VITE_TOSSPAYMENTS_CLIENT_KEY', '')
+    renderResult()
+    await advance(0)
+    await click(repayButton())
+    await advance(0)
+
+    expect(alertText()).toBe('지금은 결제를 열 수 없습니다.')
+    expect(startRequests()).toHaveLength(0)
+    expect(loadTossPayments).not.toHaveBeenCalled()
+  })
+
+  it('브라우저가 화면을 되살리면 결제창과 보낼 차례가 없어지고 결제와 주문을 다시 조회해 보인다', async () => {
+    const app = await openApp(RESULT_PATH)
+    await click(repayButton())
+    await advance(0)
+    expect(checkout()).toBeTruthy()
+    expect(recordOf('pay_2')?.state).toBe('TO_SEND')
+    const payments = paymentRequests().length
+
+    handleWith(GET_PAYMENT, async () => paymentAnswer(SUCCEEDED))
+    await restoreFromCache(true)
+
+    expect(checkout()).toBeNull()
+    expect(recordOf('pay_2')).toBeNull()
+    expect(paymentRequests()).toHaveLength(payments + 1)
+    expect(shown(TEXT.succeeded)).toBe(true)
+    expect(screenOf(app).pathname).toBe(RESULT_PATH)
+    expect(approveRequests()).toHaveLength(0)
   })
 })
 

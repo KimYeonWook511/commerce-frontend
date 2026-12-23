@@ -28,7 +28,7 @@ describe('결제 결과 화면 문구', () => {
     '%s 상태의 문구에 결과가 확정되는 시간이 없다 (다시 보내기 실패: %s)',
     (_, view, resendFailed) => {
       const { container } = renderWithProviders(
-        <PaymentResultNotice view={view} onResend={vi.fn()} resendFailed={resendFailed} reorder={null} />,
+        <PaymentResultNotice view={view} onResend={vi.fn()} resendFailed={resendFailed} />,
       )
 
       expect(container.textContent).not.toBe('')
