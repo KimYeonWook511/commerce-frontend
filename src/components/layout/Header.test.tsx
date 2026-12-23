@@ -1,14 +1,20 @@
-import { act, fireEvent, screen } from '@testing-library/react'
-import { notifyManager } from '@tanstack/react-query'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { focusManager, notifyManager } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CartError, type Cart } from '../../api/cart'
 import { useRemoveCartItems } from '../../hooks/useCart'
 import { fillMockCart, getMockCart, resetMockCarts } from '../../mocks/cart'
 import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
+import { button, fill, openApp, screenOf } from '../../test/app'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import { LOGOUT_ANSWER, answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import Header from './Header'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 vi.mock('../../mocks/cart', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/cart')>()
@@ -23,9 +29,6 @@ const getCart = vi.mocked(getMockCart)
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -109,7 +112,7 @@ describe('헤더의 장바구니', () => {
   })
 
   it('로그인하지 않았으면 조회하지 않고, 누르면 돌아올 곳을 싣고 로그인 화면으로 간다', async () => {
-    signIn(null)
+    signOut()
     const { router } = await renderHeader()
     expect(cartLabel()).toBe('장바구니')
     expect(cartLink().textContent).toBe('')
@@ -117,11 +120,13 @@ describe('헤더의 장바구니', () => {
 
     await click(cartLink())
     expect(router.state.location.pathname).toBe('/login')
-    expect(router.state.location.state).toEqual({ from: '/cart' })
+    expect(router.state.location.state).toEqual({
+      returnTo: { pathname: '/cart', search: '', hash: '', state: null },
+    })
   })
 
   it('보고 있는 동안 로그인하면 수가 보이고, 로그아웃하거나 회원이 바뀌면 앞 회원의 수가 보이지 않는다', async () => {
-    signIn(null)
+    signOut()
     await renderHeader()
 
     act(() => signIn(BUYER))
@@ -133,7 +138,7 @@ describe('헤더의 장바구니', () => {
     await advance(0)
     expect(cartLabel()).toBe('장바구니, 상품 0개')
 
-    act(() => signIn(null))
+    act(() => signOut())
     expect(cartLabel()).toBe('장바구니')
   })
 
@@ -178,5 +183,187 @@ describe('헤더의 장바구니', () => {
 
     await advance(60_000)
     expect(cartLabel()).toBe('장바구니, 상품 2개')
+  })
+})
+
+describe('헤더의 로그아웃', () => {
+  const LOGOUT = '/auth/logout'
+  const LOGOUT_FAILED = '로그아웃하지 못했습니다. 잠시 뒤 다시 해 주세요.'
+  const fail = (status: number, code: string): Answer => ({ status, body: { code, message: '요청 실패', data: null } })
+  const UNAVAILABLE = fail(503, 'LOGIN_UNAVAILABLE')
+
+  const logouts = () => sentRequests().filter(({ url }) => url.endsWith(LOGOUT))
+  const user = () => useAuthStore.getState().user
+  const isBlocked = () => button('로그아웃').disabled
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(toast.error).mockClear()
+    localStorage.clear()
+    signIn(BUYER)
+    answerAsMember()
+  })
+
+  it('로그인이 필요한 화면에서 로그아웃하면 저장한 기록이 없어지고 로그인 화면으로 가며, 다시 로그인할 수 있다', async () => {
+    const app = await openApp('/cart')
+    await click(button('로그아웃'))
+
+    expect(screenOf(app).pathname).toBe('/login')
+    expect(localStorage).toHaveLength(0)
+    expect(useAuthStore.getState()).toMatchObject({ user: null, loginId: null, accessToken: null })
+    expect(toast.error).not.toHaveBeenCalled()
+
+    answerWith('/auth/login', loginAnswer(BUYER))
+    fill({ 이메일: BUYER, 비밀번호: 'password' })
+    await click(button('로그인'))
+    expect(screenOf(app).pathname).toBe('/cart')
+    expect(isBlocked()).toBe(false)
+  })
+
+  it('상품 화면에서 로그아웃하면 그 화면에 그대로 있다', async () => {
+    const app = await openApp('/products/1')
+    await click(button('로그아웃'))
+
+    expect(screenOf(app).pathname).toBe('/products/1')
+    expect(button('주문하기')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '로그인' })).toBeTruthy()
+  })
+
+  it.each<[string, Answer]>([
+    ['응답 없음', NO_ANSWER],
+    ['로그인 일시 불가', UNAVAILABLE],
+    ['서버 오류', fail(500, 'INTERNAL_ERROR')],
+    ['모양이 어긋난 성공 응답', { status: 200, body: {} }],
+  ])('%s만 받으면 로그인된 채 버튼을 막고 3번 다시 보낸 뒤, 로그아웃하지 못했다고 알리고 버튼을 연다', async (_, answer) => {
+    handleWith(LOGOUT, async () => answer)
+    const app = await openApp('/cart')
+    await click(button('로그아웃'))
+    await advance(8_999)
+    expect(screenOf(app).pathname).toBe('/cart')
+    expect(isBlocked()).toBe(true)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    await advance(60_000)
+    expect(logouts()).toHaveLength(4)
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[LOGOUT_FAILED]])
+    expect(screenOf(app).pathname).toBe('/cart')
+    expect(isBlocked()).toBe(false)
+    expect(user()?.email).toBe(BUYER)
+  })
+
+  it('실패한 뒤 3초가 지나 다시 보낸 것이 성공하면 그때 로그아웃된다', async () => {
+    answerWith(LOGOUT, UNAVAILABLE, LOGOUT_ANSWER)
+    const app = await openApp('/cart')
+    await click(button('로그아웃'))
+    await advance(2_999)
+    expect(logouts()).toHaveLength(1)
+    expect(screenOf(app).pathname).toBe('/cart')
+
+    await advance(1)
+    expect(logouts()).toHaveLength(2)
+    expect(screenOf(app).pathname).toBe('/login')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('탭이 가려져 있어도 다시 보내기가 끝까지 간다', async () => {
+    handleWith(LOGOUT, async () => UNAVAILABLE)
+    await openApp('/')
+    focusManager.setFocused(false)
+    try {
+      await click(button('로그아웃'))
+      await advance(9_000)
+      expect(logouts()).toHaveLength(4)
+      expect(toast.error).toHaveBeenCalledTimes(1)
+      expect(isBlocked()).toBe(false)
+    } finally {
+      focusManager.setFocused(undefined)
+    }
+  })
+
+  /** 다른 탭이 기록만 바꾸고 `storage` 이벤트는 아직 오지 않은 때다. */
+  const OTHER_TAB_CHANGES: [string, string | null][] = [
+    ['로그아웃했으면', null],
+    ['다른 회원으로 로그인했으면', OTHER_BUYER],
+    ['같은 회원이 다시 로그인했으면', BUYER],
+  ]
+
+  const changeRecord = (email: string | null) => {
+    if (email === null) {
+      localStorage.removeItem('login')
+      return
+    }
+    const member = { memberId: memberIdOf(email), email, role: 'ROLE_USER' }
+    localStorage.setItem('login', JSON.stringify({ user: member, loginId: 'other-tab-login' }))
+  }
+
+  const expectStopped = (email: string | null) => {
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(user()?.email).toBe(email ?? undefined)
+    expect(useAuthStore.getState().loginId).toBe(email && 'other-tab-login')
+    expect(localStorage.getItem('login') === null).toBe(email === null)
+  }
+
+  it.each(OTHER_TAB_CHANGES)('다시 보내기 전에 다른 탭에서 %s 더 보내지도 알리지도 않고 바뀐 로그인을 따른다', async (_, email) => {
+    handleWith(LOGOUT, async () => UNAVAILABLE)
+    await openApp('/')
+    await click(button('로그아웃'))
+    changeRecord(email)
+    await advance(60_000)
+
+    expect(logouts()).toHaveLength(1)
+    expectStopped(email)
+  })
+
+  it.each(OTHER_TAB_CHANGES)('마지막으로 보낸 것이 실패하기 전에 다른 탭에서 %s 알리지 않고 바뀐 로그인을 따른다', async (_, email) => {
+    handleWith(LOGOUT, async () => {
+      if (logouts().length === 4) changeRecord(email)
+      return UNAVAILABLE
+    })
+    await openApp('/')
+    await click(button('로그아웃'))
+    await advance(60_000)
+
+    expect(logouts()).toHaveLength(4)
+    expectStopped(email)
+  })
+
+  it('버튼이 막히기 전에 연달아 눌러도 요청은 하나이고, 다른 화면으로 옮겨도 막혀 있으며 실패는 한 번 알린다', async () => {
+    handleWith(LOGOUT, async () => UNAVAILABLE)
+    const app = await openApp('/')
+    const logout = button('로그아웃')
+    await act(async () => {
+      logout.click()
+      logout.click()
+    })
+    await advance(0)
+    expect(logouts()).toHaveLength(1)
+
+    await click(screen.getByRole('link', { name: '주문내역' }))
+    expect(screenOf(app).pathname).toBe('/orders')
+    expect(isBlocked()).toBe(true)
+    await click(button('로그아웃'))
+
+    await advance(9_000)
+    expect(logouts()).toHaveLength(4)
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[LOGOUT_FAILED]])
+    expect(isBlocked()).toBe(false)
+  })
+
+  it('모바일 메뉴는 처리하는 동안 버튼이 막힌 채 열려 있고, 로그아웃되면 닫힌다', async () => {
+    answerWith(LOGOUT, UNAVAILABLE, LOGOUT_ANSWER)
+    await openApp('/')
+    const account = button('계정')
+    const menuLogout = () => within(account.parentElement!).queryByRole<HTMLButtonElement>('button', { name: '로그아웃' })
+    await click(account)
+    await click(menuLogout()!)
+    expect(menuLogout()?.disabled).toBe(true)
+
+    await advance(3_000)
+    expect(user()).toBeNull()
+    expect(menuLogout()).toBeNull()
+
+    act(() => signIn(BUYER))
+    await advance(0)
+    expect(menuLogout()).toBeNull()
   })
 })

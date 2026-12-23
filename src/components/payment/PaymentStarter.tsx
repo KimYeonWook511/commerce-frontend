@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { type InProgressOrder } from '../../api/orders'
+import { useAuthStore } from '../../store/authStore'
 import ReorderLink from '../order/ReorderLink'
 import { reorderOf } from '../order/orderSheet'
 import Button from '../ui/Button'
@@ -21,6 +22,7 @@ interface PaymentStarterProps {
 /** 결제 부품. 결제하기로 결제창을 열고, 결제 시작의 거부를 버튼 가까이에 안내한다. */
 export default function PaymentStarter({ order, label, onActiveChange }: PaymentStarterProps) {
   const { start, busy, checkout, authenticate, failAuth, close, rejectedCode, notice } = usePaymentStarter()
+  const memberId = useAuthStore((state) => state.user?.memberId)
 
   const active = busy || checkout !== null
   useEffect(() => {
@@ -28,10 +30,11 @@ export default function PaymentStarter({ order, label, onActiveChange }: Payment
   }, [active, onActiveChange])
 
   const handleStart = () => {
+    if (memberId === undefined) return
     void start({
       orderId: order.orderId,
       orderName: orderNameOf(order.items.map((item) => item.productName)),
-      reorder: reorderOf(order),
+      reorder: reorderOf(order, memberId),
     })
   }
 
@@ -41,7 +44,9 @@ export default function PaymentStarter({ order, label, onActiveChange }: Payment
     <div className="flex flex-col gap-3">
       {notice && (
         <ActionNoticeAlert notice={notice}>
-          {rejectedCode === 'ORDER_NOT_PAYABLE' && <ReorderLink reorder={reorderOf(order)} />}
+          {rejectedCode === 'ORDER_NOT_PAYABLE' && memberId !== undefined && (
+            <ReorderLink reorder={reorderOf(order, memberId)} />
+          )}
         </ActionNoticeAlert>
       )}
       {!hidesButton && (

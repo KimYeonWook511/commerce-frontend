@@ -7,7 +7,7 @@ import { cancelResultPath } from '../../components/order/cancelResult'
 import { cancelMockOrder, getMockOrderDetail, resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
+import { signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -174,7 +174,7 @@ beforeEach(() => {
   getDetail.mockReset()
   getDetail.mockImplementation(actualMocks.getDetail!)
   cancelOrder.mockClear()
-  useAuthStore.setState({ user: { email: BUYER, role: 'USER' } })
+  signIn(BUYER)
   vi.useFakeTimers()
 })
 

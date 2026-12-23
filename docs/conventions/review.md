@@ -71,7 +71,7 @@ PR의 변경이 얼마나 위험한지 0~100점으로 매겨 PR 댓글로 보여
 
 | 바뀐 것 | 점수 |
 | --- | --- |
-| 인증·인가 (`src/store/authStore.ts`, `src/api/client.ts`의 토큰·재발급 처리, `src/router/guards/`) | +15 |
+| 인증·인가 (`src/store/authStore.ts`, `src/api/auth.ts`·`src/api/session.ts`·`src/api/client.ts`의 토큰·재발급 처리, `src/router/guards/`) | +15 |
 | 결제·환불·금액 (결제 SDK 연동, 결제·환불 요청, 금액을 화면에 보이거나 서버에 보내는 코드) | +15 |
 | 서버 상태값 해석 (주문·결제·환불 상태와 오류 코드를 화면 동작에 대응시키는 코드) | +10 |
 | 비밀 값·공개 환경 변수 (`.env*`, `VITE_` 변수 추가·변경. `VITE_` 값은 번들에 그대로 들어간다) | +10 |

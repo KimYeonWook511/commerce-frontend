@@ -15,9 +15,9 @@ import {
   type MockPendingOutcome,
 } from '../../mocks/payments'
 import { changeMockProduct, resetMockProducts } from '../../mocks/products'
-import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { routes } from '../../router'
+import { answerAsMember, memberIdOf, signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
@@ -96,8 +96,6 @@ const TEXT = {
   loadFailed: '결제 결과를 불러오지 못했습니다.',
   resendFailed: '지금은 결제 결과를 확인할 수 없습니다. 잠시 뒤 다시 눌러 주세요.',
 }
-
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -508,6 +506,7 @@ describe('결과를 모름', () => {
     getPayment.mockResolvedValue(READY)
     for (const answer of answers) {
       localStorage.clear()
+      signIn(BUYER)
       markToSend()
       approve.mockImplementationOnce(answer)
       const { router, unmount } = renderResult({ route: RESULT_WITH_KEY })
@@ -885,6 +884,7 @@ describe('결과별 화면', () => {
     ]
     for (const { setUp, text } of cases) {
       localStorage.clear()
+      signIn(BUYER)
       setUp()
       const { unmount } = renderResult({ route: RESULT_WITH_KEY })
       await advance(0)
@@ -1147,8 +1147,9 @@ describe('다시 결제', () => {
 describe('결제 결과 화면을 다시 엶', () => {
   it('결과를 받은 뒤 뒤로 가기·앞으로 가기·새로고침으로 들어오면 로딩이 끝나고 할 수 있는 동작이 보이며 승인 요청이 다시 나가지 않는다', async () => {
     runMocksAsIs()
-    const { orderId } = await startRealPayment()
+    const { buyer, orderId } = await startRealPayment()
     localStorage.clear()
+    signIn(buyer)
     const { router, unmount } = renderResult({ route: `/orders/${orderId}/payment` })
     await advance(0)
     await click(screen.getByRole('button', { name: '결제하기' }))
@@ -1239,13 +1240,18 @@ describe('mock 결제창의 경우별 결과 화면', () => {
 
 const reorderLink = () => screen.queryByRole('link', { name: '다시 주문하기' })
 
-/** 오버핏 코튼 티셔츠 1개를 바로 구매로 주문한 상품이다. */
-const REORDER = { items: [{ productId: 1, quantity: 1 }], orderSource: 'DIRECT' }
+/** `email`의 회원이 오버핏 코튼 티셔츠 1개를 바로 구매로 주문한 상품이다. */
+const reorderBy = (email: string) => ({
+  items: [{ productId: 1, quantity: 1 }],
+  orderSource: 'DIRECT',
+  memberId: memberIdOf(email),
+})
 
 describe('다시 주문하기', () => {
   it('결제창에서 인증한 뒤 결제할 수 없는 주문이라는 거절을 받으면 안내와 상품 목록 옆에 다시 주문하기가 보이고, 주소의 결제 키를 지워도 state가 남는다', async () => {
     runMocksAsIs()
-    const { orderId } = await startRealPayment()
+    const { buyer, orderId } = await startRealPayment()
+    const reorder = reorderBy(buyer)
     const { router } = renderResult({ route: `/orders/${orderId}/payment` })
     await advance(0)
     await click(screen.getByRole('button', { name: '결제하기' }))
@@ -1259,23 +1265,24 @@ describe('다시 주문하기', () => {
     expect(productsLinks()[0].getAttribute('href')).toBe('/')
     expect(repayButton()).toBeNull()
     expect(searchOf(router).has('paymentKey')).toBe(false)
-    expect(router.state.location.state).toEqual({ reorder: REORDER })
+    expect(router.state.location.state).toEqual({ reorder })
 
     // 주소의 결제 키는 방문 기록 항목을 바꿔 지우므로 뒤로 가기는 결제 화면으로 간다.
     await click(reorderLink())
     await advance(0)
     expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual(REORDER)
+    expect(router.state.location.state).toEqual(reorder)
     await go(router, -1)
-    expect(router.state.location.state).toEqual({ reorder: REORDER })
+    expect(router.state.location.state).toEqual({ reorder })
     await go(router, -1)
     expect(router.state.location.pathname).toBe(`/orders/${orderId}/payment`)
   })
 
   it('결제할 수 없는 주문이라는 거절 뒤 새로고침하면 승인 요청이 다시 나가지 않고 조회한 상태를 보이며, 방문 기록의 state로 다시 주문하기가 그대로 보인다', async () => {
     runMocksAsIs()
-    const { withKey } = await startRealPayment()
-    const first = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state: { reorder: REORDER } } })
+    const { buyer, withKey } = await startRealPayment()
+    const reorder = reorderBy(buyer)
+    const first = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state: { reorder } } })
     await advance(0)
     expect(shown(TEXT.notPayable)).toBe(true)
     expect(reorderLink()).toBeTruthy()
@@ -1293,20 +1300,24 @@ describe('다시 주문하기', () => {
     await click(reorderLink())
     await advance(0)
     expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual(REORDER)
+    expect(router.state.location.state).toEqual(reorder)
   })
 
-  it('방문 기록의 state로 상품을 받지 못했거나 그 값이 주문서의 조건을 어기면 다시 주문하기 없이 상품 목록 링크를 보인다', async () => {
+  it('방문 기록의 state로 상품을 받지 못했거나 그 값이 주문서의 조건을 어기거나 다른 회원이 고른 것이면 다시 주문하기 없이 상품 목록 링크를 보인다', async () => {
     runMocksAsIs()
-    const states = [
-      undefined,
-      { reorder: { items: [], orderSource: 'DIRECT' } },
-      { reorder: { items: [{ productId: 1, quantity: 100 }], orderSource: 'DIRECT' } },
-      { reorder: { items: [{ productId: 1, quantity: 1 }], orderSource: 'GIFT' } },
-      REORDER,
+    type Reorder = ReturnType<typeof reorderBy>
+    const stateOf: ((reorder: Reorder) => unknown)[] = [
+      () => undefined,
+      (reorder) => ({ reorder: { ...reorder, items: [] } }),
+      (reorder) => ({ reorder: { ...reorder, items: [{ productId: 1, quantity: 100 }] } }),
+      (reorder) => ({ reorder: { ...reorder, orderSource: 'GIFT' } }),
+      ({ items, orderSource }) => ({ reorder: { items, orderSource } }),
+      () => ({ reorder: reorderBy('other@example.com') }),
+      (reorder) => reorder,
     ]
-    for (const state of states) {
-      const { withKey } = await startRealPayment()
+    for (const toState of stateOf) {
+      const { buyer, withKey } = await startRealPayment()
+      const state = toState(reorderBy(buyer))
       const { unmount } = renderResult({ route: { ...parsePath(withKey('ORDER_EXPIRED')), state } })
       await advance(0)
       expect(shown(TEXT.notPayable)).toBe(true)
@@ -1331,7 +1342,7 @@ describe('다시 주문하기', () => {
     await click(within(alert).getByRole('link', { name: '다시 주문하기' }))
     await advance(0)
     expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 1 }], orderSource: 'CART' })
+    expect(router.state.location.state).toEqual({ ...reorderBy(BUYER), orderSource: 'CART' })
   })
 
   it('다시 결제하는 부분에서 인증을 마치면 그 주문의 상품을 방문 기록의 state에 싣고 새 결제의 결과 화면으로 간다', async () => {
@@ -1344,7 +1355,7 @@ describe('다시 주문하기', () => {
     await choose('완료')
     await advance(0)
     expect(router.state.location.pathname).toBe('/orders/7/payments/pay_2')
-    expect(router.state.location.state).toEqual({ reorder: REORDER })
+    expect(router.state.location.state).toEqual({ reorder: reorderBy(BUYER) })
   })
 })
 
@@ -1401,6 +1412,7 @@ describe('결제 상태 조회의 계약에 없는 응답', () => {
 
   beforeEach(() => {
     consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answerAsMember()
   })
 
   afterEach(() => {
@@ -1556,6 +1568,7 @@ describe('결제 상태 조회의 계약에 없는 응답', () => {
     async (_, code, text) => {
       for (const [, respond] of OUTSIDE_CONTRACT) {
         localStorage.clear()
+        signIn(BUYER)
         consoleError.mockClear()
         getPayment.mockReset()
         markToSend()

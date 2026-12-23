@@ -15,7 +15,7 @@ import {
 import { startMockPayment } from '../../mocks/payments'
 import { changeMockProduct, findMockProduct, getMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
+import { memberIdOf, signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import PaymentPage from '../payments/PaymentPage'
@@ -54,13 +54,11 @@ const startPayment = vi.mocked(startMockPayment)
 const getProduct = vi.mocked(getMockProduct)
 
 const BUYER = 'buyer@example.com'
+const BUYER_ID = memberIdOf(BUYER)
 const SHEET_PATH = '/order-sheet'
 /** 오버핏 코튼 티셔츠, 29,000원, 재고 50 */
-const SHEET = { items: [{ productId: 1, quantity: 2 }], orderSource: 'DIRECT' }
+const SHEET = { items: [{ productId: 1, quantity: 2 }], orderSource: 'DIRECT', memberId: BUYER_ID }
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {
@@ -194,13 +192,15 @@ describe('주문서를 엶', () => {
 
   it.each([
     ['state가 없으면', null],
-    ['상품이 비었으면', { items: [], orderSource: 'DIRECT' }],
-    ['같은 상품이 두 줄이면', { items: [{ productId: 1, quantity: 1 }, { productId: 1, quantity: 2 }], orderSource: 'DIRECT' }],
-    ['수량이 0이면', { items: [{ productId: 1, quantity: 0 }], orderSource: 'DIRECT' }],
-    ['수량이 100이면', { items: [{ productId: 1, quantity: 100 }], orderSource: 'DIRECT' }],
-    ['수량이 정수가 아니면', { items: [{ productId: 1, quantity: 1.5 }], orderSource: 'DIRECT' }],
-    ['상품 번호가 양의 정수가 아니면', { items: [{ productId: '1', quantity: 1 }], orderSource: 'DIRECT' }],
-    ['주문 경로가 계약에 없으면', { items: [{ productId: 1, quantity: 1 }], orderSource: 'SHOP' }],
+    ['상품이 비었으면', { items: [], orderSource: 'DIRECT', memberId: BUYER_ID }],
+    ['같은 상품이 두 줄이면', { items: [{ productId: 1, quantity: 1 }, { productId: 1, quantity: 2 }], orderSource: 'DIRECT', memberId: BUYER_ID }],
+    ['수량이 0이면', { items: [{ productId: 1, quantity: 0 }], orderSource: 'DIRECT', memberId: BUYER_ID }],
+    ['수량이 100이면', { items: [{ productId: 1, quantity: 100 }], orderSource: 'DIRECT', memberId: BUYER_ID }],
+    ['수량이 정수가 아니면', { items: [{ productId: 1, quantity: 1.5 }], orderSource: 'DIRECT', memberId: BUYER_ID }],
+    ['상품 번호가 양의 정수가 아니면', { items: [{ productId: '1', quantity: 1 }], orderSource: 'DIRECT', memberId: BUYER_ID }],
+    ['주문 경로가 계약에 없으면', { items: [{ productId: 1, quantity: 1 }], orderSource: 'SHOP', memberId: BUYER_ID }],
+    ['회원 번호가 없으면', { items: SHEET.items, orderSource: 'DIRECT' }],
+    ['다른 회원이 고른 상품이면', { ...SHEET, memberId: memberIdOf('other@example.com') }],
   ])('%s 주문할 상품이 없다는 안내와 상품 목록 링크가 보이고 결제하기가 없다', async (_, state) => {
     await renderSheet(state)
 
@@ -211,7 +211,7 @@ describe('주문서를 엶', () => {
   })
 
   it('로그인하지 않고 열면 로그인 화면으로 가고 요청이 나가지 않는다', async () => {
-    signIn(null)
+    signOut()
     const { router } = await renderSheet()
     await advance(10_000)
 
@@ -221,7 +221,7 @@ describe('주문서를 엶', () => {
   })
 
   it('없는 상품이면 찾을 수 없다는 안내와 상품 목록 링크가 보이고 결제하기가 없다', async () => {
-    await renderSheet({ items: [{ productId: 999, quantity: 1 }], orderSource: 'DIRECT' })
+    await renderSheet({ items: [{ productId: 999, quantity: 1 }], orderSource: 'DIRECT', memberId: BUYER_ID })
     await advance(10_000)
 
     expect(screen.getByText('상품을 찾을 수 없습니다.')).toBeTruthy()
@@ -962,7 +962,7 @@ describe('진행 중인 주문 안내', () => {
 
     expect(unpaidNotice()).toBeNull()
     expect(screen.queryByText('와이드 데님 팬츠')).toBeNull()
-    expect(payButton()).toBeTruthy()
+    expect(screen.getByText('주문할 상품이 없습니다.')).toBeTruthy()
   })
 })
 

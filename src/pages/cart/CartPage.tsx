@@ -97,6 +97,7 @@ function CartContents({
 }: CartContentsProps) {
   const navigate = useNavigate()
   const isChanging = useIsCartChanging()
+  const memberId = useAuthStore((state) => state.user?.memberId)
 
   const availableItems = items.filter(isAvailable)
   const selectedItems = availableItems.filter(({ productId }) => !deselectedIds.has(productId))
@@ -114,9 +115,11 @@ function CartContents({
   }
 
   const handleOrder = () => {
+    if (memberId === undefined) return
     const sheet: OrderSheetState = {
       items: selectedItems.map(({ productId, quantity }) => ({ productId, quantity })),
       orderSource: 'CART',
+      memberId,
     }
     navigate(ORDER_SHEET_PATH, { state: sheet })
   }

@@ -3,7 +3,7 @@ import { focusManager, notifyManager, onlineManager } from '@tanstack/react-quer
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PaymentError, type Payment, type PaymentStart } from '../api/payments'
 import { MOCK_CHECKOUT_CASES, getMockPayment, startMockPayment } from '../mocks/payments'
-import { useAuthStore } from '../store/authStore'
+import { signIn } from '../test/member'
 import { renderHookWithProviders } from '../test/render'
 import { paymentQueryKey, useMockCheckout, usePayment, useStartPayment } from './usePayments'
 
@@ -35,8 +35,6 @@ const OUTSIDE_CONTRACT: [string, () => Promise<Payment>][] = [
   ['계약에 없는 상태', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'DONE' } as unknown as Payment)],
   ['돌려줄 금액이 없는 받아들이지 않음', () => Promise.resolve({ paymentNumber: PAYMENT, status: 'REJECTED' } as Payment)],
 ]
-
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const advance = (ms: number) =>
   act(async () => {

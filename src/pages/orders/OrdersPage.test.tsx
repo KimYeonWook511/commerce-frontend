@@ -14,7 +14,7 @@ import {
 import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
+import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -46,8 +46,6 @@ const cancelOrder = vi.mocked(cancelMockOrder)
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
 
 const stockOf = (productId: number) => findMockProduct(productId)?.stockQuantity
 
@@ -633,7 +631,7 @@ describe('주문 취소', () => {
 
   it.each([
     ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER), '/orders'],
-    ['로그아웃하면', () => useAuthStore.setState({ user: null }), '/login'],
+    ['로그아웃하면', () => signOut(), '/login'],
   ])('응답을 기다리는 동안 %s 취소가 받아들여져도 이동과 알림이 없다', async (_, switchMember, stay) => {
     await payForBoots(BUYER)
     const release = holdCancelResponse()
@@ -786,7 +784,7 @@ describe('주문 취소', () => {
 
   it.each([
     ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER)],
-    ['로그아웃하면', () => useAuthStore.setState({ user: null })],
+    ['로그아웃하면', () => signOut()],
   ])('앞 회원이 보낸 취소의 결과를 모르게 된 뒤 %s 그 안내가 뜨지 않는다', async (_, switchMember) => {
     getOrders.mockResolvedValue(ALL_STATUSES)
     cancelOrder.mockRejectedValue(LOST())

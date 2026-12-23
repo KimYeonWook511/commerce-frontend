@@ -1,6 +1,6 @@
 # 주문서의 상품·수량·주문 경로는 브라우저 방문 기록의 state에 둔다
 
-- Status: accepted
+- Status: superseded by [20261223-pr66-order-items-with-member](20261223-pr66-order-items-with-member.md)
 - Date: 2026-12-15
 
 ## Context

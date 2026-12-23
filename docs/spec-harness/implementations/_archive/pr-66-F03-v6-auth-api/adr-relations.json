@@ -1,0 +1,81 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-access-token-in-memory.md",
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md",
+    "20261204-pr46-approval-send-record-in-local-storage.md",
+    "20261204-pr46-member-in-query-key.md",
+    "20261204-pr46-vitest-testing-library.md",
+    "20261215-pr54-mock-order-settings.md",
+    "20261215-pr54-order-sheet-in-history-state.md",
+    "20261222-pr63-header-cart-count-keeps-last-value.md",
+    "20261222-pr65-cancel-key-record-in-local-storage.md",
+    "20261222-pr65-local-storage-in-three-stores.md"
+  ],
+  "findings": [
+    {
+      "adr": "20260611-pr14-access-token-in-memory.md",
+      "quote": "`refreshToken`은 `localStorage`에 저장한다.",
+      "code": "src/store/authStore.ts의 LEGACY_KEYS·writeRecord, src/api/auth.ts의 authClient·parseLogin",
+      "by": "20261223-pr66-refresh-token-in-cookie.md"
+    },
+    {
+      "adr": "20261215-pr54-order-sheet-in-history-state.md",
+      "quote": "주문서를 여는 곳이 `navigate`의 `state`에 `{ items, orderSource }`를 싣는다.",
+      "code": "src/components/order/orderSheet.ts의 OrderSheetState·parseOrderSheetState",
+      "by": "20261223-pr66-order-items-with-member.md"
+    }
+  ],
+  "decisions": {
+    "20260611-pr14-access-token-in-memory.md": [
+      {
+        "quote": "`accessToken`은 Zustand 메모리에",
+        "state": "alive",
+        "rewritten": "access token은 Zustand 메모리에만 둔다."
+      },
+      {
+        "quote": "`refreshToken`은 `localStorage`에 저장한다.",
+        "state": "gone"
+      },
+      {
+        "quote": "메모리 저장 시 새로고침 시 소멸하지만 `refreshToken`으로 자동 재발급하여 UX를 보완한다.",
+        "state": "alive",
+        "rewritten": "새로고침으로 사라지면 쿠키의 refresh token으로 저절로 재발급받는다."
+      },
+      {
+        "quote": "httpOnly 쿠키 방식은 Backend 변경이 필요해 MVP에서 채택하지 않았다.",
+        "state": "gone"
+      }
+    ],
+    "20261215-pr54-order-sheet-in-history-state.md": [
+      {
+        "quote": "주문서를 여는 곳이 `navigate`의 `state`에 `{ items, orderSource }`를 싣는다.",
+        "state": "gone"
+      },
+      {
+        "quote": "결제 부품은 결제 결과 화면으로 갈 때 `reorder`에 같은 모양을 싣는다.",
+        "state": "alive"
+      },
+      {
+        "quote": "받는 화면은 값을 검사해 어긋나면 없는 것으로 본다.",
+        "state": "alive"
+      },
+      {
+        "quote": "state는 웹 전용 레이어(`src/pages/`, `src/components/`)에서만 읽고 쓴다.",
+        "state": "alive",
+        "rewritten": "state는 웹 전용 레이어에서만 읽고 쓴다."
+      },
+      {
+        "quote": "나중에 React Native 앱에서 쓸 때는 화면 이동 라이브러리의 이동 인자로 같은 값을 넘긴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "플랫폼 독립 레이어는 이 값을 다루지 않는다.",
+        "state": "alive"
+      }
+    ]
+  }
+}

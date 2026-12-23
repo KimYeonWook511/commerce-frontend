@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { toast } from 'sonner'
+import { useLogout } from '../../hooks/useAuth'
 import { useCartItemCount } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
+import { LOGIN_PATH, SIGNUP_PATH, authScreenStateFrom, useAuthScreenState } from '../auth/returnTo'
 import { CART_PATH } from '../cart/paths'
+
+const CART_AUTH_STATE = authScreenStateFrom({ pathname: CART_PATH, search: '', hash: '', state: null })
 
 const CATEGORIES = ['상의', '하의', '아우터', '가방', '신발'] as const
 
@@ -11,11 +16,13 @@ export default function Header() {
   const [searchParams] = useSearchParams()
   const activeCategory = searchParams.get('category') ?? ''
 
+  const authScreenState = useAuthScreenState()
   const user = useAuthStore((state) => state.user)
-  const clearAuth = useAuthStore((state) => state.clearAuth)
+  const { logout, isLoggingOut } = useLogout()
   const cartItemCount = useCartItemCount()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  if (!user && dropdownOpen) setDropdownOpen(false)
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -38,8 +45,10 @@ export default function Header() {
   }
 
   const handleLogout = () => {
-    clearAuth()
-    setDropdownOpen(false)
+    // 화면을 옮겨 헤더가 새로 그려져도 알리도록 mutate의 callback이 아니라 promise로 받는다.
+    void logout().then((result) => {
+      if (result === 'unknown') toast.error('로그아웃하지 못했습니다. 잠시 뒤 다시 해 주세요.')
+    })
   }
 
   return (
@@ -70,8 +79,8 @@ export default function Header() {
         <div className="ml-auto flex items-center gap-3">
           {/* 장바구니 */}
           <Link
-            to={user ? CART_PATH : '/login'}
-            state={user ? undefined : { from: CART_PATH }}
+            to={user ? CART_PATH : LOGIN_PATH}
+            state={user ? undefined : CART_AUTH_STATE}
             className="flex items-center gap-1 text-(--color-muted) hover:text-(--color-primary) transition-colors"
             aria-label={cartItemCount === undefined ? '장바구니' : `장바구니, 상품 ${cartItemCount}개`}
           >
@@ -91,18 +100,24 @@ export default function Header() {
               </Link>
               <button
                 onClick={handleLogout}
-                className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer"
+                disabled={isLoggingOut}
+                className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 로그아웃
               </button>
             </div>
           ) : (
             <div className="hidden md:flex items-center gap-2">
-              <Link to="/login" className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors">
+              <Link
+                to={LOGIN_PATH}
+                state={authScreenState}
+                className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors"
+              >
                 로그인
               </Link>
               <Link
-                to="/signup"
+                to={SIGNUP_PATH}
+                state={authScreenState}
                 className="text-sm bg-(--color-primary) text-white px-3 py-1.5 rounded-(--radius-md) hover:bg-(--color-primary-hover) transition-colors"
               >
                 회원가입
@@ -117,7 +132,7 @@ export default function Header() {
                 if (user) {
                   setDropdownOpen((v) => !v)
                 } else {
-                  navigate('/login')
+                  navigate(LOGIN_PATH, { state: authScreenState })
                 }
               }}
               className="text-(--color-muted) hover:text-(--color-primary) transition-colors cursor-pointer"
@@ -139,7 +154,8 @@ export default function Header() {
                 </Link>
                 <button
                   onClick={handleLogout}
-                  className="w-full text-left px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface) cursor-pointer"
+                  disabled={isLoggingOut}
+                  className="w-full text-left px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface) cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   로그아웃
                 </button>

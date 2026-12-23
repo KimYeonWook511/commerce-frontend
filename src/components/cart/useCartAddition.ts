@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { CartError, type CartRejectionCode } from '../../api/cart'
 import { useAddCartItem, type CartChangeResponse } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
+import { LOGIN_PATH, useAuthScreenState } from '../auth/returnTo'
 import { type ActionNotice } from '../payment/usePaymentStarter'
 import { CART_PATH } from './paths'
 
@@ -37,7 +38,7 @@ const idle = (owner: string): Progress => ({ owner, isSending: false, isUnauthor
  */
 export function useCartAddition(productId: number) {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const authScreenState = useAuthScreenState()
   const email = useAuthStore((state) => state.user?.email ?? null)
   const addCartItem = useAddCartItem()
 
@@ -76,7 +77,7 @@ export function useCartAddition(productId: number) {
 
   const add = async (quantity: number) => {
     if (email === null) {
-      void navigate('/login', { state: { from: pathname } })
+      void navigate(LOGIN_PATH, { state: authScreenState })
       return
     }
     // 버튼이 막히기 전의 두 번째 누름이 앞 담기의 결과를 지우지 않게 한다.

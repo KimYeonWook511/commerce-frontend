@@ -373,19 +373,19 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
   )
 }
 
-/** 주문할 상품·수량·주문 경로는 방문 기록의 state로 받는다. */
+/** 주문할 상품·수량·주문 경로와 고른 회원은 방문 기록의 state로 받는다. */
 export default function OrderSheetPage() {
   const location = useLocation()
-  const email = useAuthStore((state) => state.user?.email ?? null)
-  const sheet = parseOrderSheetState(location.state)
+  const memberId = useAuthStore((state) => state.user?.memberId)
+  const sheet = parseOrderSheetState(location.state, memberId)
 
   return (
     <PageLayout>
       <div className="mx-auto max-w-xl">
         <h1 className="mb-6 text-xl font-bold">주문서</h1>
-        {/* 방문 기록 항목마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌어도 새로 그려 앞 회원의 안내를 남기지 않는다. */}
+        {/* 방문 기록 항목마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌면 `sheet`가 없어져 앞 회원의 안내도 남지 않는다. */}
         {sheet ? (
-          <OrderSheet key={`${location.key}:${email}`} sheet={sheet} />
+          <OrderSheet key={location.key} sheet={sheet} />
         ) : (
           <Message text="주문할 상품이 없습니다." />
         )}

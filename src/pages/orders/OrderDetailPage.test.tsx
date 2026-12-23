@@ -15,7 +15,7 @@ import {
 import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
-import { useAuthStore } from '../../store/authStore'
+import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -169,7 +169,7 @@ beforeEach(() => {
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()
   vi.mocked(toast.warning).mockReset()
-  useAuthStore.setState({ user: { email: BUYER, role: 'USER' } })
+  signIn(BUYER)
   vi.useFakeTimers()
 })
 
@@ -552,8 +552,8 @@ describe('주문 취소', () => {
   })
 
   it.each([
-    ['다른 회원으로 바뀌면', () => useAuthStore.setState({ user: { email: OTHER_BUYER, role: 'USER' } }), '/orders/1'],
-    ['로그아웃하면', () => useAuthStore.setState({ user: null }), '/login'],
+    ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER), '/orders/1'],
+    ['로그아웃하면', () => signOut(), '/login'],
   ])('응답을 기다리는 동안 %s 취소가 받아들여져도 이동과 알림이 없다', async (_, switchMember, stay) => {
     const release = holdCancelResponse()
     const { router } = await renderDetail(1)
@@ -705,8 +705,8 @@ describe('주문 취소', () => {
   })
 
   it.each([
-    ['다른 회원으로 바뀌면', () => useAuthStore.setState({ user: { email: OTHER_BUYER, role: 'USER' } })],
-    ['로그아웃하면', () => useAuthStore.setState({ user: null })],
+    ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER)],
+    ['로그아웃하면', () => signOut()],
   ])('앞 회원이 보낸 취소의 결과를 모르게 된 뒤 %s 그 안내가 뜨지 않는다', async (_, switchMember) => {
     getDetail.mockResolvedValue(detail())
     cancelOrder.mockRejectedValue(LOST())

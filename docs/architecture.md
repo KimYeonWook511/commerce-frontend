@@ -9,33 +9,37 @@ React + TypeScript + Vite 기반 SPA.
 
 ```
 src/
-├── api/              # axios 인스턴스 + 도메인별 API 함수
-│   └── client.ts     # axios 인스턴스, 요청/응답 인터셉터
+├── api/              # 도메인별 API 함수
+│   ├── auth.ts       # 가입·로그인·재발급·로그아웃 요청과 응답 검사
+│   ├── session.ts    # 재발급. 하나씩 보내기, 다시 보내기
+│   └── client.ts     # 로그인이 필요한 요청(requestAsMember)과 필요 없는 요청(apiClient)
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
 ├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
-├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기)
+├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증 서버)
 ├── components/       # 재사용 가능한 UI 컴포넌트
 ├── pages/            # 라우트 단위 페이지 컴포넌트
 └── router/
     ├── index.tsx
-    └── guards/       # PrivateRoute, AdminRoute
+    └── guards/       # PrivateRoute, AdminRoute, GuestRoute
 ```
 
 ## 레이어 역할
 
 **플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`, `paymentApprovalStore.ts`, `cancelKeyStore.ts`에서만 접근.
 
-**웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음.
+**웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음. 로그인에 쓰는 브라우저 이벤트와 탭 사이의 잠금은 `components/auth/AuthRoot.tsx`가 다룬다.
 
 ## 상태 관리
 
 | 상태 | 관리 방법 |
 |---|---|
 | 서버 데이터 | TanStack Query |
-| 인증 상태 | Zustand (`authStore.ts`) |
+| 로그인한 회원 | Zustand (`authStore.ts`), `localStorage`에 저장. 같은 브라우저의 모든 탭이 이 기록을 따른다 |
+| access token | Zustand (`authStore.ts`), 메모리에만 둔다 |
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
-| 주문서의 상품·수량·주문 경로 | 브라우저 방문 기록의 state. `pages/`·`components/`에서만 읽고 쓴다 |
+| 주문서의 상품·수량·주문 경로와 고른 회원의 회원 번호 | 브라우저 방문 기록의 state. 웹 전용 레이어에서만 읽고 쓴다. 지금 회원이 고른 것이 아니면 없는 것으로 본다([ADR](adr/20261223-pr66-order-items-with-member.md)) |
+| 로그인한 뒤 돌아갈 화면 | 로그인·가입 화면의 방문 기록의 state |
 | 결과를 모르는 주문 취소의 취소 멱등 키 | Zustand (`cancelKeyStore.ts`), `localStorage`에 키마다 항목 하나로 저장([ADR](adr/20261222-pr65-cancel-key-record-in-local-storage.md)). 취소를 보낸 페이지는 `useCancelOrder`의 ref에도 기억해 먼저 쓴다 |
 | 취소 결과 화면에 넘기는 취소 응답 | 브라우저 방문 기록의 state. 취소 결과 화면이 받은 뒤 방문 기록에서 지우고, 화면을 다시 열면 주문 상세를 조회해 보인다 |
 | 헤더의 장바구니 상품 수 | 장바구니 조회 결과. 담기·수량 변경·삭제의 성공 응답을 받으면, 다음 조회 결과를 받을 때까지 TanStack Query의 다른 key에 둔 응답의 수를 보인다 |
@@ -52,17 +56,20 @@ src/
 
 ## 인증 흐름
 
-- `accessToken`: Zustand 메모리 저장
-- `refreshToken`: `localStorage` 저장 (`authStore.ts`가 접근)
-- 401 응답 시 `api/client.ts` 인터셉터가 자동으로 `/auth/reissue` 호출 후 재시도
+- access token은 메모리에만 있다. refresh token은 서버가 주는 HttpOnly 쿠키에만 있어 웹 코드가 읽지 못한다. 쿠키가 오가려면 웹과 API를 같은 사이트의 주소로 배포해야 한다.
+- `localStorage`에는 회원 번호·이메일·역할과 로그인할 때마다 새로 만드는 구분 값을 둔다. 새로고침하면 이 기록으로 화면을 먼저 열고, 재발급이 거부될 때만 로그인을 끝낸다([ADR](adr/20261223-pr66-refresh-token-in-cookie.md)).
+- 재발급은 `api/session.ts`만 보낸다. 탭 사이의 잠금으로 하나씩 보내고, 거부되면 두 번 더 확인한다([ADR](adr/20261223-pr66-reissue-one-at-a-time.md)). 답을 받지 못하면 로그인을 그대로 둔다.
+- 로그인이 필요한 요청은 `requestAsMember`가 화면이 보던 회원의 것일 때만 보낸다. access token이 만료됐으면 먼저 재발급한다([ADR](adr/20261223-pr66-request-as-member.md)).
+- 다른 탭에서 로그아웃하거나 회원이 바뀌면 `AuthRoot`가 기록을 다시 읽어 이 탭도 따른다. 로그인이 필요한 화면은 회원이 바뀌면 새로 그린다.
 
 ## 라우팅
 
 | 경로 | 접근 제어 |
 |---|---|
-| `/`, `/products/:id`, `/login`, `/signup` | 공개 |
-| `/cart`, `/orders`, `/orders/:orderId`, `/orders/:orderId/cancel-result`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요 |
-| `/admin/*` | ROLE_ADMIN |
+| `/`, `/products/:id` | 공개 |
+| `/login`, `/signup` | 로그인하지 않았을 때만. 로그인돼 있으면 돌아갈 화면으로 옮긴다 |
+| `/cart`, `/orders`, `/orders/:orderId`, `/orders/:orderId/cancel-result`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요. 로그인하지 않았으면 로그인 화면으로 보낸다 |
+| `/admin/*` | 로그인 필요. ROLE_ADMIN이 아니면 권한이 없다는 화면을 보인다 |
 | `*` | 404 |
 
-화면을 그리다 난 오류는 모든 경로를 감싼 route의 오류 화면(`ErrorPage`)이 받는다. console에는 토큰이 남지 않도록 `logError`로 stack만 남긴다.
+모든 경로는 `AuthRoot`가 감싸고, 화면을 그리다 난 오류는 그 안의 route의 오류 화면(`ErrorPage`)이 받는다. console에는 토큰이 남지 않도록 `logError`로 stack만 남긴다.

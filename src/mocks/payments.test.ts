@@ -987,15 +987,14 @@ describe('주문·결제와 장바구니', () => {
   })
 
   it('확인 중에 다른 회원으로 로그인해 있어도 주문한 회원의 장바구니에서만 빠진다', async () => {
-    const { useAuthStore } = await import('../store/authStore')
-    const login = (email: string) => useAuthStore.setState({ accessToken: 'mock-token', user: { email, role: 'USER' } })
+    const { signIn } = await import('../test/member')
     fillCart([[SHIRT, 3]])
     fillCart([[SHIRT, 3]], OTHER_BUYER)
-    login(BUYER)
+    signIn(BUYER)
     const { paymentNumber, amount } = await startLines([[SHIRT, 2]])
     await approve(paymentNumber, amount, 'PENDING').request
 
-    login(OTHER_BUYER)
+    signIn(OTHER_BUYER)
     await vi.advanceTimersByTimeAsync(payments.MOCK_PENDING_MS)
 
     expect(await statusOf(paymentNumber)).toBe('SUCCEEDED')

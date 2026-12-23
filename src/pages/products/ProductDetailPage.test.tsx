@@ -16,7 +16,7 @@ import {
 import { createMockOrder } from '../../mocks/orders'
 import { addMockProduct, changeMockProduct, findMockProduct, getMockProduct, getMockProducts, resetMockProducts } from '../../mocks/products'
 import { createQueryClient } from '../../queryClient'
-import { useAuthStore } from '../../store/authStore'
+import { memberIdOf, signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
 import ErrorPage from '../ErrorPage'
@@ -82,9 +82,6 @@ const renderPage = (productId: string) =>
       { path: '/login', element: <p>로그인 화면</p> },
     ],
   })
-
-const signIn = (email: string | null) =>
-  useAuthStore.setState({ user: email === null ? null : { email, role: 'USER' } })
 
 const click = (name: string, times = 1) =>
   act(() => {
@@ -194,7 +191,7 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
   })
 
-  it('주문하기는 주문을 만들지 않고 고른 상품·수량과 주문 경로 DIRECT를 state에 담아 주문서를 연다', async () => {
+  it('주문하기는 주문을 만들지 않고 고른 상품·수량과 주문 경로 DIRECT, 회원 번호를 state에 담아 주문서를 연다', async () => {
     const { router } = renderPage('1')
     await advance(0)
     await click('수량 늘리기', 2)
@@ -202,19 +199,26 @@ describe('ProductDetailPage', () => {
     await click('주문하기')
 
     expect(router.state.location.pathname).toBe('/order-sheet')
-    expect(router.state.location.state).toEqual({ items: [{ productId: 1, quantity: 3 }], orderSource: 'DIRECT' })
+    expect(router.state.location.state).toEqual({
+      items: [{ productId: 1, quantity: 3 }],
+      orderSource: 'DIRECT',
+      memberId: memberIdOf('buyer@example.com'),
+    })
     expect(screen.getByText('주문서 화면')).toBeTruthy()
     expect(createMockOrder).not.toHaveBeenCalled()
   })
 
   it('로그인하지 않았으면 주문하기가 로그인 화면으로 간다', async () => {
-    signIn(null)
+    signOut()
     const { router } = renderPage('1')
     await advance(0)
 
     await click('주문하기')
 
     expect(router.state.location.pathname).toBe('/login')
+    expect(router.state.location.state).toEqual({
+      returnTo: { pathname: '/products/1', search: '', hash: '', state: null },
+    })
     expect(createMockOrder).not.toHaveBeenCalled()
   })
 
@@ -630,7 +634,7 @@ describe('장바구니 담기', () => {
       await renderRoutes()
       const release = holdNext(addItem)
       await press()
-      act(() => signIn(null))
+      act(() => signOut())
       expect(isSpinning()).toBe(false)
 
       await release()
@@ -646,7 +650,7 @@ describe('장바구니 담기', () => {
       const rendered = await renderRoutes()
       await press()
       expect(alertText()).toContain(ADDED)
-      act(() => signIn(null))
+      act(() => signOut())
       expect(alertText()).toBeNull()
       act(() => signIn(BUYER))
       await advance(0)

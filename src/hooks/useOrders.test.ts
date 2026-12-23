@@ -25,9 +25,9 @@ import {
 } from '../mocks/orders'
 import { approveMockPayment, createMockPaymentKey, getMockPayment, startMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
-import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 import { usePaymentApprovalStore } from '../store/paymentApprovalStore'
+import { signIn, signOut } from '../test/member'
 import { renderHookWithProviders } from '../test/render'
 import {
   ordersQueryKey,
@@ -93,7 +93,11 @@ const CREATE_VARIABLES: CreateOrderVariables = { body: CREATE_BODY, idempotencyK
 const CREATED: CreatedOrder = { orderId: 7, totalPrice: 30000, status: 'INIT' }
 const ABANDONED: AbandonedOrder = { orderId: 7, status: 'CANCELED' }
 
-const signIn = (email: string) => useAuthStore.setState({ user: { email, role: 'USER' } })
+/** 로그인 기록을 뺀 저장소의 키 */
+const recordNames = () =>
+  Object.keys(localStorage)
+    .filter((name) => name !== 'login')
+    .sort()
 
 const advance = (ms: number) =>
   act(async () => {
@@ -1112,7 +1116,7 @@ describe('useCancelOrder', () => {
 
   it.each([
     ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER)],
-    ['로그아웃하면', () => useAuthStore.setState({ user: null })],
+    ['로그아웃하면', () => signOut()],
   ])('보내는 동안 %s 앞 회원이 보낸 취소라고 건네고 앞 회원의 주문을 새로 부르게 한다', async (_, change) => {
     const answer = deferred<OrderCancelResult>()
     cancelOrder.mockReturnValueOnce(answer.promise)
@@ -1157,7 +1161,6 @@ describe('useCancelOrder', () => {
   })
 
   describe('취소 멱등 키 기록', () => {
-    const recordNames = () => Object.keys(localStorage).sort()
     const denied = () => {
       throw new DOMException('denied', 'SecurityError')
     }
@@ -1286,6 +1289,7 @@ describe('useCancelOrder', () => {
       press(result)
       await advance(9_000)
       localStorage.clear()
+      signIn(BUYER)
       change()
 
       cancelOrder.mockResolvedValue(CANCELED)
@@ -1472,7 +1476,7 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     const keyB = sentKeys()[1]
     expect(keyB).not.toBe(keyA)
     await expect(outcomeB).resolves.toMatchObject({ kind: 'rejected', code: 'ORDER_NOT_CANCELLABLE' })
-    expect(Object.keys(localStorage)).toEqual([`orderCancelKey:${orderId}:${keyA}`])
+    expect(recordNames()).toEqual([`orderCancelKey:${orderId}:${keyA}`])
 
     const reloadedA = renderHookWithProviders(() => useCancelOrder())
     const outcomeA = press(reloadedA.result, orderId)

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { LOGIN_PATH, useAuthScreenState } from '../../components/auth/returnTo'
 import AddToCartButton from '../../components/cart/AddToCartButton'
 import { useCartAddition } from '../../components/cart/useCartAddition'
 import PageLayout from '../../components/layout/PageLayout'
@@ -17,7 +18,7 @@ const MAX_ORDER_QUANTITY = 99
 export default function ProductDetailPage() {
   const { productId } = useParams<{ productId: string }>()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const authScreenState = useAuthScreenState()
   const { data: product, isLoading, isError, isNotFound, isSoldOut } = useProduct(Number(productId))
   const cartAddition = useCartAddition(Number(productId))
   const user = useAuthStore((state) => state.user)
@@ -57,10 +58,14 @@ export default function ProductDetailPage() {
 
   const handleOrder = () => {
     if (!user) {
-      navigate('/login', { state: { from: pathname } })
+      navigate(LOGIN_PATH, { state: authScreenState })
       return
     }
-    const sheet: OrderSheetState = { items: [{ productId: product.productId, quantity }], orderSource: 'DIRECT' }
+    const sheet: OrderSheetState = {
+      items: [{ productId: product.productId, quantity }],
+      orderSource: 'DIRECT',
+      memberId: user.memberId,
+    }
     navigate(ORDER_SHEET_PATH, { state: sheet })
   }
 

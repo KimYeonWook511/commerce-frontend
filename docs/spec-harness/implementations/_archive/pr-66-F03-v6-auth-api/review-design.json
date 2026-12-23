@@ -1,0 +1,1545 @@
+{
+  "generated_at": "2026-12-23T02:38:30+09:00",
+  "closed_at": "2026-12-23T13:17:04.157436+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "Z1",
+      "category": "문서 충돌",
+      "severity": "MEDIUM",
+      "location": "spec.md#정상 흐름",
+      "summary": "정상 흐름 6은 다른 회원으로 로그인하면 늘 상품 목록이라 하지만, 상품 상세에서 로그아웃하고 헤더로 로그인하면 screens.md대로는 상품 상세로 돌아간다",
+      "scenario": "한 회원이 상품 상세에서 로그아웃하고 다른 회원이 헤더의 로그인으로 로그인하면 두 문서가 다른 화면을 말한다",
+      "conditions": 2,
+      "same_kind": [],
+      "origin": "changed",
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "id": "알림",
+          "severity": "MEDIUM"
+        }
+      ],
+      "disposition": {
+        "kind": "decided",
+        "decision": "정상 흐름 6을 로그인이 필요한 화면에서 로그아웃하거나 로그인이 끝난 경우로 좁힌다",
+        "reason": "상품 상세는 누구나 보는 화면이라 앞 회원의 것이 없다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F03-v6-auth-api/screens.md:22",
+            "quote": "상품 상세의 주문하기와 담기, 헤더의 로그인·회원가입·모바일 프로필 아이콘은 지금 화면을 같은 모양으로 싣는다"
+          }
+        ],
+        "relies_on": [
+          "로그인이 필요 없는 화면에는 앞 회원의 것이 보이지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2026-12-23T02:38:30+09:00",
+        "rechecked_at": "2026-12-23T02:40:22+09:00",
+        "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+      }
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "X1",
+          "category": "금지 전이",
+          "severity": "CRITICAL",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/screens.md#앞 회원이 보던 화면",
+          "summary": "화면의 주인을 메모리에만 기억해, 새로고침 뒤에는 앞 회원의 주문서가 다른 회원에게 열리고 그 회원의 주문으로 처리된다",
+          "scenario": "회원 A가 주문서를 열고 주문 내역으로 간 뒤 새로고침하고 로그아웃한다 → 회원 B가 같은 브라우저에서 로그인하고 뒤로 가기를 누른다 → 방문 기록의 state에 남은 A의 상품과 수량이 B에게 보이고, B가 결제하기를 누르면 B의 주문으로 나간다 (출처: 흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "screens.md '앞 회원이 보던 화면' \"새로고침하면 기억이 사라진다\", spec.md P-FR-013 \"새로고침한 뒤에는 앞 회원이 보던 것인지 가리지 않는다\" ↔ upstream/spec.md F03-FR-011 \"앞 회원의 것은 더 보이지 않는다\", \"앞 회원으로 보던 화면에서 시작했거나 ... 다른 회원의 것으로 처리되지 않는다\". upstream Edge Cases에 이 경우를 빼는 문장이 없다. src/pages/orders/OrderSheetPage.tsx는 상품을 location.state에서 읽는다",
+          "same_kind": [
+            "screens.md 앞 회원이 보던 화면 '새로고침하면 기억이 사라진다'",
+            "verification.md P-SCN-012",
+            "결제 결과 화면의 방문 기록 state에 든 다시 주문할 상품(reorder)",
+            "결제 결과 화면의 방문 기록 state에 든 다시 주문할 상품(src/components/order/orderSheet.ts의 PaymentResultState)",
+            "결제 결과 화면의 방문 기록 state에 실린 reorder",
+            "로그인 기록이 없는 채 새로 불러온 PrivateRoute가 회원 번호 없이 돌아갈 화면을 실어, 다른 회원이 로그인하면 앞 회원의 주문서로 바로 가는 경우(screens.md#돌아갈 화면)",
+            "새로고침 뒤 로그인이 끝나 로그인 화면으로 보낼 때 PrivateRoute가 싣는 회원 번호(기억이 없으면 싣지 못해 다른 회원이 그 화면으로 돌아간다)",
+            "한 탭에서 X가 로그아웃한 뒤 Y가 로그인 화면을 새로고침하고 로그인해 뒤로 가기로 X의 주문서를 여는 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "로그인이 필요한 화면을 보던 회원 번호를 메모리가 아니라 그 방문 기록 항목의 state에 두고 PrivateRoute와 AdminRoute가 비교하게 하며, P-FR-013의 새로고침 예외를 지운다. 라우터 테스트에서 메모리를 비운 뒤 뒤로 가기로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D1",
+              "severity": "CRITICAL"
+            },
+            {
+              "inspector": "access",
+              "id": "A1",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "rules",
+              "id": "R5",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "방문 기록에 싣는 주문 상품에 고른 회원의 번호를 함께 싣고, 지금 회원과 다르면 쓰지 않는다. 화면마다 누가 봤는지 기억하는 장치와 새로고침 예외는 뺀다. 상품의 모양을 정한 옛 ADR은 이번 작업의 ADR이 대체한다",
+            "reason": "방문 기록은 새로고침해도 남으므로 상품과 같은 곳에 번호를 두면 늘 함께 남는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:47",
+                "quote": "앞 회원의 것은 더 보이지 않는다"
+              },
+              {
+                "source": "src/components/order/orderSheet.ts:5",
+                "quote": "주문서를 여는 곳이 방문 기록의 state에 싣는 값이다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/adr.md:101",
+                "quote": "대체하는 루트 ADR: `20261215-pr54-order-sheet-in-history-state`"
+              }
+            ],
+            "relies_on": [
+              "방문 기록의 state에 계속 남는 회원의 것은 주문서의 상품과 다시 주문할 상품뿐이다. 취소 응답은 화면을 열자마자 지우고, 결제 결과 화면의 주소에 남는 결제 키와 금액은 서버가 다른 회원의 승인 요청을 거절해 쓰이지 않는다",
+              "로그인이 필요한 화면은 회원이 바뀌면 새로 그린다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T02:35:39+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T02:38:30+09:00"
+            },
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X2",
+          "category": "가져온 요구 변경/다시 보내기 결정권",
+          "severity": "HIGH",
+          "location": "spec.md#플랫폼 요구 P-FR-006",
+          "summary": "UNAUTHORIZED를 받은 모든 요청을 한 번 자동으로 다시 보내, 다시 보낼지를 그 요청을 맡은 기능이 정한다는 가져온 범위와 F01의 승인 요청 약속을 어긴다",
+          "scenario": "결제를 서버에 연결한 뒤 구매자가 결제창 인증을 마친다 → 웹이 보기에는 유효하지만 서버가 만료로 본 access token으로 승인 요청이 나가 UNAUTHORIZED를 받는다 → requestAsMember가 재발급 뒤 구매자가 고르지 않았는데 승인 요청을 다시 보낸다 → F01-FR-022·F01-SC-012가 깨진다. ADR-L3이 다른 길을 막아 F01 구현은 둘 중 하나를 어겨야 한다 (출처: 흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "upstream/spec.md 범위: '로그인 필요 응답을 받은 요청을 같은 회원으로 이어진 뒤 다시 보내는지는 그 요청을 맡은 기능이 정한다' / upstream/interview.md Session 2026-12-01: '거부된 요청을 다시 보내는지는 기능마다 정한 대로다' / spec.md P-FR-006: '재발급을 받고 한 번만 다시 보낸다' / docs/spec-harness/implementations/_archive/pr-62-F01-v5-payment-mock/upstream/spec.md F01-FR-022: '어떤 응답을 받았든 못 받았든 구매자가 결제 결과 화면에서 다시 보내기를 고를 때만 그 승인 요청이 다시 나가고'. spec.md Clarifications의 근거에는 upstream 범위 문장이 없다",
+          "same_kind": [
+            "adr.md ADR-L3 결정 내용",
+            "data-layer.md 회원의 요청 보내기 4번",
+            "screens.md 계약 오류 표의 UNAUTHORIZED 행",
+            "verification.md F03-SCN-020 행",
+            "verification.md P-SCN-005"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "공통 길은 재발급과 회원 비교까지만 맡고, UNAUTHORIZED 뒤 다시 보낼지는 부르는 쪽이 요청마다 고르게 한다. 고르지 않으면 다시 보내지 않으며, 두 경우를 api 테스트로 확인한다. F01 충돌을 보이고 사용자에게 다시 확인받는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R2",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "UNAUTHORIZED를 받으면 재발급으로 로그인이 이어지는지 확인하고, 다시 보내기로 고른 요청만 한 번 다시 보낸다. 고르지 않으면 보내지 않는다",
+            "reason": "다시 보낼지는 기능마다 정하고, 결제 승인은 구매자가 고를 때만 다시 나가야 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:29",
+                "quote": "로그인 필요 응답을 받은 요청을 같은 회원으로 이어진 뒤 다시 보내는지는 그 요청을 맡은 기능이 정한다"
+              },
+              {
+                "source": "docs/adr/20261204-pr46-approval-send-record-in-local-storage.md:8",
+                "quote": "구매자가 다시 보내기를 고를 때만 다시 보내야 한다"
+              }
+            ],
+            "relies_on": [
+              "UNAUTHORIZED는 서버가 요청을 처리하기 전에 준다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T02:35:39+09:00"
+            },
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X3",
+          "category": "다른 회원의 토큰으로 다시 보냄",
+          "severity": "HIGH",
+          "location": "data-layer.md#회원의 요청 보내기 (requestAsMember) 4번",
+          "summary": "UNAUTHORIZED 뒤 이미 받아 둔 새 토큰으로 다시 보내는 갈래에서도 회원 번호를 비교하는지 분명하지 않다",
+          "scenario": "회원 X의 주문 요청이 늦어지는 동안 같은 탭에서 X가 로그아웃하고 Y가 로그인한다 → X의 요청이 뒤늦게 UNAUTHORIZED를 받는다 → 비교를 reissue() 갈래에만 넣은 구현은 store의 새 토큰(Y의 것)으로 바로 다시 보낸다 → X의 주문이 Y의 것으로 처리된다. 두 갈래 모두 비교한 구현은 보내지 않는다. (출처: 인프라 장애 — 응답 지연, 흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "data-layer.md '그사이 다른 요청이 새 토큰을 받아 두었으면 그것으로, 아니면 `reissue()`를 거쳐 회원 번호를 비교하고 한 번만 다시 보낸다'. adr.md ADR-L3는 '보내기 전과 재발급 뒤에 지금 회원과 비교'라 하지만 verification.md F03-SCN-030은 '기록이나 재발급의 회원이 … 다르면'만 확인해 이 갈래의 검증이 없다. 다른 요청의 기다리는 시간은 정하지 않아(data-layer.md#API 클라이언트) 늦은 응답이 올 수 있다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "어느 갈래로 토큰을 얻었든 보내기 직전마다 기록을 다시 읽고 지금 회원 번호를 요청의 회원 번호와 비교한다고 한 규칙으로 적고, 응답을 기다리는 동안 다른 회원으로 로그인한 경우를 verification.md의 api 테스트에 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "id": "A2",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "id": "C3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "처음 보낼 때든 다시 보낼 때든, 어느 토큰이든 보내기 직전에 지금 회원과 비교한다",
+            "reason": "한 규칙으로 두면 갈래마다 빠뜨리지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:47",
+                "quote": "로그인 필요 응답을 받아 다시 보내려던 것이 다른 회원의 것으로 처리되지 않는다"
+              }
+            ],
+            "relies_on": [
+              "요청에 싣는 토큰은 비교한 그 회원의 것이다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T02:35:39+09:00"
+            },
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X4",
+          "category": "금지 전이",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md#로그인 상태",
+          "summary": "늦은 재발급 응답을 버릴지 정하는 '지금 loginId'가 메모리인지 저장소인지 정해지지 않아, 로그아웃한 로그인이 되살아나거나 새 로그인의 기록이 지워질 수 있다",
+          "scenario": "탭 2가 재발급의 답을 기다린다 → 탭 1이 로그아웃해 기록을 지운다 → 탭 2가 storage 이벤트보다 재발급 응답을 먼저 처리한다 → 메모리의 loginId가 같아 continueLogin이 기록을 다시 쓰고 모든 탭이 다시 로그인된 것으로 보인다. 거부였으면 endLogin이 탭 1에서 새로 로그인한 회원의 기록을 지운다 (출처: 동시 요청)",
+          "conditions": 2,
+          "evidence": "data-layer.md '로그인 상태' continueLogin \"지금 loginId가 같을 때만 적용한다\", endLogin \"loginId를 주면 같을 때만 끝낸다\". syncFromStorage를 부르는 때는 \"다른 탭의 변경을 알았을 때, 재발급·로그아웃·회원의 요청을 보내기 직전\"뿐이고 응답을 받은 때가 없다 ↔ upstream F03-FR-011, F03-SCN-047",
+          "same_kind": [
+            "세 번째 거부 뒤 endLogin(옛 loginId)이 다른 탭이 방금 쓴 새 로그인의 기록을 지우는 것",
+            "재발급 순서 3번의 '응답을 기다리는 동안 loginId가 바뀌었으면'",
+            "재발급 순서 4번의 세 번째 거부 뒤 endLogin"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "continueLogin과 endLogin(loginId)는 저장소를 다시 읽은 loginId와 비교하고 다르면 쓰지도 지우지도 않는다고 적고, 두 탭 테스트에서 storage 이벤트를 보내지 않은 채 늦은 성공과 거부를 넣어 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D2",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "id": "C2",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "재발급의 결과를 적용하기 직전에 localStorage의 기록을 다시 읽어 loginId를 비교하고, 다르면 쓰지도 지우지도 않는다",
+            "reason": "storage 이벤트가 늦게 와도 결과가 같다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/scenarios.md:55",
+                "quote": "앞 로그인의 재발급 성공이 늦게 와도 다시 로그인된 것으로 보이지 않는다"
+              }
+            ],
+            "relies_on": [
+              "로그인할 때마다 loginId가 새로 만들어진다"
+            ],
+            "money_data": true,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2026-12-23T02:35:39+09:00"
+            },
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X5",
+          "category": "가져온 약속",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md#공통 처리로 정한 상황",
+          "summary": "로그인이 필요 없는 화면에서 회원이 누른 것이 로그인 끝남을 만나면 로그인하게 해야 하는데, 표는 그 화면이 그대로 보인다고만 정했다",
+          "scenario": "7일이 지난 회원이 상품 상세에서 담기를 누른다 → UNAUTHORIZED 뒤 재발급도 거부된다 → 표대로 만들면 상품 화면이 로그인하지 않은 상태로 그대로 보이고 로그인 화면으로 가지 않아 누른 것이 아무 결과 없이 사라진다 (출처: 흐름 안의 사람 행동)",
+          "conditions": 1,
+          "evidence": "spec.md '공통 처리로 정한 상황' \"나머지 화면은 로그인하지 않은 상태로 그대로 보인다\" ↔ upstream/spec.md F03-FR-009 \"회원이 로그인이 필요한 것을 하려 했거나 로그인이 필요한 화면이면 로그인하게 되고\", F03-SCN-021(불변). verification.md의 F03-SCN-021에도 회원이 누른 경우가 없고, spec.md '다른 구현 spec이 맡는 것'에도 넘기지 않았다",
+          "same_kind": [
+            "data-layer.md requestAsMember의 LoginError('ended')를 받은 화면이 할 일",
+            "screens.md '계약 오류 → 화면 반응'의 REFRESH_TOKEN_REJECTED",
+            "screens.md 계약 오류 표의 REFRESH_TOKEN_REJECTED 행",
+            "spec.md '다른 구현 spec이 맡는 것'에 ended 처리가 없다",
+            "verification.md F03-SCN-021",
+            "verification.md F03-SCN-021 행"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "로그인이 끝났을 때 화면이 스스로 보낸 요청이면 그대로 두고 회원이 누른 것이면 로그인 화면으로 보낸다고 LoginError('ended')의 뜻과 함께 적고, 보내는 화면이 아직 없으므로 그 확인은 '다른 구현 spec이 맡는 것'에 넘긴다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D3",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "rules",
+              "id": "R4",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "id": "C2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "'로그인이 끊김'에 회원이 누른 것이면 로그인 화면으로 간다를 더하고, 화면에서 확인하는 것은 요청을 보내는 구현 spec에 넘긴다",
+            "reason": "기능 spec이 정한 결과다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/scenarios.md:33",
+                "quote": "회원이 로그인이 필요한 것을 하려 했으면 로그인하게 되고"
+              }
+            ],
+            "relies_on": [
+              "이번 범위에는 로그인이 필요한 요청을 보내는 화면이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X6",
+          "category": "부분 실패",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md#플랫폼 요구",
+          "summary": "새로고침을 연달아 하면 재발급의 응답을 잃어 로그인이 끝날 수 있는데 P-FR-003은 예외 없이 로그인 화면으로 가지 않는다고 적었다",
+          "scenario": "회원이 결제 결과 화면에서 새로고침을 빠르게 두 번 누른다(흐름 안의 사람 행동) → 첫 재발급을 서버가 받아들였지만 두 번째 새로고침이 응답을 끊어 쿠키에 옛 refresh token이 남는다 → 새 화면의 재발급 3번이 모두 거부돼 로그인 화면으로 간다",
+          "conditions": 2,
+          "evidence": "spec.md P-FR-003 '새로고침·뒤로 가기·앞으로 가기를 해도 로그인한 회원이 로그인 화면으로 가거나 로딩에 머물지 않는다', P-FR-005 '저장된 회원이 있으면 앱을 열 때 재발급을 한 번 받아'. upstream/spec.md Edge Cases는 '재발급이 받아들여졌지만 응답을 받지 못했거나'를 다시 로그인해야 하는 경우로 뺐지만 P-FR-003과 P-SCN-014에는 그 예외가 없다",
+          "same_kind": [
+            "verification.md P-SCN-014",
+            "재발급의 응답이 오기 전에 결제창이나 다른 사이트로 옮겼다 돌아옴"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "P-FR-003과 P-SCN-014에서 기능 spec Edge Cases의 '다시 로그인해야 하는 경우'를 빼고, 재발급의 응답이 오기 전에 새로고침하거나 화면을 떠나면 다시 로그인할 수 있다고 spec.md Edge Cases에 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "C1",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "P-FR-003과 P-SCN-014에서 '다시 로그인해야 하는 경우'를 빼고, 연달아 새로고침한 경우를 Edge Cases에 적는다",
+            "reason": "응답을 받지 못한 새 refresh token은 웹이 되찾을 수 없고 기능 spec이 이미 뺀 경우다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:68",
+                "quote": "재발급이 받아들여졌지만 응답을 받지 못했거나"
+              }
+            ],
+            "relies_on": [
+              "새 refresh token은 재발급의 응답으로만 쿠키에 들어온다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X7",
+          "category": "규칙 위반/데모 단계에서 API 연결",
+          "severity": "CRITICAL",
+          "location": "plan.md#구조 결정, plan.md#원칙 점검",
+          "summary": "API를 연결할 때 화면 코드를 고치지 않는다는 규칙과 달리 로그인·가입·헤더 화면을 고치는데, 규칙의 예외에도 plan의 규약 점검에도 적혀 있지 않다",
+          "scenario": "step이 LoginPage.tsx·SignupPage.tsx·Header.tsx 수정을 지시한다 → 규칙 문서를 함께 읽은 developer나 reviewer 에이전트가 '화면 코드는 고치지 않는다'와 대조한다 → 위반으로 멈추거나 되돌려 구현이 막힌다 (출처: 흐름 안의 작업)",
+          "conditions": 1,
+          "evidence": "docs/conventions/code-structure.md '데모 단계 (mock 데이터)': 'API를 연결할 때는 hook 안만 서버 호출로 바꾸고 그 mock을 지운다. 화면 코드는 고치지 않는다. 예외는 아래 둘이다.' / plan.md 구조 결정: 'src/pages/auth/LoginPage.tsx, SignupPage.tsx | 실패 안내, 이름 칸' / plan.md 참조 규약 위반 여부에는 'mock 로그인은 지운다'만 있다",
+          "same_kind": [
+            "src/components/layout/Header.tsx의 로그아웃 변경"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "로그인·가입·헤더의 로그아웃은 계약에 맞추느라 화면을 고친다는 예외를 사용자에게 승인받아 plan.md의 복잡도·예외 기록에 이유와 함께 적고, Root Sync에서 고칠 code-structure.md 항목에 '데모 단계' 절을 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R1",
+              "severity": "CRITICAL"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "로그인·가입·헤더 화면을 API와 함께 고치는 것을 규칙의 예외로 plan.md에 적고, Root Sync에서 code-structure.md에도 적는다",
+            "reason": "mock 로그인에는 이름 칸과 실패가 없어 hook만 바꿔서는 요구를 채울 수 없다",
+            "evidence": [
+              {
+                "source": "docs/conventions/code-structure.md:29",
+                "quote": "화면 코드는 고치지 않는다"
+              },
+              {
+                "source": "src/pages/auth/SignupPage.tsx:64",
+                "quote": "비밀번호 확인"
+              }
+            ],
+            "relies_on": [
+              "가져온 요구에 이름 입력과 거부된 이유를 보이는 것이 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X8",
+          "category": "검증 불가",
+          "severity": "HIGH",
+          "location": "verification.md#F03-SCN-014",
+          "summary": "재발급 잠금이 웹 진입점에 실제로 연결됐는지 어떤 검증도 확인하지 못한다.",
+          "scenario": "개발자가 AuthRoot의 setReissueLock 연결을 빠뜨린다 -> api 테스트(테스트가 잠금을 넣음)와 탭 셋 브라우저 확인이 통과한다 -> 사용자가 브라우저를 다시 열어 탭 4개가 함께 복원된다 -> 넷째 탭이 세 번 거부돼 endLogin을 부르고 모든 탭이 로그아웃된다",
+          "conditions": 2,
+          "evidence": "data-layer.md 재발급: '잠금은 setReissueLock으로 바깥에서 넣는다 ... 넣지 않으면 잠그지 않고 보낸다' / verification.md F03-SCN-014: '탭 셋을 함께 새로고침한다'",
+          "same_kind": [
+            "F03-SCN-053의 두 탭 api 테스트",
+            "verification.md F03-SCN-014의 브라우저 확인"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "웹 진입점이 navigator.locks를 재발급에 연결하는지 보는 화면 테스트를 더하고 브라우저 확인은 탭 4개 이상으로 한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T1",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "id": "C3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "AuthRoot를 불러올 때, 첫 재발급 전에 잠금을 넣는다. 화면 테스트로 연결을 확인하고 브라우저 확인은 탭 다섯으로 한다",
+            "reason": "탭 셋이면 잠금이 빠져도 통과한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/scenarios.md:26",
+                "quote": "여러 탭이 함께 열려도 모든 탭이 로그인된 채 이어진다"
+              }
+            ],
+            "relies_on": [
+              "재발급은 AuthRoot 아래에서만 나간다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X9",
+          "category": "요구에 시나리오 없음",
+          "severity": "HIGH",
+          "location": "verification.md#F03-SCN-054",
+          "summary": "결과를 모르는 로그인 실패에서 비밀번호를 비우는지(P-FR-009) 확인하는 시나리오가 없다.",
+          "scenario": "개발자가 LOGIN_UNAVAILABLE에서만 비밀번호를 비운다 -> 검증이 통과한다 -> 공용 기기에서 로그인 응답이 없었던 화면을 다음 사람이 그대로 눌러 앞 회원으로 로그인한다",
+          "conditions": 2,
+          "evidence": "spec.md P-FR-009 'INVALID_CREDENTIALS와 INVALID_REQUEST가 아닌 모든 실패' / verification.md F03-SCN-054에는 비밀번호 언급 없이 '다시 누르면 로그인된다'",
+          "same_kind": [
+            "F03-SCN-060~062의 입력값 유지",
+            "계약 밖 응답의 로그인 실패"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "로그인·가입의 실패 확인 방법마다 입력값이 남는지 비는지를 적는다(결과를 모름은 이메일 유지·비밀번호 비움, 입력 거부는 유지).",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T2",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "로그인·가입의 실패마다 입력한 값이 남는지 비는지를 검증에 적는다",
+            "reason": "P-FR-009를 확인하는 시나리오가 없었다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:64",
+                "quote": "로그인이 실패해 다시 하게 할 때 비밀번호를 비우는 것은"
+              }
+            ],
+            "relies_on": [
+              "비밀번호를 비우는 실패의 목록은 P-FR-009가 정한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X10",
+          "category": "문서 충돌/돌아갈 화면",
+          "severity": "HIGH",
+          "location": "screens.md#돌아갈 화면",
+          "summary": "헤더의 로그인·회원가입(모바일 프로필 아이콘 포함)이 돌아갈 화면을 싣는지 흐름도와 목록이 다르게 읽힌다.",
+          "scenario": "구매자가 상품 상세에서 헤더의 '로그인'을 눌러 로그인하면, 흐름도대로 만든 쪽은 상품 상세로, 목록대로 만든 쪽은 상품 목록으로 보낸다.",
+          "conditions": 1,
+          "evidence": "screens.md 화면 흐름 'V[상품 화면] -- 주문하기·담기·로그인 --> L', 'L -- 성공 --> 보던 화면'; spec.md 정상 흐름 2. screens.md '돌아갈 화면' 목록에는 헤더 로그인·회원가입이 없다. 현재 Header.tsx의 해당 링크는 state를 싣지 않는다.",
+          "same_kind": [
+            "모바일 프로필 아이콘의 navigate('/login')",
+            "헤더의 회원가입 링크"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "'돌아갈 화면' 목록에 로그인·가입 화면으로 보내는 모든 곳(헤더 로그인·회원가입, 모바일 프로필 아이콘 포함)이 지금 주소를 싣는지 적는다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "C1",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "헤더의 로그인·회원가입·프로필 아이콘도 지금 화면을 돌아갈 화면으로 싣는다",
+            "reason": "정상 흐름 2를 따른다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:42",
+                "quote": "로그인하면 로그인 화면으로 오기 전에 보던 화면으로 돌아간다"
+              }
+            ],
+            "relies_on": [
+              "로그인 화면에서는 받은 돌아갈 화면을 그대로 넘긴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X11",
+          "category": "멱등·재시도",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md#요청 규칙 지키기",
+          "summary": "loginId가 바뀌어 다시 보내기를 멈춘 로그아웃이 성공인지 실패인지 정해지지 않았다",
+          "scenario": "탭 A의 로그아웃이 응답을 받지 못했다(인프라 장애) → 회원이 탭 B에서 다시 눌러 로그아웃된다 → 탭 A가 기록이 없어진 것을 보고 멈춘다 → 실패로 만들면 이미 로그아웃됐는데 '로그아웃하지 못했습니다'가 뜨고, 성공으로 만들면 비교 없는 endLogin()이 불려 그사이 탭 B에서 새로 로그인한 기록까지 지울 수 있다",
+          "conditions": 2,
+          "evidence": "data-layer.md 'loginId가 바뀌었으면 멈춘다', useLogout '성공하면 endLogin을 부른다', '로그아웃의 성공 응답은 loginId를 비교하지 않고 끝낸다'. P-SCN-007은 '더 보내지 않는다'까지만 정한다",
+          "same_kind": [
+            "로그아웃을 다시 보내는 사이 다른 탭의 재발급이 거부돼 로그인이 끝난 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "멈춘 로그아웃은 알림도 띄우지 않고 endLogin도 부르지 않는 별도 결과로 정하고, 비교 없는 endLogin은 실제 성공 응답을 받았을 때만 부르며, P-SCN-007에 알림이 없고 바뀐 로그인이 남는 것을 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "C4",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "id": "D5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "다시 보내기를 멈춘 로그아웃은 성공도 실패도 아니다. endLogin도 안내도 부르지 않는다",
+            "reason": "이미 로그아웃됐거나 바뀐 로그인에는 할 일이 없다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md:101",
+                "quote": "멈춘 것은 성공도 실패도 아니어서"
+              }
+            ],
+            "relies_on": [
+              "멈출 때는 loginId가 바뀌었거나 기록이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X12",
+          "category": "놓친 변경",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md#로그인 상태",
+          "summary": "뒤로 가기로 브라우저 캐시에서 되살아난 화면이 로그인 기록을 다시 읽는다는 규칙이 없다",
+          "scenario": "회원이 주문서를 보다 같은 탭에서 다른 사이트로 간다 → 다른 탭에서 로그아웃한다 → 첫 탭에서 뒤로 가기를 누른다(흐름 안의 사람 행동) → 멈췄던 화면이 그대로 돌아와 로그인된 모습과 주문서가 보일 수 있다. 멈춘 동안의 storage 이벤트가 돌아온 뒤 전달되는지는 확인하지 못했고, 전달되면 생기지 않는다",
+          "conditions": 2,
+          "evidence": "data-layer.md syncFromStorage를 부르는 때에 화면이 되살아났을 때가 없다. 이 저장소는 src/pages/orders/CancelResultPage.tsx에서 pageshow로 되살아난 화면을 이미 다룬다. F03-SCN-028 '로그인이 필요한 화면의 내용이 더 보이지 않는다'",
+          "same_kind": [
+            "다른 탭에서 다른 회원으로 로그인한 뒤 되살아난 화면(F03-SCN-029)",
+            "오래 숨어 있다 다시 보이는 탭"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "AuthRoot가 화면이 되살아났을 때도 syncFromStorage를 부른다고 적고, 로그아웃과 회원 변경 뒤에 뒤로 가기로 되살린 화면을 브라우저 확인에 넣는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "C5",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "id": "D4",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "화면이 되살아나거나 다시 보일 때도 기록을 다시 읽는다",
+            "reason": "한 줄로 막을 수 있고 이벤트가 왔더라도 결과가 같다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/scenarios.md:39",
+                "quote": "한 탭에서 로그아웃하면 같은 기기의 열려 있는 다른 탭도 로그아웃되고"
+              }
+            ],
+            "relies_on": [
+              "기록을 다시 읽는 것은 여러 번 해도 결과가 같다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X13",
+          "category": "빠져나올 수 없는 상태",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md#재발급",
+          "summary": "재발급 잠금을 기다리는 시간에 상한이 없어 재발급이 네 결과 가운데 하나로 끝난다는 말이 성립하지 않는다",
+          "scenario": "휴대폰에서 탭 1이 재발급을 보낸 직후 탭 2로 옮긴다 → 브라우저가 탭 1을 멈춰 응답 처리와 10초 제한이 돌지 않고 잠금이 풀리지 않는다 → 탭 2의 재발급이 끝나지 않아 안내도 없이 기다린다 (출처: 흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "data-layer.md '재발급' \"둘 다 상한이 있어 늘 끝난다\"는 보낸 횟수만 말하고, 2번 \"잠금을 얻는다\"에는 기다릴 시간이 없다. 멈춘 탭이 잠금을 계속 쥐는지는 브라우저 동작이라 확인하지 못했다",
+          "same_kind": [
+            "requestAsMember가 reissue()를 기다리는 시간"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "잠금을 기다리는 시간에 상한을 두고 넘으면 결과를 모름으로 세어 unavailable로 끝날 수 있게 하며, 풀리지 않는 가짜 잠금을 넣은 api 테스트로 확인한다",
+          "external": "가정",
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D7",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "id": "C6",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "잠금을 10초까지만 기다리고, 얻지 못하면 보내지 않고 결과를 모름으로 센다",
+            "reason": "잠금 없이 보내면 재발급이 다시 겹친다. 10초는 응답을 기다리는 시간과 같은 어림수다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:72",
+                "quote": "10초 안에 차례가 오지 않은 것도 응답을 받지 못한 것으로 센다"
+              }
+            ],
+            "relies_on": [
+              "결과를 모름으로 끝나도 로그인은 그대로 남는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X14",
+          "category": "상태 전이",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md#재발급",
+          "summary": "바뀐 회원의 요청이 앞 로그인의 재발급에 합류해, 유효한 로그인인데도 changed로 실패한다",
+          "scenario": "탭 2가 회원 A의 재발급의 답을 기다린다 → 탭 1에서 로그아웃하고 B로 로그인해 탭 2도 B로 바뀌고 토큰을 버린다 → 탭 2가 B의 요청을 보내면 토큰이 없어 reissue()를 부르고, 돌고 있던 A의 재발급을 함께 기다리다 changed를 받아 요청이 나가지 않는다 (출처: 인프라 장애, 흐름 안의 사람 행동)",
+          "conditions": 3,
+          "evidence": "data-layer.md '재발급' \"한 탭에서 이미 도는 것이 있으면 그것을 함께 기다린다\"에 loginId가 같은지 보는 조건이 없다. requestAsMember 2번 \"continued가 아니면 그 결과로 LoginError를 던진다\" ↔ upstream F03-FR-009 \"로그인이 유효하면 ... 만료 전과 같이 처리되며\"",
+          "same_kind": [
+            "같은 회원이 로그아웃하고 다시 로그인해 loginId만 바뀐 경우"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "돌고 있는 재발급이 시작한 loginId가 지금과 같을 때만 함께 기다리고 다르면 새로 시작한다고 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D6",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "지금 loginId의 재발급일 때만 함께 기다리고 앞 로그인의 것이면 새로 시작한다",
+            "reason": "바뀐 회원의 유효한 로그인이 실패로 보이지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:45",
+                "quote": "F03-FR-009"
+              }
+            ],
+            "relies_on": [
+              "앞 로그인의 재발급 결과는 loginId가 달라 적용되지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X15",
+          "category": "저장소에 개인정보가 남음",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#기기 저장, spec.md P-FR-004",
+          "summary": "지금 버전이 localStorage에 쓴 user와 refreshToken 항목을 지우는 규칙이 없어 이메일이 로그아웃 뒤에도 남는다",
+          "scenario": "mock 버전에서 이메일을 적고 로그인했던 브라우저로 새 버전을 연다 → 새 코드는 login 항목만 읽고 쓰고 지운다 → 로그아웃해도 이메일이 든 user와 refreshToken이 계속 남아 같은 기기의 다음 사람이 볼 수 있다. (출처: 흐름 안의 사람 행동)",
+          "conditions": 1,
+          "evidence": "src/store/authStore.ts가 localStorage의 'refreshToken'과 'user'에 쓴다. src/hooks/useAuth.ts의 mock 토큰에 이메일이 들어 있다. data-layer.md는 '항목 하나(`login`)'만 다루고, 어느 문서에도 옛 항목의 처리가 없다. P-FR-004는 '로그아웃하거나 로그인이 끝나면 지운다'고 한다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "새 버전이 열릴 때 앞 버전이 쓴 로그인 관련 항목(user, refreshToken)을 읽지 않고 지운다고 정하고 store 테스트로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "id": "A3",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "domain",
+              "id": "D8",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "mock 로그인이 남긴 user와 refreshToken 항목을 앱을 열 때 읽지 않고 지운다",
+            "reason": "이메일이 로그아웃 뒤에도 남는다",
+            "evidence": [
+              {
+                "source": "src/store/authStore.ts:36",
+                "quote": "localStorage.setItem('refreshToken', refreshToken)"
+              }
+            ],
+            "relies_on": [
+              "옛 항목은 mock 값이라 지워도 잃는 것이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X16",
+          "category": "방문 기록에 개인정보가 남음",
+          "severity": "MEDIUM",
+          "location": "spec.md P-FR-008, screens.md#화면별 상태(로그인: 가입됐음)",
+          "summary": "회원만 생긴 가입 뒤 로그인 화면에 채울 이메일을 어디에 실어 넘기고 언제 없애는지 정해지지 않았다",
+          "scenario": "X가 회원만 생긴 가입의 응답을 받아 이메일이 채워진 로그인 화면으로 간다 → 가입 화면과 로그인 화면을 오가 이메일이 든 state가 여러 방문 기록 항목에 복사된다 → X가 로그인했다가 로그아웃한다 → 공용 기기의 다음 사람이 뒤로 가면 X의 이메일이 채워진 로그인 화면을 본다. 메모리로 넘긴 구현은 남지 않는다. (출처: 흐름 안의 사람 행동 — 뒤로 가기)",
+          "conditions": 3,
+          "evidence": "spec.md P-FR-008 '가입한 이메일을 채워 둔다', screens.md '로그인 화면으로 옮긴다(`replace`)', '로그인 화면과 가입 화면의 서로 가는 링크는 받은 state를 그대로 넘긴다'. 이메일을 싣는 곳과 지우는 때는 screens.md와 data-layer.md#기기 저장 어디에도 없다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "채워 둘 이메일은 방문 기록과 저장소에 남기지 않고 그 로그인 화면에서 한 번만 쓴다고 정하고, 뒤로 가기로 다시 열었을 때 이메일이 없는지 화면 테스트로 확인한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "id": "A4",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "회원만 생긴 가입 뒤의 이메일은 로그인 화면을 열자마자 방문 기록에서 지운다",
+            "reason": "뒤로 가기로 다음 사람에게 보이지 않는다",
+            "evidence": [
+              {
+                "source": "src/pages/orders/CancelResultPage.tsx:157",
+                "quote": "취소 응답은 방문 기록에 남기지 않는다"
+              }
+            ],
+            "relies_on": [
+              "화면이 열린 동안에는 채운 이메일이 입력 칸에 남는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X17",
+          "category": "검증 없음",
+          "severity": "MEDIUM",
+          "location": "verification.md",
+          "summary": "10초 응답 제한을 확인하는 검증이 없다.",
+          "scenario": "authClient의 timeout이 빠진다 -> 네트워크 오류로 흉내 낸 테스트는 통과한다 -> 서버가 답하지 않으면 로그인 버튼이 계속 막히고 재발급은 잠금을 쥔 채 멈춘다",
+          "conditions": 2,
+          "evidence": "spec.md '보낸 뒤 10초 안에 응답이 없으면', data-layer.md API 클라이언트. verification.md에는 10초가 없다",
+          "same_kind": [
+            "가입·로그인·재발급·로그아웃 네 요청"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "api 테스트에 네 요청의 10초 제한 확인을 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "10초 제한을 확인하는 시나리오를 더한다",
+            "reason": "빠뜨려도 통과하던 것이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:72",
+                "quote": "보낸 뒤 10초 안에 응답이 없으면"
+              }
+            ],
+            "relies_on": [
+              "네 요청이 같은 인스턴스를 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X18",
+          "category": "검증 없음",
+          "severity": "MEDIUM",
+          "location": "verification.md",
+          "summary": "로그인이 필요한 화면에서 로그아웃한 뒤의 이동과, 회원만 생긴 가입 뒤 돌아갈 화면 유지에 검증이 없다.",
+          "scenario": "주문서에서 가입하러 가 회원만 생긴다 -> 로그인 화면으로 replace하면서 state를 빠뜨린다 -> 로그인하면 상품 목록으로 가고 검증은 통과한다",
+          "conditions": 2,
+          "evidence": "spec.md 정상 흐름 5, P-FR-008 '돌아갈 화면은 잊지 않는다' / verification.md F03-SCN-037은 안내와 이메일만 본다",
+          "same_kind": [
+            "정상 흐름 5의 로그아웃 뒤 로그인 화면 이동"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "확정한 이동 규칙(로그아웃 뒤, 회원만 생긴 가입 뒤 로그인)을 화면 테스트에 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T4",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "로그아웃 뒤의 이동과 회원만 생긴 가입 뒤 돌아갈 화면을 검증에 더한다",
+            "reason": "확정한 정상 흐름이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:45",
+                "quote": "로그인이 필요한 화면이면 로그인 화면으로 간다"
+              }
+            ],
+            "relies_on": [
+              "정상 흐름 5와 P-FR-008이 그대로다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X19",
+          "category": "검증 없음",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-009",
+          "summary": "공백만 있는 비밀번호를 빈칸으로 보지 않는지 확인이 없다.",
+          "scenario": "빈칸 검사가 비밀번호까지 trim한다 -> 공백만 있는 비밀번호로 로그인하면 서버에 보내지 않고 빈칸 안내를 보인다",
+          "conditions": 2,
+          "evidence": "upstream/scenarios.md F03-SCN-056, screens.md 로그인 빈칸. P-SCN-009는 형식과 길이만 본다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "P-SCN-009의 확인 값에 공백만 있는 비밀번호를 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T5",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "공백만 있는 비밀번호를 그대로 보내는 것을 검증에 더한다",
+            "reason": "기능 spec이 빈 것으로 보지 않는다고 정했다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/interview.md:70",
+                "quote": "비밀번호는 적은 그대로 쓴다"
+              }
+            ],
+            "relies_on": [
+              "화면의 빈칸 검사는 비밀번호를 다듬지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X20",
+          "category": "검증 방법 불명",
+          "severity": "LOW",
+          "location": "verification.md#F03-SCN-019, F03-SCN-057",
+          "summary": "브라우저 확인 두 가지에 조건을 만드는 방법이 없다.",
+          "scenario": "메인 에이전트가 브라우저 확인을 한다 -> 만료 상태나 재발급 중 상태를 만들지 못한다 -> 확인하지 않고 넘어가거나 다른 것을 확인한다",
+          "conditions": 1,
+          "evidence": "verification.md '만료된 상태로 보낸다', '재발급 중에 탭을 닫는다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "만료 시각 바꾸기와 응답 지연 걸기처럼 조건을 만드는 방법을 적는다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T6",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "만료 상태를 만드는 방법을 적고, 재발급 중에 탭을 닫는 확인은 api 테스트로만 한다",
+            "reason": "로컬에서는 재발급이 금방 끝나 손으로 만들기 어렵다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/verification.md:26",
+                "quote": "개발 서버의 console에서 store의 만료 시각을"
+              }
+            ],
+            "relies_on": [
+              "개발 서버는 모듈을 console에서 불러올 수 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X21",
+          "category": "문서 충돌",
+          "severity": "MEDIUM",
+          "location": "spec.md#Edge Cases",
+          "summary": "'화면은 옮기지 않는다'가 옮겨 간 곳이 가입 화면일 때 GuestRoute 규칙과 충돌한다.",
+          "scenario": "로그인이 느려 회원가입 화면으로 옮긴 뒤 성공 응답이 오면 GuestRoute가 화면을 옮긴다.",
+          "conditions": 2,
+          "evidence": "spec.md Edge Cases '화면은 옮기지 않는다', verification.md P-SCN-011 대 screens.md 'GuestRoute는 로그인돼 있으면 돌아갈 화면으로 옮긴다'",
+          "same_kind": [
+            "verification.md P-SCN-011"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "Edge Case와 P-SCN-011을 로그인·가입 화면이 아닌 화면으로 옮긴 경우로 좁힌다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "C4",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "로그인 응답 전에 옮긴 경우를 로그인·가입 화면이 아닌 화면으로 좁힌다",
+            "reason": "로그인한 동안 가입 화면을 쓸 수 없다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:52",
+                "quote": "F03-FR-017"
+              }
+            ],
+            "relies_on": [
+              "로그인·가입 화면에서는 GuestRoute가 옮긴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X22",
+          "category": "값 중복",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#재발급",
+          "summary": "재시도 횟수·간격과 응답 제한 시간이 여러 문서에 따로 적혀 있다.",
+          "scenario": "검토에서 spec.md의 재시도 값만 고치면 data-layer.md를 보고 만든 코드는 옛 값을 쓴다.",
+          "conditions": 2,
+          "evidence": "spec.md P-FR-007·공통 처리 표, data-layer.md '재발급'·'요청 규칙 지키기'·인스턴스 표, adr.md ADR-L2",
+          "same_kind": [
+            "data-layer.md '요청 규칙 지키기'의 로그아웃 3초 3번",
+            "data-layer.md authClient 10초"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "정본은 spec.md로 두고 data-layer.md의 숫자는 그 요구와 표를 가리키게 한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "C5",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "data-layer.md의 횟수와 간격은 spec.md를 가리키게 한다",
+            "reason": "정본은 한 곳이어야 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md:71",
+                "quote": "P-FR-007의 간격과 횟수로"
+              }
+            ],
+            "relies_on": [
+              "spec.md가 값을 정한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X23",
+          "category": "규칙 위반/쓰이지 않는 코드",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정 (src/api/admin.ts)",
+          "summary": "부르는 곳이 없고 계약과도 다른 관리자 API 함수를 회원 번호를 받도록 고친다",
+          "scenario": "이번에 admin.ts의 함수를 requestAsMember로 바꾼다 → 관리자 화면을 만드는 작업이 계약에 맞추느라 메서드와 경로부터 다시 쓴다 → 이번에 고치고 검토한 코드는 한 번도 쓰이지 않고 버려진다",
+          "conditions": 1,
+          "evidence": "docs/conventions/code-structure.md 그 밖: '쓰이지 않는 추상화나 코드를 미리 만들지 않는다' / CLAUDE.md 핵심 규칙 2 / src/에서 api/admin을 가져오는 파일이 없다 / src/api/admin.ts updateProduct는 PATCH, upstream/openapi.yaml은 PUT. createStock의 POST /admin/products/{productId}/stock은 openapi에 없다",
+          "same_kind": [
+            "requestAsMember도 이번에 부르는 화면이 없다. 범위에는 있으나 미리 만드는 이유가 plan.md 복잡도·예외 기록에 없다"
+          ],
+          "recommendation_kind": "remove",
+          "recommendation": "쓰이지 않는 src/api/admin.ts는 고치지 말고 지워 관리자 화면을 만드는 구현 spec이 계약대로 새로 쓰게 하고, requestAsMember를 화면보다 먼저 만드는 이유(F03-FR-009·F03-FR-011의 공통 길)를 plan.md의 복잡도·예외 기록에 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R6",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "부르는 곳이 없는 src/api/admin.ts를 지우고, requestAsMember를 먼저 만드는 이유를 plan.md에 적는다",
+            "reason": "계약과 메서드·경로가 달라 관리자 화면을 만들 때 다시 써야 한다",
+            "evidence": [
+              {
+                "source": "src/api/admin.ts:21",
+                "quote": "apiClient.patch(`/admin/products/${productId}`"
+              },
+              {
+                "source": "docs/conventions/code-structure.md:54",
+                "quote": "쓰이지 않는 추상화나 코드를 미리 만들지 않는다"
+              }
+            ],
+            "relies_on": [
+              "src에서 admin.ts를 가져오는 파일이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:32:07+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "X24",
+          "category": "계약 밖의 상대 동작에 기댐",
+          "severity": "HIGH",
+          "location": "spec.md#플랫폼 요구 P-FR-007",
+          "summary": "거부된 뒤 2초 안에 겹친 재발급의 성공 응답이 쿠키를 바꾼다는, 계약에 없는 시간에 기대어 로그인을 끝낸다",
+          "scenario": "앱이 재발급을 보낸 직후 회원이 새로고침한다 → 잠금이 풀리고 새 화면이 같은 쿠키로 재발급을 보낸다 → 앞 재발급은 받아들여졌지만 성공 응답이 4초 늦는다 → 새 화면은 약 2초 안에 세 번 거부받아 endLogin을 부른다 → 뒤늦게 쿠키가 새것으로 바뀌어 유효한 로그인이 화면에서는 끝난 것으로 보인다 (출처: 새로고침, 인프라 지연)",
+          "conditions": 3,
+          "evidence": "spec.md Clarifications: '겹친 재발급의 성공 응답은 거부 응답을 받은 때부터 2초 안에 쿠키를 바꾼다' / contract.md 식별 '재발급이 겹친다'와 '반영 지연' 표에 성공 응답이 오는 시간의 약속이 없다 / F03-SCN-057: '그 탭이 보낸 재발급의 성공 응답이 쿠키를 바꿨으면 거부된 다른 탭은 로그인된 채 이어진다' / spec.md 공통 처리: '보낸 뒤 10초 안에 응답이 없으면'",
+          "same_kind": [
+            "data-layer.md 재발급 4번",
+            "adr.md ADR-L2 근거 '응답이 제때 오면 두 번의 확인은 … 10초 안에 끝난다'",
+            "verification.md F03-SCN-057 행은 2초 안에 바뀐 경우만 확인한다"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "2초를 계약의 사실이 아니라 웹의 가정으로 고쳐 적고, 그보다 늦은 성공 응답을 어떻게 할지 사용자가 고르게 한다. 하나는 docs 저장소에 이 경우를 Edge Cases의 '다시 로그인해야 하는 경우'에 넣어 달라고 요청하는 것이고, 다른 하나는 확인하는 동안을 서버가 거부만 하는 10초 안에서 늘리는 것이다. 늘리면 정말 끝난 로그인이 그만큼 늦게 끝나 보이고 가정은 줄 뿐 없어지지 않는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R3",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "rejected",
+            "reason": "열려 있는 탭끼리는 잠금으로 겹치지 않는다. 남는 것은 응답 전에 닫히거나 새로고침된 화면의 성공 응답이 2초를 넘겨 쿠키를 바꾸는 경우로, 조건 셋이 겹쳐야 하고 피해는 다시 로그인하는 것이다. 확인을 늘리면 정말 끝난 로그인이 늘 그만큼 늦게 끝난다. 2초는 계약의 사실이 아니라 웹의 가정이라고 spec.md에 고쳐 적었다"
+          }
+        },
+        {
+          "id": "X25",
+          "category": "규칙끼리 어긋남/문서 참조 방식",
+          "severity": "LOW",
+          "location": "spec.md#Clarifications",
+          "summary": "근거를 줄 번호로 가리켜 CLAUDE.md의 문서 작성 규칙과 어긋나지만, spec-harness의 근거 서식은 줄 번호를 요구한다",
+          "scenario": "이번 작업이 src/store/authStore.ts를 고친다 → 근거의 'authStore.ts:37'이 다른 줄을 가리킨다 → 나중에 읽는 사람이 근거를 찾지 못한다",
+          "conditions": 1,
+          "evidence": "CLAUDE.md 문서 작성: '줄·장 번호는 문서가 조금만 바뀌어도 어긋나므로 쓰지 않는다' / spec-harness core/references/asking.md: '대조한 곳마다 `파일:줄`과 그 줄의 인용문' / spec.md: '근거: `src/store/authStore.ts:37`'",
+          "same_kind": [
+            "spec.md Clarifications의 모든 '근거' 줄"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "Clarifications의 근거에 줄 번호를 쓸지 사용자가 한 번 정하고, 쓰기로 하면 CLAUDE.md의 문서 작성 규칙에 spec-harness 근거 서식을 예외로 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R7",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "deferred"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "Y1",
+          "category": "이어 보기",
+          "severity": "MEDIUM",
+          "location": "adr.md",
+          "summary": "주문서 state의 모양을 정한 기존 ADR을 바꾸는데 대체할 ADR 목록에 없다",
+          "scenario": "다시 주문을 새로 만드는 사람이 옛 ADR대로 회원 번호를 빠뜨리면 주문서가 비어 보인다",
+          "conditions": 1,
+          "same_kind": [],
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R8",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "그대로 남는 결정과 합쳐 새 ADR을 더하고 옛 ADR을 대체한다",
+            "reason": "결정이 일부만 바뀌어도 새 ADR을 쓰는 것이 규칙이다",
+            "evidence": [
+              {
+                "source": "docs/adr/README.md:59",
+                "quote": "결정이 일부만 바뀌어도"
+              }
+            ],
+            "relies_on": [
+              "옛 ADR의 나머지 결정은 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:35:39+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "Y2",
+          "category": "이어 보기",
+          "severity": "LOW",
+          "location": "plan.md",
+          "summary": "화면 코드 예외 기록에 상품 상세와 장바구니가 빠졌다",
+          "scenario": "reviewer가 두 화면의 수정을 규칙 위반으로 지적한다",
+          "conditions": 1,
+          "same_kind": [],
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R9",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "방문 기록에 싣는 값을 고치는 화면을 모두 적는다",
+            "reason": "고칠 화면이 정해져 있다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/plan.md:67",
+                "quote": "상품 상세·장바구니·주문서·결제·결제 결과 화면"
+              }
+            ],
+            "relies_on": [
+              "이 화면들은 싣는 값의 모양만 고친다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:35:39+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "Y3",
+          "category": "이어 보기",
+          "severity": "LOW",
+          "location": "data-layer.md",
+          "summary": "재발급이 끝내 안 됐을 때의 안내를 누가 정하는지 두 문서가 다르다",
+          "scenario": "뒤의 구현이 공통 문구와 화면에 맞춘 안내로 갈린다",
+          "conditions": 1,
+          "same_kind": [],
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "C6",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "spec.md의 다른 구현 spec이 맡는 것을 가리키게 한다",
+            "reason": "이번 범위에 그 화면이 없다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md:91",
+                "quote": "'다른 구현 spec이 맡는 것'이 정한다"
+              }
+            ],
+            "relies_on": [
+              "이번 범위에는 로그인이 필요한 요청을 보내는 화면이 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:35:39+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        },
+        {
+          "id": "Y4",
+          "category": "이어 보기",
+          "severity": "LOW",
+          "location": "verification.md#P-SCN-013",
+          "summary": "앞선 테스트가 그대로 통과한다는 문장이 돌아갈 화면의 새 모양과 어긋난다",
+          "scenario": "돌아갈 화면을 비교하는 테스트를 고쳐야 해 시나리오를 지킬 수 없다",
+          "conditions": 1,
+          "same_kind": [],
+          "origin": "changed",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T7",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "돌아갈 화면의 모양도 예외로 적는다",
+            "reason": "모양을 바꾸기로 이미 정했다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/verification.md:77",
+                "quote": "회원 번호와 돌아갈 화면의 모양을 고친 것 말고는"
+              }
+            ],
+            "relies_on": [
+              "화면이 보이는 것은 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T02:35:39+09:00",
+            "rechecked_at": "2026-12-23T02:40:22+09:00",
+            "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "clarify_decisions": [
+    {
+      "id": "C1",
+      "summary": "브라우저 저장소에 회원 번호·이메일·역할과 로그인 구분 값을 둔다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "브라우저 저장소에 회원 번호, 이메일, 역할, 로그인 구분 값만 두고 access token은 메모리에만 둔다. refresh token을 localStorage에 둔 옛 ADR은 이번 작업의 ADR이 대체한다",
+        "reason": "새로고침한 화면이 서버의 답을 기다리지 않고 열린다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/spec.md:50",
+            "quote": "재발급의 응답을 받지 못했거나 서버가 처리하지 못한 것만으로는 로그인이 끝난 것으로 보이지 않는다"
+          },
+          {
+            "source": "docs/spec-harness/implementations/F03-v6-auth-api/adr.md:6",
+            "quote": "대체하는 루트 ADR: `20260611-pr14-access-token-in-memory`"
+          }
+        ],
+        "relies_on": [
+          "저장된 회원만으로는 서버의 것을 볼 수 없고 요청에는 access token이 있어야 한다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-23T02:32:07+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-23T02:35:39+09:00"
+        },
+        "rechecked_at": "2026-12-23T02:40:22+09:00",
+        "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+      }
+    },
+    {
+      "id": "C2",
+      "summary": "재발급과 로그아웃을 3초 간격으로 3번 다시 보낸다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "응답이 없거나 서버가 처리하지 못하면 3초 간격으로 3번 다시 보낸다",
+        "reason": "공통 처리의 값을 그대로 쓴다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/interview.md:75",
+            "quote": "저절로 다시 보내고 다 실패하면 로그인된 채로 잠시 뒤 다시 하라고 보인다"
+          }
+        ],
+        "relies_on": [
+          "앞의 재발급이 받아들여졌으면 다시 보낸 것은 거부되고, 그때는 다시 로그인하는 것이 기능 spec의 결과다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-23T02:32:07+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-23T02:35:39+09:00"
+        },
+        "rechecked_at": "2026-12-23T02:40:22+09:00",
+        "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+      }
+    },
+    {
+      "id": "C3",
+      "summary": "재발급이 거부되면 1초 간격으로 2번 더 확인한다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "1초 간격으로 2번 더 보내고 모두 거부될 때만 로그인을 끝낸다",
+        "reason": "응답 전에 닫히거나 새로고침된 화면의 재발급과 겹친 것을 가른다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F03-v6-auth-api/upstream/contract.md:40",
+            "quote": "그 재발급을 보낸 화면이 응답 전에 닫혔거나 새로고침됐어도 같다"
+          }
+        ],
+        "relies_on": [
+          "열려 있는 탭의 재발급은 잠금으로 하나씩 나가 겹치지 않는다"
+        ],
+        "money_data": true,
+        "decided_at": "2026-12-23T02:32:07+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2026-12-23T02:35:39+09:00"
+        },
+        "rechecked_at": "2026-12-23T02:40:22+09:00",
+        "confirmed_at": "2026-12-23T13:17:04.080450+09:00"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "step `## 검증 대상`과 AC 사슬: step이 아직 없다",
+      "P-FR-001, P-FR-012의 시나리오 없음: plan.md '복잡도·예외 기록'에 확인 방법과 이유가 있다",
+      "F03-FR-005, F03-FR-008과 서버 판정 시나리오: spec.md가 서버 몫으로 정했다",
+      "F03-SCN-051의 화면 안내와 FORBIDDEN 응답 화면: 그 요청을 보내는 화면이 아직 없어 뒤 구현 spec이 맡는다"
+    ],
+    "domain": [
+      "step·AC: 아직 없어 보지 않았다",
+      "data-model.md·db-schema.md와의 어긋남: 웹 구현이라 두 문서가 없다. 남기는 데이터는 localStorage의 login 항목 하나이고 data-layer.md '로그인 상태'로 봤다",
+      "식별·유일성 규칙: 회원은 회원 번호로, 한 번의 로그인은 loginId로 가른다. 같은 회원의 다시 로그인도 갈리므로 빠진 것이 없다",
+      "유동 표시: 가져온 시나리오는 모두 불변이다. 유동은 P-SCN-011 하나이고 로그인 응답 전에 옮긴 화면을 그대로 두는 것이라 틀려도 권한이나 데이터가 깨지지 않는다",
+      "로그아웃 확정 전이: 성공 응답(200과 SUCCESS)에만 끝나고 그 밖은 모두 결과를 모름이라 F03-FR-010을 지킨다",
+      "로그인이 끝나는 전이: REFRESH_TOKEN_REJECTED 세 번이라는 진입 조건이 있고 결과를 모름은 따로 세어 F03-FR-015를 지킨다",
+      "거부된 뒤 2초 안의 확인(P-FR-007): 같은 브라우저의 재발급은 잠금으로 줄을 서고, 닫힌 탭의 응답은 닫힌 뒤 쿠키를 늦게 바꾸지 않는다고 보아 F03-SCN-057을 만족할 수 있다고 봤다",
+      "재발급의 답이 오기 전에 새로고침해 새 refresh token을 놓치는 것: upstream Edge Cases가 다시 로그인해야 하는 경우로 뺐다. 다만 앱을 열 때마다 재발급을 보내므로(P-FR-005) 새로고침을 연달아 누르면 이 경우가 생길 수 있다",
+      "로그아웃의 늦은 성공이 다른 회원의 로그인을 끝내는 것: 쿠키가 없어진 경우라 upstream Edge Cases가 뺐다",
+      "localStorage에 쓸 수 없을 때 다른 탭의 변경을 따르지 못하는 것: 저장소가 막힌 브라우저에서만 생기고 P-SCN-016이 정한 결과와 어긋나지 않는다"
+    ],
+    "concurrency": [
+      "재발급 거부 뒤 1초 간격 2번과 10초 규칙: 숨은 탭의 타이머 지연이나 잠금 대기로 10초를 넘겨도, 그때 쿠키가 옛것이면 이 기기에 이어 갈 refresh token이 없다. 로그인이 끝나는 것은 기능 spec Edge Cases가 받아들인 경우다",
+      "10초를 기다리다 끊은 재발급을 서버가 나중에 처리하는 것: 기능 spec Edge Cases의 '응답을 받지 못했거나', '늦게 닿아'에 든다",
+      "재발급과 로그아웃이 겹침: F03-FR-010이 어느 순서로도 그 로그인이 끝난다고 정해 잠금이 로그아웃을 덮지 않아도 된다. 늦은 재발급이 쿠키를 다시 채워도 끝난 로그인의 것이다",
+      "다른 회원으로 로그인한 뒤 앞 재발급의 응답이 쿠키를 바꿈: 기능 spec Edge Cases의 '쿠키가 앞 로그인의 것으로 바뀌었거나'에 든다",
+      "로그아웃의 성공 응답이 loginId를 비교하지 않는 것: 성공 응답이 브라우저의 쿠키를 지우므로 기록도 지우는 것이 맞다",
+      "회원의 요청이 다른 회원의 것으로 나가는 경합: 보내기 직전과 재발급 뒤에 회원 번호를 비교하고 싣는 토큰은 그 회원의 것이라, 비교 뒤 다른 탭에서 회원이 바뀌어도 앞 회원의 것으로 처리된다",
+      "억지로 겹친 상황: 탭 두 개에서 동시에 로그인이나 가입을 누름. 재발급을 기다리는 몇 초 사이 다른 탭에서 같은 회원으로 로그아웃하고 다시 로그인해 changed가 나옴",
+      "외부 호출과 데이터베이스 트랜잭션 경계: 웹에는 데이터베이스와 트랜잭션이 없다",
+      "실제 경합을 재현하는 AC: step과 AC가 아직 없다. verification.md에 적힌 확인 방법만 보았고 C3에 적었다",
+      "회원의 요청에 타임아웃이 없는 것: data-layer.md가 그 기능을 서버에 연결할 때 정한다고 적었고, 이번 범위에는 그 요청을 보내는 화면이 없다"
+    ],
+    "access": [
+      "step·AC의 권한 확인: 아직 없어 검사 범위 밖이다",
+      "호출 주체·신원 확인이 비어 있는 엔드포인트: 없다. 가입·로그인은 계약이 '누구나'로 정했고(로그인하기 전에 쓰는 기능), 상품은 openapi.yaml의 security가 비어 있어 공개다. 재발급·로그아웃은 쿠키, 나머지는 Bearer로 확인한다",
+      "목록·검색의 소유자 거르기: 서버의 몫이고 이번 범위에 회원의 목록을 서버에서 부르는 화면이 없다. 화면의 cache는 query key에 회원 이메일이 들어 있어 앞 회원의 결과를 읽지 않는다(useCart, useOrders, usePayments). 이메일은 계약상 회원마다 다르고 이 기능에 바꾸는 길이 없다",
+      "localStorage의 역할을 사용자가 고쳐 관리자 화면을 여는 것: 관리자 화면은 빈 화면이고 관리자 기능은 서버가 FORBIDDEN으로 막는다. 재발급의 응답이 저장된 역할을 고친다",
+      "기록의 회원과 쿠키의 회원이 다른 경우: 재발급 응답의 회원 번호를 비교해 changed로 끝내고 요청을 보내지 않으므로 다른 회원의 것으로 처리되지 않는다",
+      "늦게 온 앞 로그인의 응답: 재발급은 loginId를 비교해 버린다. 늦은 로그아웃 응답이 쿠키를 지우는 경우와, 다른 회원의 로그인이 겹쳐 앞 로그인의 늦은 응답이 쿠키를 바꾸는 경우는 upstream/spec.md Edge Cases가 뺐다",
+      "console로 새는 토큰·비밀번호: 인증 요청의 axios 오류는 auth.ts 밖으로 나가지 않는다. requestAsMember가 그대로 던지는 axios 오류에는 access token이 들어 있지만 logError는 stack만 남기고, App.tsx가 React Router의 onError를 넘겨 오류 객체 전체를 남기지 않게 이미 막았다",
+      "cache로 새는 비밀번호: useLogin·useSignup의 gcTime 0으로 화면이 사라지고 요청이 끝나면 지워진다",
+      "존재 여부가 새는 응답: 가입의 거부로 가입 여부를 알 수 있는 것은 upstream/spec.md Edge Cases가 받아들였고, 로그인은 없는 이메일과 틀린 비밀번호를 같은 문구로 보인다",
+      "응답의 필요 없는 필드: 응답 필드는 계약의 몫이고, 웹은 쓰지 않는 username을 저장하지 않는다",
+      "이전 화면을 통째로 되살리는 브라우저 기능(bfcache)에서 storage 이벤트가 전달되는지는 문서로 확인하지 못해 발견으로 올리지 않았다. 전달되지 않아도 회원의 요청은 보내기 직전 syncFromStorage가 막고, 남는 것은 앞 회원의 화면이 잠시 보이는 것이다"
+    ],
+    "rules": [
+      "step이 spec·plan에 없는 파일을 참조하는지: step 문서가 아직 없다",
+      "핵심 산출물 누락: spec.md·plan.md·verification.md가 모두 있다",
+      "플랫폼 독립 레이어: src/api·src/hooks·src/store에서 window·document·navigator를 쓰지 않고 잠금과 storage 이벤트를 src/components/auth에서 넣는 계획이라 규칙과 맞다. localStorage도 authStore.ts에서만 접근한다",
+      "API 호출 규칙: 화면은 useLogin·useSignup·useLogout·useRestoreLogin으로만 요청을 보낸다. AuthRoot가 setReissueLock을 부르는 것은 API 호출이 아니다",
+      "공통 처리의 '계약이 다시 보내도 된다고 정한 요청만 다시 보낸다'와 재발급을 다시 보내는 것: upstream interview Session 2026-12-03이 저절로 다시 보내라고 정했고 횟수·간격을 구현 저장소에 맡겼다. common-handling.md는 기능 spec이 먼저라고 한다",
+      "공통 처리의 '다시 보내도 된다고 정하지 않은 요청의 버튼은 다시 열지 않는다'와 로그인·가입 버튼을 다시 여는 것: F03-FR-015와 F03-FR-014가 다시 할 수 있게 정해 기능 spec이 먼저다",
+      "로그아웃의 늦은 성공 응답이 loginId를 비교하지 않고 로그인을 끝내는 것: 응답 순서가 바뀌어 쿠키가 없어진 경우로 upstream Edge Cases가 뺐다",
+      "공통 처리 기록 절차: P-FR-012의 승인이 Clarifications에 있고 common-handling-checks.md가 빈 목록으로 있다",
+      "ADR 규칙: 결정을 spec 폴더의 adr.md에 쌓고 대체할 루트 ADR을 적었다. 회원의 조회 query key에 이메일을 넣는 기존 ADR도 유지한다",
+      "금전 안전 원칙: 이번 범위는 결제 요청을 보내지 않는다. 뒤에 영향을 주는 자동 재전송은 R2에 적었다",
+      "이메일로 mock의 회원을 가르는 것: contract.md 식별이 이메일은 회원마다 다르고 응답에 다듬은 값이 담긴다고 정해 계약 밖에 기대지 않는다",
+      "환경 전제 밖: 1 — 사용자가 localStorage의 역할을 직접 고쳐 관리자 화면을 여는 것"
+    ],
+    "clarity": [
+      "미해소 표시(TODO·???·NEEDS CLARIFICATION): 구현 문서에서 보지 못했다",
+      "측정 기준 없는 형용사 요구: 플랫폼 요구에서 보지 못했다",
+      "step 순서·AC: 검사 범위상 아직 없다",
+      "계약 오류 코드별 화면 반응 누락: 없다(FORBIDDEN은 뒤 구현 spec에 위임)"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "ba554f7cb5c7",
+    "verification.md": "6ffddf9e5150",
+    "plan.md": "3b83ca01f5ab",
+    "adr.md": "09473a024be7",
+    "screens.md": "e55b8cfbd1f5",
+    "data-layer.md": "d2ef2bf8336d",
+    "upstream/contract.md": "32fccd2c3b32",
+    "upstream/glossary.md": "60ab83bbe44c",
+    "upstream/interview.md": "1f4e196f256a",
+    "upstream/openapi.yaml": "f1409d22aff3",
+    "upstream/scenarios.md": "195c0a05d33c",
+    "upstream/spec.md": "412fd0644c94"
+  },
+  "edited_after_review": {
+    "files": [
+      "adr.md",
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-23T13:17:04.145665+09:00"
+  }
+}

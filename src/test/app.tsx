@@ -1,0 +1,67 @@
+import { StrictMode } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-router-dom'
+import { vi } from 'vitest'
+import { createQueryClient } from '../queryClient'
+import { routes } from '../router'
+
+/** 화면을 오가는 테스트가 쓴다. fake timer를 켜고 부른다. */
+export const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
+/** 앱의 실제 경로를 그린다. `entries`는 방문 기록이고 마지막 것을 연다. */
+export async function openApp(...entries: InitialEntry[]) {
+  const router = createMemoryRouter(routes, { initialEntries: entries })
+  const rendered = render(
+    <StrictMode>
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+  await advance(0)
+  return { ...rendered, router }
+}
+
+export type App = Awaited<ReturnType<typeof openApp>>
+
+/** 새로고침은 같은 주소와 방문 기록의 state로 새 cache에서 다시 그린다. */
+export async function refresh({ router, unmount }: App) {
+  const { location } = router.state
+  unmount()
+  return openApp(location)
+}
+
+export const goBack = async ({ router }: App) => {
+  await act(async () => {
+    await router.navigate(-1)
+  })
+  await advance(0)
+}
+
+export const press = async (element: HTMLElement) => {
+  fireEvent.click(element)
+  await advance(0)
+}
+
+export const fill = (values: Record<string, string>) => {
+  for (const [label, value] of Object.entries(values)) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+}
+
+export const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value
+
+/** 그 칸 아래에 보이는 이유. 없으면 `undefined`다 */
+export const reasonOf = (label: string) => screen.getByLabelText(label).nextElementSibling?.textContent
+
+export const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+export const alertText = () => screen.queryByRole('alert')?.textContent
+/** 방문 기록의 state까지 본다. */
+export const screenOf = ({ router }: App) => {
+  const { pathname, search, hash, state } = router.state.location
+  return { pathname, search, hash, state: state as unknown }
+}
