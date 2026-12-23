@@ -596,6 +596,94 @@ describe('주문 내역과 주문 상세 오가기', () => {
     expect(approveRequests()).toHaveLength(1)
   })
 
+  it('결제 결과, 주문 내역, 주문 상세를 뒤로 가기·앞으로 가기·새로고침으로 오가면 로딩이 끝나고 다시 조회한 결제한 주문과 할 수 있는 동작이 보인다', async () => {
+    let app = await openCheckout()
+    app = await payInCheckout(app)
+    expectSucceeded(app)
+    const [{ orderId }] = ordersOf('buyer@example.com')
+    const detailPath = `/orders/${orderId}`
+    const orderLink = () => screen.getByText('오버핏 코튼 티셔츠').closest('a') as HTMLElement
+    /** `visit`로 연 목록이 새로 조회해 결제한 주문을 보인다. */
+    const expectPaidInList = async (visit: () => Promise<unknown>) => {
+      const before = historyQueries().length
+      await visit()
+      expectOrderList(app)
+      expect(historyQueries().slice(before)).toContain('')
+      expect(screen.getByText('결제 완료')).toBeTruthy()
+      expect(orderLink().getAttribute('href')).toBe(detailPath)
+    }
+    /** `visit`로 연 주문 상세가 새로 조회해 결제한 주문을 보인다. */
+    const expectPaidInDetail = async (visit: () => Promise<unknown>) => {
+      const before = detailIds().length
+      await visit()
+      expect(pathOf(app)).toBe(detailPath)
+      expectSettled()
+      expect(detailIds().slice(before)).toContain(orderId)
+      expect(screen.getByText(`주문 번호 ${orderId}`)).toBeTruthy()
+      expect(screen.getByText('결제 완료')).toBeTruthy()
+      expect(button('주문 취소')).toBeTruthy()
+      expect(link('주문 내역').getAttribute('href')).toBe('/orders')
+    }
+    const reload = async () => {
+      app = await refresh(app)
+    }
+
+    await expectPaidInList(() => click(link('주문 내역')))
+    await expectPaidInDetail(() => click(orderLink()))
+    await expectPaidInList(() => go(app.router, -1))
+    await go(app.router, -1)
+    expectSucceeded(app)
+    await expectPaidInList(() => go(app.router, 1))
+    await expectPaidInDetail(() => go(app.router, 1))
+
+    await expectPaidInDetail(reload)
+    await expectPaidInList(() => click(link('주문 내역')))
+    await expectPaidInList(reload)
+    expect(approveRequests()).toHaveLength(1)
+  })
+
+  it('결제 전에 빈 주문 내역을 봤어도 결제 결과를 받은 뒤 주문 내역으로 가면 다시 조회해 그 주문이 보인다', async () => {
+    let app = renderApp('/orders', DETAIL_PATH)
+    await advance(0)
+    await go(app.router, -1)
+    expect(screen.getByText('주문 내역이 없습니다')).toBeTruthy()
+    await go(app.router, 1)
+    await click(button('주문하기'))
+    await click(button('결제하기'))
+    app = await payInCheckout(app)
+    expectSucceeded(app)
+
+    await click(link('주문 내역'))
+
+    expectOrderList(app)
+    expect(screen.queryByText('주문 내역이 없습니다')).toBeNull()
+    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
+  })
+
+  it('확인 중이던 주문이 결제 완료로 바뀐 뒤 목록과 주문 상세를 다시 열면 바뀐 구분과 주문 취소가 보인다', async () => {
+    let app = await openCheckout()
+    app = await payInCheckout(app, 'PENDING_THEN_SUCCEEDED')
+    await click(link('주문 내역'))
+    expect(pathOf(app)).toBe('/orders')
+    expect(document.querySelector('.animate-spin')).toBeNull()
+    expect(screen.getByText('확인 중')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull()
+
+    await click(screen.getByText('오버핏 코튼 티셔츠').closest('a') as HTMLElement)
+    expect(screen.getByText('확인 중')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull()
+
+    await advance(10_000)
+    app = await refresh(app)
+    expectSettled()
+    expect(screen.getByText('결제 완료')).toBeTruthy()
+    expect(button('주문 취소')).toBeTruthy()
+
+    await click(link('주문 내역'))
+    expectOrderList(app)
+    expect(screen.getByText('결제 완료')).toBeTruthy()
+  })
+
   it('주문 상세의 주소는 결제 화면과 결제 결과 화면의 주소와 겹치지 않는다', async () => {
     renderApp('/orders/1/payment')
     await advance(0)

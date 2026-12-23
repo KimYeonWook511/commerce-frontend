@@ -323,13 +323,20 @@ export const approveInServer: Handler = async ({ url, body }) =>
     return paymentAnswer(settle(payment, outcome, order.content.totalPrice))
   })
 
-/** 결제가 확인 중이거나 완료됐거나 받아들여지지 않은 주문만 주문 내역에 보인다. 결제한 주문의 취소는 다루지 않는다. */
+/** 확인 중이거나 완료됐거나 받아들여지지 않은 결제가 없는 주문은 주문 내역에 보이지 않는다. */
+const historyStatusOf = ({ canceled, payments }: ServerOrder): OrderHistoryStatus | null => {
+  const has = (status: PaymentStatus) => payments.some((payment) => payment.status === status)
+  if (has('PENDING')) return 'PENDING'
+  if (has('SUCCEEDED')) return canceled ? 'CANCELED' : 'PAID'
+  return has('REJECTED') ? 'REJECTED' : null
+}
+
+/** 환불은 모두 환불 진행 중이다. */
 const toHistoryEntry = (order: ServerOrder): OrderHistoryEntry | null => {
-  const status = (['PENDING', 'SUCCEEDED', 'REJECTED'] as const).find((s) => order.payments.some((p) => p.status === s))
-  if (!status) return null
-  const historyStatus: OrderHistoryStatus = status === 'SUCCEEDED' ? 'PAID' : status
+  const historyStatus = historyStatusOf(order)
+  if (!historyStatus) return null
   const { orderId, totalPrice, items } = order.content
-  const refundAmount = order.payments.reduce((sum, payment) => sum + (payment.refundAmount ?? 0), 0)
+  const rejectedAmount = order.payments.reduce((sum, payment) => sum + (payment.refundAmount ?? 0), 0)
   return {
     orderId,
     orderedAt: new Date(order.createdAt).toISOString(),
@@ -337,9 +344,23 @@ const toHistoryEntry = (order: ServerOrder): OrderHistoryEntry | null => {
     productName: items[0].productName,
     itemCount: items.length,
     historyStatus,
-    cancelRefund: null,
-    rejectedRefund: refundAmount > 0 ? { amount: refundAmount, status: 'PENDING' } : null,
+    cancelRefund: historyStatus === 'CANCELED' ? { amount: totalPrice, status: 'PENDING' } : null,
+    rejectedRefund: rejectedAmount > 0 ? { amount: rejectedAmount, status: 'PENDING' } : null,
   }
+}
+
+const toHistoryDetail = (order: ServerOrder): OrderHistoryDetail | null => {
+  const entry = toHistoryEntry(order)
+  return (
+    entry && {
+      ...entry,
+      items: order.content.items.map((item, index) => ({
+        ...item,
+        orderItemId: index + 1,
+        cancelledQuantity: entry.historyStatus === 'CANCELED' ? item.quantity : 0,
+      })),
+    }
+  )
 }
 
 /** 늦게 만든 주문부터 한 번에 모두 준다. */
@@ -349,12 +370,21 @@ const historyInServer: Handler = async () => {
   return orderHistoryAnswer({ orders: entries.filter((entry) => entry !== null).reverse(), nextCursor: null })
 }
 
+/** 남의 주문과 주문 내역에 보이지 않는 주문은 없는 주문과 같다. */
+const detailInServer: Handler = async ({ url }) => {
+  const email = memberEmail()
+  const order = orders.find((o) => o.email === email && o.content.orderId === detailIdOf(url))
+  const detail = order ? toHistoryDetail(order) : null
+  return detail ? orderDetailAnswer(detail) : orderErrorAnswer('ORDER_NOT_FOUND')
+}
+
 /** 주문과 결제 요청에 가짜 서버가 답하게 한다. 앞서 만든 주문과 결제는 없어진다. */
 export const runOrderServer = () => {
   orders = []
   outcomes.clear()
   handleWith(CREATE_ORDER, createInServer)
   handleWith(GET_ORDER_HISTORY, historyInServer)
+  handleWith(GET_ORDER_DETAIL, detailInServer)
   handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(inProgressOrderOf(memberEmail())))
   handleWith(ABANDON_ORDER, abandonInServer)
   handleWith(START_PAYMENT, startInServer)

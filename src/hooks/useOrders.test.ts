@@ -1043,6 +1043,67 @@ describe('주문 내역 다시 조회', () => {
     expect(detailRequests()).toHaveLength(2)
   })
 
+  /** 결제창에서 돌아온 결제 결과 화면처럼 승인 요청을 저절로 한 번 보낸다. */
+  const approve = (queryClient: QueryClient) => {
+    handleWith(GET_PAYMENT, async () => paymentAnswer(SUCCEEDED_PAYMENT))
+    usePaymentApprovalStore.getState().markToSend(PAYMENT, 7)
+    renderHookWithProviders(() => usePaymentApproval(PAYMENT, { paymentKey: 'pg-key-1', amount: 15000 }), {
+      queryClient,
+    })
+  }
+
+  it('승인 응답보다 먼저 나간 목록과 주문 상세의 첫 조회는 늦게 답해도 쓰지 않고 새로 조회한 값을 쓴다', async () => {
+    const PENDING_ENTRY: OrderHistoryEntry = { ...ENTRY, historyStatus: 'PENDING' }
+    const oldHistory = deferred<Answer>()
+    const oldDetail = deferred<Answer>()
+    const approval = deferred<Answer>()
+    answerWith(GET_ORDER_HISTORY, () => oldHistory.promise)
+    answerWith(GET_ORDER_DETAIL, () => oldDetail.promise)
+    answerWith(APPROVE_PAYMENT, () => approval.promise)
+    answerHistory({ orders: [ENTRY], nextCursor: null })
+    answerDetail(DETAIL)
+    const { result, queryClient } = renderHookWithProviders(() => ({
+      history: useOrderHistory(),
+      detail: useOrderDetail(7),
+    }))
+    approve(queryClient)
+    await advance(0)
+    expect(approveRequests()).toHaveLength(1)
+    expect(historyRequests()).toHaveLength(1)
+    expect(detailRequests()).toHaveLength(1)
+
+    approval.resolve(paymentAnswer(SUCCEEDED_PAYMENT))
+    await advance(0)
+    const expectNew = () => {
+      expect(historyRequests()).toHaveLength(2)
+      expect(detailRequests()).toHaveLength(2)
+      expect(result.current.history.data?.pages).toEqual([{ orders: [ENTRY], nextCursor: null }])
+      expect(result.current.detail.data).toEqual(DETAIL)
+    }
+    expectNew()
+
+    oldHistory.resolve(orderHistoryAnswer({ orders: [PENDING_ENTRY], nextCursor: null }))
+    oldDetail.resolve(orderDetailAnswer({ ...DETAIL, historyStatus: 'PENDING' }))
+    await advance(0)
+    expectNew()
+  })
+
+  it('승인 요청의 응답을 받아도 돌고 있던 진행 중인 주문의 첫 조회는 버리지 않고 그 답을 쓴다', async () => {
+    const held = deferred<Answer>()
+    answerWith(IN_PROGRESS_ORDER, () => held.promise)
+    handleWith(APPROVE_PAYMENT, async () => paymentAnswer(SUCCEEDED_PAYMENT))
+    const { result, queryClient } = renderHookWithProviders(() => useInProgressOrder(true))
+    approve(queryClient)
+    await advance(0)
+    expect(approveRequests()).toHaveLength(1)
+
+    held.resolve(inProgressOrderAnswer(null))
+    await advance(0)
+
+    expect(inProgressRequests()).toHaveLength(1)
+    expect(result.current.data).toBeNull()
+  })
+
   it('취소의 응답을 받으면 목록과 주문 상세를 다시 부른다', async () => {
     answerHistory(EMPTY_LIST)
     answerDetail(DETAIL)
