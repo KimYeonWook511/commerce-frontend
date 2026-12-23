@@ -163,7 +163,7 @@ afterEach(() => {
 })
 
 describe('결제창 열기', () => {
-  it('결제하기를 누르면 결제 시작을 보내고 mock 결제창이 열리며 보낼 차례가 기록된다', async () => {
+  it('결제하기를 누르면 결제 시작을 보내고 mock 결제창이 열리며 보낼 차례가 주문 번호와 함께 기록된다', async () => {
     renderPaymentPage()
     await advance(0)
     expect(screen.getByText('주문 번호 7')).toBeTruthy()
@@ -175,7 +175,7 @@ describe('결제창 열기', () => {
     expect(startPayment).toHaveBeenCalledTimes(1)
     expect(startPayment).toHaveBeenCalledWith(BUYER, { orderId: 7, provider: 'TOSSPAYMENTS' }, expect.any(String))
     expect(checkout()).toBeTruthy()
-    expect(recordOf()?.state).toBe('TO_SEND')
+    expect(recordOf()).toMatchObject({ state: 'TO_SEND', orderId: 7 })
     expect(approve).not.toHaveBeenCalled()
   })
 

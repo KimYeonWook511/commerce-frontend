@@ -979,7 +979,7 @@ describe('주문 내역 다시 조회', () => {
     expect(getOrders).toHaveBeenCalledTimes(1)
     expect(getDetail).toHaveBeenCalledTimes(1)
 
-    usePaymentApprovalStore.getState().markToSend(PAYMENT)
+    usePaymentApprovalStore.getState().markToSend(PAYMENT, 7)
     renderHookWithProviders(
       () => usePaymentApproval(PAYMENT, { paymentKey: 'mock.SUCCEEDED.SUCCEEDED.key-1', amount: 15000 }),
       { queryClient },

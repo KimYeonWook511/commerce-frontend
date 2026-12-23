@@ -88,7 +88,7 @@ export function usePaymentStarter() {
       return
     }
     // 쓰지 못해도 연다. 그러면 인증 뒤 승인 요청을 저절로 보내지 않는다.
-    usePaymentApprovalStore.getState().markToSend(started.paymentNumber)
+    usePaymentApprovalStore.getState().markToSend(started.paymentNumber, target.orderId)
     setCheckout({ ...target, paymentNumber: started.paymentNumber, amount: started.amount })
   }
 

@@ -104,7 +104,8 @@ function deferred<T>() {
 }
 
 const recordOf = (paymentNumber = PAYMENT) => usePaymentApprovalStore.getState().getRecord(paymentNumber)
-const markToSend = (paymentNumber = PAYMENT) => usePaymentApprovalStore.getState().markToSend(paymentNumber)
+const markToSend = (paymentNumber = PAYMENT, orderId = 7) =>
+  usePaymentApprovalStore.getState().markToSend(paymentNumber, orderId)
 
 /** 다른 탭이 바꾼 것처럼 store를 거치지 않고 저장소를 바꾼다. */
 function writeRecord(paymentNumber: string, record: ApprovalRecord | null) {
@@ -161,7 +162,7 @@ async function startRealPayment() {
   )
   const started = await startPayment(buyer, { orderId, provider: 'TOSSPAYMENTS' }, `key-${orderId}`)
   startPayment.mockClear()
-  markToSend(started.paymentNumber)
+  markToSend(started.paymentNumber, orderId)
   const resultPath = `/orders/${orderId}/payments/${started.paymentNumber}`
   const withKey = (caseId: MockApprovalCaseId, pendingOutcome?: MockPendingOutcome) => {
     const search = new URLSearchParams({

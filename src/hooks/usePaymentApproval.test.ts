@@ -1,6 +1,7 @@
 import { act } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager, type QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { LoginError } from '../api/client'
 import { PaymentError, type Payment, type PaymentApproveRequest } from '../api/payments'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { createQueryClient } from '../queryClient'
@@ -24,6 +25,7 @@ const getPayment = vi.mocked(getMockPayment)
 const STORAGE_KEY = 'paymentApprovalRecords'
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
+const ORDER = 1
 const PAYMENT = 'pay_1'
 const OTHER_PAYMENT = 'pay_2'
 const REQUEST: PaymentApproveRequest = { paymentKey: 'mock.SUCCEEDED.SUCCEEDED.key-1', amount: 15000 }
@@ -49,7 +51,7 @@ function deferred<T>() {
 }
 
 const recordOf = (paymentNumber = PAYMENT) => usePaymentApprovalStore.getState().getRecord(paymentNumber)
-const markToSend = (paymentNumber = PAYMENT) => usePaymentApprovalStore.getState().markToSend(paymentNumber)
+const markToSend = (paymentNumber = PAYMENT) => usePaymentApprovalStore.getState().markToSend(paymentNumber, ORDER)
 
 /** 다른 탭이 바꾼 것처럼 store를 거치지 않고 저장소를 바꾼다. */
 function writeRecord(paymentNumber: string, record: ApprovalRecord | null) {
@@ -203,7 +205,10 @@ describe('usePaymentApproval: 저절로 한 번 보내기', () => {
     ['기록이 없으면', null],
     ['기록이 결과를 모름이면', unknownRecord()],
     ['기록이 결제사 장애면', { ...unknownRecord(), state: 'PG_UNAVAILABLE' }],
-    ['쓴 지 24시간이 지난 보낼 차례면', { state: 'TO_SEND', requestId: null, writtenAt: Date.now() - 24 * 60 * 60 * 1000 - 1 }],
+    [
+      '쓴 지 24시간이 지난 보낼 차례면',
+      { state: 'TO_SEND', requestId: null, writtenAt: Date.now() - 24 * 60 * 60 * 1000 - 1, orderId: ORDER },
+    ],
   ])('%s 결제 키가 있는 주소를 열어도 보내지 않고 결제 상태를 조회한다', async (_, record) => {
     writeRecord(PAYMENT, record)
     getPayment.mockResolvedValue(READY)
@@ -500,6 +505,41 @@ describe('usePaymentApproval: 결제사 장애', () => {
   })
 })
 
+describe('usePaymentApproval: 처리되지 않음', () => {
+  it('보낼 차례였던 결제의 승인 요청이 처리되지 않았으면 다시 보내지 않고 기록을 처리되지 않음으로 바꾼다', async () => {
+    markToSend()
+    approve.mockRejectedValue(new LoginError('unavailable'))
+    getPayment.mockResolvedValue(READY)
+    const { result } = renderApproval({ request: REQUEST })
+
+    await advance(60_000)
+
+    expect(approve).toHaveBeenCalledTimes(1)
+    expect(recordOf()).toMatchObject({ state: 'NOT_PROCESSED', ...REQUEST })
+    expect(result.current.canResend).toBe(true)
+  })
+
+  it.each([
+    ['PG_UNAVAILABLE', new LoginError('unavailable'), 'NOT_PROCESSED'],
+    ['NOT_PROCESSED', new LoginError('unavailable'), 'NOT_PROCESSED'],
+    ['NOT_PROCESSED', new PaymentError('PAYMENT_PG_UNAVAILABLE'), 'PG_UNAVAILABLE'],
+    ['UNKNOWN', new LoginError('unavailable'), 'UNKNOWN'],
+    [null, new LoginError('unavailable'), 'UNKNOWN'],
+  ] as const)('직전 기록이 %s일 때 다시 보내 %s을 받으면 기록은 %s이다', async (previous, error, next) => {
+    writeRecord(PAYMENT, previous && { ...unknownRecord(), state: previous })
+    approve.mockRejectedValue(error)
+    getPayment.mockResolvedValue(READY)
+    const { resend } = renderApproval({ request: REQUEST })
+    await advance(0)
+
+    await resend()
+    await advance(0)
+
+    expect(approve).toHaveBeenCalledTimes(1)
+    expect(recordOf()?.state).toBe(next)
+  })
+})
+
 describe('usePaymentApproval: 그 밖의 거절', () => {
   it('결제를 찾을 수 없다는 거절은 건네되 기록을 그대로 둔다', async () => {
     markToSend()
@@ -592,6 +632,7 @@ describe('usePaymentApproval: 조회와 승인 요청이 겹칠 때', () => {
 
   it.each([
     ['결제사 장애', new PaymentError('PAYMENT_PG_UNAVAILABLE')],
+    ['처리되지 않음', new LoginError('unavailable')],
     ['그 밖의 거절', new PaymentError('ORDER_NOT_PAYABLE')],
   ])('다른 탭이 앞서 보낸 요청의 %s 응답이 늦게 오면 이 탭이 쓴 기록과 화면을 바꾸지 않는다', async (_, error) => {
     markToSend()

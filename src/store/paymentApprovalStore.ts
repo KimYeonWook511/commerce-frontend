@@ -9,11 +9,12 @@ const RECORD_TTL_MS = 24 * 60 * 60 * 1000
  * - `TO_SEND`: 결제창을 열기 직전에 쓴다. 이 기록이 있을 때만 승인 요청을 저절로 보낸다
  * - `UNKNOWN`: 승인 요청을 보내기 직전에 쓴다. 결과를 아직 모른다
  * - `PG_UNAVAILABLE`: 결제사 장애라는 거부를 받았다
+ * - `NOT_PROCESSED`: 로그인이 이어지지 않아 승인 요청이 처리되지 않았다
  */
 export type ApprovalRecord =
-  | { state: 'TO_SEND'; requestId: null; writtenAt: number }
+  | { state: 'TO_SEND'; requestId: null; writtenAt: number; orderId: number }
   | {
-      state: 'UNKNOWN' | 'PG_UNAVAILABLE'
+      state: 'UNKNOWN' | 'PG_UNAVAILABLE' | 'NOT_PROCESSED'
       requestId: string
       writtenAt: number
       paymentKey: string
@@ -38,11 +39,15 @@ type RecordMap = Record<string, ApprovalRecord>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const isPositiveInteger = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
 const toApprovalRecord = (value: unknown): ApprovalRecord | null => {
   if (!isRecord(value) || typeof value.writtenAt !== 'number' || !Number.isFinite(value.writtenAt)) return null
-  const { state, requestId, writtenAt, paymentKey, amount } = value
-  if (state === 'TO_SEND') return requestId === null ? { state, requestId, writtenAt } : null
-  if (state !== 'UNKNOWN' && state !== 'PG_UNAVAILABLE') return null
+  const { state, requestId, writtenAt, orderId, paymentKey, amount } = value
+  if (state === 'TO_SEND') {
+    return requestId === null && isPositiveInteger(orderId) ? { state, requestId, writtenAt, orderId } : null
+  }
+  if (state !== 'UNKNOWN' && state !== 'PG_UNAVAILABLE' && state !== 'NOT_PROCESSED') return null
   if (typeof requestId !== 'string' || typeof paymentKey !== 'string' || typeof amount !== 'number') return null
   return { state, requestId, writtenAt, paymentKey, amount }
 }
@@ -98,27 +103,43 @@ const withoutRecord = (map: RecordMap, paymentNumber: string): RecordMap => {
   return next
 }
 
+const markForRequest = (
+  paymentNumber: string,
+  requestId: string,
+  state: 'PG_UNAVAILABLE' | 'NOT_PROCESSED',
+): RequestBoundResult => {
+  const map = readMap()
+  const record = map[paymentNumber]
+  if (record?.requestId !== requestId) return 'skipped'
+  const written = writeMap({ ...map, [paymentNumber]: { ...record, state, writtenAt: Date.now() } })
+  return written ? 'done' : 'failed'
+}
+
 interface PaymentApprovalState {
   getRecord: (paymentNumber: string) => ApprovalRecord | null
   /** 결제창을 열기 직전에 보낼 차례를 쓴다. */
-  markToSend: (paymentNumber: string) => boolean
+  markToSend: (paymentNumber: string, orderId: number) => boolean
   /** 승인 요청을 보내기 직전에 새 요청 id로 결과를 모름을 쓴다. */
   markUnknown: (paymentNumber: string, request: { paymentKey: string; amount: number }) => MarkUnknownResult
   /** 기록의 요청 id가 같을 때만 결제사 장애로 바꾼다. */
   markPgUnavailable: (paymentNumber: string, requestId: string) => RequestBoundResult
+  /** 기록의 요청 id가 같을 때만 처리되지 않음으로 바꾼다. */
+  markNotProcessed: (paymentNumber: string, requestId: string) => RequestBoundResult
   /** 기록의 요청 id가 같을 때만 지운다. */
   clearForRequest: (paymentNumber: string, requestId: string) => RequestBoundResult
   /** 요청 id와 상관없이 지운다. `READY`가 아닌 상태를 받았을 때 쓴다. */
   clear: (paymentNumber: string) => boolean
+  /** 한 주문의 보낼 차례만 지운다. 이미 보낸 승인 요청의 기록은 남긴다. */
+  clearToSendOfOrder: (orderId: number) => boolean
 }
 
 // 판단은 store 메모리가 아니라 매번 localStorage로 한다. 다른 탭이 바꾼 기록을 놓치지 않으려는 것이다.
 export const usePaymentApprovalStore = create<PaymentApprovalState>()(() => ({
   getRecord: (paymentNumber) => readMap()[paymentNumber] ?? null,
 
-  markToSend: (paymentNumber) => {
+  markToSend: (paymentNumber, orderId) => {
     const map = readMap()
-    return writeMap({ ...map, [paymentNumber]: { state: 'TO_SEND', requestId: null, writtenAt: Date.now() } })
+    return writeMap({ ...map, [paymentNumber]: { state: 'TO_SEND', requestId: null, writtenAt: Date.now(), orderId } })
   },
 
   markUnknown: (paymentNumber, { paymentKey, amount }) => {
@@ -132,16 +153,9 @@ export const usePaymentApprovalStore = create<PaymentApprovalState>()(() => ({
     return { previous, requestId, written }
   },
 
-  markPgUnavailable: (paymentNumber, requestId) => {
-    const map = readMap()
-    const record = map[paymentNumber]
-    if (record?.requestId !== requestId) return 'skipped'
-    const written = writeMap({
-      ...map,
-      [paymentNumber]: { ...record, state: 'PG_UNAVAILABLE', writtenAt: Date.now() },
-    })
-    return written ? 'done' : 'failed'
-  },
+  markPgUnavailable: (paymentNumber, requestId) => markForRequest(paymentNumber, requestId, 'PG_UNAVAILABLE'),
+
+  markNotProcessed: (paymentNumber, requestId) => markForRequest(paymentNumber, requestId, 'NOT_PROCESSED'),
 
   clearForRequest: (paymentNumber, requestId) => {
     const map = readMap()
@@ -153,5 +167,11 @@ export const usePaymentApprovalStore = create<PaymentApprovalState>()(() => ({
     const map = readMap()
     if (!(paymentNumber in map)) return true
     return writeMap(withoutRecord(map, paymentNumber))
+  },
+
+  clearToSendOfOrder: (orderId) => {
+    const entries = Object.entries(readMap())
+    const kept = entries.filter(([, record]) => record.state !== 'TO_SEND' || record.orderId !== orderId)
+    return kept.length === entries.length || writeMap(Object.fromEntries(kept))
   },
 }))

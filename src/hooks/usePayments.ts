@@ -302,7 +302,7 @@ const isRecordOf = (paymentNumber: string, requestId: string | null) =>
 
 /**
  * 받은 답을 기록과 cache에 반영하고 화면이 쓸 답을 돌려준다.
- * 앞서 보낸 요청의 결제사 장애나 거절은 뒤 요청의 기록을 덮지 않고 화면에도 결과를 모름으로 건넨다.
+ * 앞서 보낸 요청의 결제사 장애, 처리되지 않음, 거절은 뒤 요청의 기록을 덮지 않고 화면에도 결과를 모름으로 건넨다.
  */
 function settleApproval(queryClient: QueryClient, variables: ApprovalVariables, outcome: ApprovalOutcome): ApprovalOutcome {
   const { paymentNumber, email, requestId, previous } = variables
@@ -312,10 +312,12 @@ function settleApproval(queryClient: QueryClient, variables: ApprovalVariables, 
       store.clear(paymentNumber)
       queryClient.setQueryData(paymentQueryKey(email, paymentNumber), outcome.payment)
       return outcome
-    case 'pgUnavailable': {
+    case 'pgUnavailable':
+    case 'notProcessed': {
       // 직전 기록이 결과를 모름이거나 없었으면 앞서 보낸 요청이 늦게 처리될 수 있다.
-      const mayMark = requestId !== null && (previous === 'TO_SEND' || previous === 'PG_UNAVAILABLE')
-      return mayMark && store.markPgUnavailable(paymentNumber, requestId) === 'done' ? outcome : { kind: 'unknown' }
+      if (requestId === null || previous === null || previous === 'UNKNOWN') return { kind: 'unknown' }
+      const mark = outcome.kind === 'pgUnavailable' ? store.markPgUnavailable : store.markNotProcessed
+      return mark(paymentNumber, requestId) === 'done' ? outcome : { kind: 'unknown' }
     }
     case 'rejected': {
       // 결제를 찾을 수 없다는 거절은 다른 회원이 보낸 요청일 수 있어 기록을 그대로 둔다.
