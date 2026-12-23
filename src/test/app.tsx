@@ -42,6 +42,14 @@ export const goBack = async ({ router }: App) => {
   await advance(0)
 }
 
+/** `persisted`가 `true`면 브라우저가 떠 있던 화면을 통째로 되살린 것이고, `false`면 처음 연 것이다. */
+export const restoreFromCache = async (persisted: boolean) => {
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
+  })
+  await advance(0)
+}
+
 export const press = async (element: HTMLElement) => {
   fireEvent.click(element)
   await advance(0)

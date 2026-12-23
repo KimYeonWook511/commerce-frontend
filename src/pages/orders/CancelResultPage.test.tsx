@@ -7,6 +7,7 @@ import { cancelResultPath } from '../../components/order/cancelResult'
 import { cancelMockOrder, getMockOrderDetail, resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
+import { restoreFromCache } from '../../test/app'
 import { signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
@@ -87,12 +88,6 @@ async function refresh({ router, unmount }: Rendered) {
 const navigate = (router: Rendered['router'], to: string | number, state?: unknown) =>
   act(async () => {
     await (typeof to === 'number' ? router.navigate(to) : router.navigate(to, { state }))
-    await vi.advanceTimersByTimeAsync(0)
-  })
-
-const restoreFromCache = (persisted: boolean) =>
-  act(async () => {
-    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
     await vi.advanceTimersByTimeAsync(0)
   })
 
