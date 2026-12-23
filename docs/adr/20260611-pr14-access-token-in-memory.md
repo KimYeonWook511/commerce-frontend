@@ -1,6 +1,6 @@
 # accessToken은 메모리에, refreshToken은 localStorage에 저장한다
 
-- Status: accepted
+- Status: superseded by [20261223-pr66-refresh-token-in-cookie](20261223-pr66-refresh-token-in-cookie.md)
 - Date: 2026-06-11
 
 ## Context
