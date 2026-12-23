@@ -9,7 +9,7 @@ import { useAuthStore } from '../../store/authStore'
 import { advance, button, openApp, press, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
-import { answerProductList } from '../../test/products'
+import { answerMockProducts, answerProductList } from '../../test/products'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -54,6 +54,7 @@ beforeEach(() => {
   signIn(BUYER)
   answerAsMember()
   answerProductList()
+  answerMockProducts(1)
 })
 
 afterEach(() => {

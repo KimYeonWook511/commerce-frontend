@@ -4,7 +4,7 @@ import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMockProduct, type Product } from '../mocks/products'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
-import { productListAnswer, summaryOf } from '../test/products'
+import { PRODUCT_NOT_FOUND, detailOf, productDetailAnswer, productListAnswer, summaryOf } from '../test/products'
 import { renderHookWithProviders } from '../test/render'
 import { useProduct, useProducts, useProductsByIds } from './useProducts'
 
@@ -50,6 +50,12 @@ const advance = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms)
   })
 
+const fail = (status: number, code: string, data: unknown = null): Answer => ({
+  status,
+  body: { code, message: '실패', data },
+})
+const SERVER_ERROR = fail(500, 'INTERNAL_ERROR')
+
 beforeEach(() => {
   vi.useFakeTimers()
   getProduct.mockReset()
@@ -61,11 +67,6 @@ afterEach(() => {
 
 describe('useProducts', () => {
   const LIST = '/products'
-  const fail = (status: number, code: string, data: unknown = null): Answer => ({
-    status,
-    body: { code, message: '실패', data },
-  })
-  const SERVER_ERROR = fail(500, 'INTERNAL_ERROR')
   const names = (result: { current: ReturnType<typeof useProducts> }) =>
     result.current.data?.products.map(({ name }) => name)
 
@@ -167,26 +168,79 @@ describe('useProducts', () => {
 })
 
 describe('useProduct', () => {
-  it.each([
-    ['판매 중이고 재고가 있으면 품절로 보이지 않는다', { status: 'ON_SALE', stockQuantity: 1 }, false],
-    ['재고가 남았어도 판매 상태가 품절이면 품절로 보인다', { status: 'SOLD_OUT', stockQuantity: 10 }, true],
-    ['재고 수량이 0이면 품절로 보인다', { status: 'ON_SALE', stockQuantity: 0 }, true],
-    ['재고 정보가 없으면 품절로 보인다', { status: 'ON_SALE', stockQuantity: undefined }, true],
-  ])('%s', async (_, change, isSoldOut) => {
-    getProduct.mockResolvedValue({ ...PRODUCT_1, ...change })
-    const { result } = renderHookWithProviders(() => useProduct(1))
-    expect(result.current.isSoldOut).toBe(false)
+  const DETAIL = '/products/1'
 
+  it('상세를 다시 열면 앞서 받은 값을 쓰지 않고 새로 조회한다', async () => {
+    answerWith(DETAIL, productDetailAnswer(detailOf(1)), productDetailAnswer(detailOf(1, { soldOut: true })))
+    const first = renderHookWithProviders(() => useProduct(1))
+    await advance(0)
+    expect(first.result.current.data).toEqual(detailOf(1))
+    first.unmount()
     await advance(0)
 
-    expect(result.current.isSoldOut).toBe(isSoldOut)
+    const { result } = renderHookWithProviders(() => useProduct(1), { queryClient: first.queryClient })
+    expect(result.current.data).toBeUndefined()
+    await advance(0)
+
+    expect(sentRequests()).toHaveLength(2)
+    expect(result.current.data?.soldOut).toBe(true)
+  })
+
+  it('번호가 NaN이면 보내지 않고 없는 상품이라고 건넨다', async () => {
+    const { result } = renderHookWithProviders(() => useProduct(NaN))
+    await advance(60_000)
+
+    expect(sentRequests()).toHaveLength(0)
+    expect(result.current.failure).toEqual({ kind: 'notFound' })
+  })
+
+  it('없는 상품이면 다시 부르지도 console에 남기지도 않는다', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(DETAIL, async () => PRODUCT_NOT_FOUND)
+    const { result } = renderHookWithProviders(() => useProduct(1))
+    await advance(60_000)
+
+    expect(sentRequests()).toHaveLength(1)
+    expect(result.current.failure).toEqual({ kind: 'notFound' })
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
+  })
+
+  it('10초 동안 답이 없으면 실패로 보고 3번 다시 부른 뒤 실패를 건넨다', async () => {
+    handleWith(DETAIL, async () => NO_ANSWER)
+    const { result } = renderHookWithProviders(() => useProduct(1))
+    await advance(48_999)
+    expect(sentRequests()).toHaveLength(4)
+    expect(result.current.failure).toBeNull()
+
+    await advance(1)
+    expect(result.current.failure).toEqual({ kind: 'failed' })
+  })
+
+  it('저절로 하는 재조회가 실패하면 앞서 받은 값이 있어도 실패이고, reload는 받은 값을 비운다', async () => {
+    answerWith(DETAIL, productDetailAnswer(detailOf(1)))
+    const { result } = renderHookWithProviders(() => useProduct(1))
+    await advance(0)
+    handleWith(DETAIL, async () => SERVER_ERROR)
+    act(() => void result.current.refetch())
+    await advance(8_999)
+    expect(result.current.failure).toBeNull()
+    expect(result.current.data).toEqual(detailOf(1))
+    await advance(1)
+    expect(result.current.failure).toEqual({ kind: 'failed' })
+
+    act(() => result.current.reload())
+    await advance(0)
+    expect(result.current.failure).toBeNull()
+    expect(result.current.data).toBeUndefined()
+    expect(result.current.isPending).toBe(true)
   })
 })
 
 describe('useProductsByIds', () => {
-  it('상품 번호의 순서대로 상품을 건네고 상품마다 상품 상세와 같은 cache에 둔다', async () => {
+  it('상품 번호의 순서대로 상품을 건넨다', async () => {
     getProduct.mockImplementation(byId)
-    const { result, queryClient } = renderHookWithProviders(() => useProductsByIds([2, 1]))
+    const { result } = renderHookWithProviders(() => useProductsByIds([2, 1]))
     expect(result.current.isPending).toBe(true)
     expect(result.current.products).toBeUndefined()
 
@@ -194,8 +248,6 @@ describe('useProductsByIds', () => {
 
     expect(result.current.isPending).toBe(false)
     expect(result.current.products).toEqual([PRODUCT_2, PRODUCT_1])
-    expect(queryClient.getQueryData(['product', 1])).toEqual(PRODUCT_1)
-    expect(queryClient.getQueryData(['product', 2])).toEqual(PRODUCT_2)
   })
 
   it('화면을 다시 열면 앞서 받은 상품도 새로 부른다', async () => {

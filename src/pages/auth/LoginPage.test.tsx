@@ -20,7 +20,7 @@ import {
 } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, signIn, signOut } from '../../test/member'
-import { answerProductList } from '../../test/products'
+import { answerMockProducts, answerProductList } from '../../test/products'
 
 vi.mock('../../mocks/cart', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/cart')>()
@@ -65,6 +65,7 @@ beforeEach(() => {
   signOut()
   answerAsMember()
   answerProductList()
+  answerMockProducts(2)
 })
 
 afterEach(() => {

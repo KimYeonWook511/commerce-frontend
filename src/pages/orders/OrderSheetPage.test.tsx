@@ -16,6 +16,7 @@ import { startMockPayment } from '../../mocks/payments'
 import { changeMockProduct, findMockProduct, getMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { memberIdOf, signIn, signOut } from '../../test/member'
+import { answerMockProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import PaymentPage from '../payments/PaymentPage'
@@ -157,6 +158,7 @@ beforeEach(() => {
   localStorage.clear()
   for (const mock of [createOrder, getInProgressOrder, abandonOrder, startPayment, getProduct]) mock.mockReset()
   signIn(BUYER)
+  answerMockProducts(1)
 })
 
 afterEach(() => {
