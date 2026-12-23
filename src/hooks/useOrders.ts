@@ -110,6 +110,19 @@ const invalidateAfterOrderChange = (queryClient: QueryClient, email: string | nu
 }
 
 /**
+ * 응답보다 먼저 나간 목록과 주문 상세 조회의 답이 바뀐 주문을 덮지 않도록 버리고 새로 조회한다.
+ * 주문서가 쓰는 진행 중인 주문 조회는 버리지 않고 무효로만 만든다.
+ */
+export const refetchOrders = async (queryClient: QueryClient, email: string | null) => {
+  const queryKey = ordersQueryKey(email)
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: [...queryKey, 'history'] }),
+    queryClient.cancelQueries({ queryKey: [...queryKey, 'detail'] }),
+  ])
+  await queryClient.invalidateQueries({ queryKey })
+}
+
+/**
  * 결과로 화면이 쓸 값이다. 응답을 못 받았거나 `INTERNAL_ERROR`를 받은 뒤 재시도로도 답을 받지 못했으면 결과를 모르는 것이고,
  * 계약에 없는 `code`나 모양이 어긋난 응답이면 그 밖이다.
  */

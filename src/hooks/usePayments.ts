@@ -34,7 +34,7 @@ import {
   type ApprovalRecordState,
 } from '../store/paymentApprovalStore'
 import { cartQueryKey } from './useCart'
-import { ordersQueryKey } from './useOrders'
+import { refetchOrders } from './useOrders'
 
 const RETRY_LIMIT = 3
 const RETRY_DELAY_MS = 3_000
@@ -352,7 +352,7 @@ export function usePaymentApproval(paymentNumber: string, request: PaymentApprov
         outcome = classifyApprovalError(error)
       }
       const settled = settleApproval(queryClient, variables, outcome)
-      void queryClient.invalidateQueries({ queryKey: ordersQueryKey(variables.email) })
+      void refetchOrders(queryClient, variables.email)
       return settled
     },
     retry: false,
