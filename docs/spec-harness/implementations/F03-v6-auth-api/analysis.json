@@ -1,0 +1,1044 @@
+{
+  "generated_at": "2026-12-23T13:25:43+09:00",
+  "closed_at": "2026-12-23T13:32:19.453296+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "category": "요구에 시나리오 없음",
+          "location": "verification.md#플랫폼 시나리오, phases/1-main/step3.md#검증 대상",
+          "summary": "회원이 바뀌면 로그인이 필요한 화면을 새로 그린다는 P-FR-013 둘째 문장을 확인하는 시나리오·테스트·AC가 없다.",
+          "scenario": "회원 A가 취소 결과 화면을 보는 동안 다른 탭에서 A가 로그아웃하고 B가 로그인한다 -> PrivateRoute의 새로 그리기가 빠졌거나 잘못 걸린 구현도 모든 AC를 통과한다 -> B에게 A의 주문 번호와 환불 금액이 계속 보인다 (출처: 흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "spec.md P-FR-013 '열려 있는 로그인이 필요한 화면은 회원이 바뀌면 바뀐 회원의 화면으로 새로 그린다'. step3 구현 지시 5번에만 있고 어느 step의 검증 대상에도 없다. P-SCN-012는 방문 기록의 주문 상품만 본다. src/pages/orders/CancelResultPage.tsx 'const [result] = useState(received)'",
+          "same_kind": [
+            "결제 화면이 기억한 주문(src/pages/payments/PaymentPage.tsx의 shownOrder)",
+            "결제 결과 화면이 기억한 값(PaymentResultPage.tsx의 shown)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "화면 안에 값을 기억하는 화면(예: 취소 결과)에서 로그인 기록을 다른 회원으로 바꾸면 앞 회원의 값이 보이지 않는다는 P-SCN을 verification.md에 더하고 PrivateRoute를 만드는 step3의 검증 대상과 guards 테스트에 넣는다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A1",
+          "severity": "HIGH",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T1",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소 결과 화면을 보는 동안 다른 회원으로 바뀌면 앞 회원의 환불 금액이 보이지 않는 것을 Step 3의 검증 대상에 더한다",
+            "reason": "만들라는 지시는 있는데 빠뜨려도 통과하던 것이다. 확정한 verification.md의 F03-SCN-029에 이 화면을 짚은 것이라 시나리오를 새로 만들지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:67",
+                "quote": "열려 있는 로그인이 필요한 화면은 회원이 바뀌면 바뀐 회원의 화면으로 새로 그린다"
+              },
+              {
+                "source": "src/pages/orders/CancelResultPage.tsx:118",
+                "quote": "const [result] = useState(received)"
+              }
+            ],
+            "relies_on": [
+              "취소 결과 화면은 받은 응답을 화면 안에 기억한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "AC가 시나리오를 강제하지 못함",
+          "location": "phases/1-main/step1.md~step5.md#Acceptance Criteria",
+          "summary": "테스트 AC는 새 테스트 파일이 빠져도 다른 경로가 맞으면 통과한다.",
+          "scenario": "step3에서 로그인·가입·가드 테스트 파일을 만들지 않는다 -> 'npm test -- src/pages/auth src/router ...'가 기존 router·Header·ProductDetailPage 테스트만 돌리고 성공한다 -> 화면 시나리오가 확인되지 않은 채 AC가 통과한다",
+          "conditions": 1,
+          "evidence": "package.json 'vitest run'. step3 AC 첫 명령의 경로 중 src/router, Header.test.tsx, ProductDetailPage.test.tsx는 이미 있다",
+          "same_kind": [
+            "step1의 auth.test.ts와 authStore.test.ts 중 하나",
+            "step2의 session.test.ts와 client.test.ts 중 하나",
+            "step4의 AuthRoot.test.tsx",
+            "step5의 orderSheet.test.ts"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "각 step의 AC에 그 step이 새로 만드는 테스트 파일마다 test -f를 더한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A2",
+          "severity": "MEDIUM",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "id": "T2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "step마다 새로 만드는 테스트 파일이 있는지를 AC에서 확인한다",
+            "reason": "경로를 여럿 주면 하나만 맞아도 성공한다",
+            "evidence": [
+              {
+                "source": "package.json:10",
+                "quote": "\"test\": \"vitest run\""
+              }
+            ],
+            "relies_on": [
+              "구현 지시가 새 테스트 파일의 이름을 정해 두었다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "재시도 정책/끝나지 않음",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step4.md#구현 지시 2",
+          "summary": "로그아웃을 다시 보내는 방법이 정해지지 않아, TanStack Query의 재시도로 만들면 탭이 가려진 동안 멈췄다가 돌아왔을 때 늦게 나간다",
+          "scenario": "회원이 로그아웃을 눌렀는데 서버가 답하지 않는다(인프라 장애) → 다른 탭이나 앱으로 옮긴다(흐름 안의 사람 행동) → 다시 보내기가 멈춰 로그인이 서버에 남고 실패 안내도 뜨지 않는다 → 다른 탭에서 로그인된 채 계속 쓴다 → 한참 뒤 처음 탭으로 돌아오면 멈춰 있던 로그아웃이 나가 모든 탭이 로그아웃된다. loginId가 그대로라 멈춤 확인도 막지 못한다. mutationFn 안에서 직접 반복한 구현은 가려진 동안에도 정한 횟수로 끝나 결과가 다르다",
+          "conditions": 2,
+          "evidence": "step4.md 구현 지시 2 '처리하는 동안 헤더가 새로 그려져도 요청이 하나여야 한다. 결과는 성공, 결과를 모름, 멈춤 셋으로 가른다'에 다시 보내는 방법과 가려진 탭이 없다. spec.md 공통 처리 '3초 간격으로 3번 다시 보낸다 … 안 되면 로그아웃하지 못했으니'. node_modules/@tanstack/query-core/src/retryer.ts: canContinue가 focusManager.isFocused()를 요구하고 재시도 직전에 'canContinue() ? undefined : pause()'. src/hooks/usePayments.ts 주석 'TanStack Query의 재시도로 다시 부르면 탭이 가려진 동안 멈추므로 여기서 다시 부른다'. step4.md가 읽으라는 src/hooks/usePayments.ts의 useStartPayment는 mutation의 retry를 쓴다",
+          "same_kind": [
+            "data-layer.md 'hook'의 useLogout (networkMode만 정하고 가려진 탭은 정하지 않음)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "로그아웃을 다시 보내기는 탭이 가려져도 spec.md가 정한 간격과 횟수로 끝난다고 step4.md에 적고, focusManager.setFocused(false)로 가린 채 끝나는지 테스트로 확인한다",
+          "external": "확인됨",
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A3",
+          "severity": "HIGH",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "N1",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "로그아웃을 다시 보내기는 TanStack Query의 재시도를 쓰지 않고 보내는 함수 안에서 반복하며, 탭을 가린 채 끝나는 것을 테스트한다",
+            "reason": "재시도를 쓰면 탭이 가려진 동안 멈췄다가 돌아왔을 때 늦게 나간다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:77",
+                "quote": "3초 간격으로 3번 다시 보낸다. 그동안 로그인된 채로 로그아웃 버튼을 막는다"
+              },
+              {
+                "source": "src/hooks/usePayments.ts:146",
+                "quote": "실패한 조회를 TanStack Query의 재시도로 다시 부르면 탭이 가려진 동안 멈추므로 여기서 다시 부른다"
+              }
+            ],
+            "relies_on": [
+              "가려진 탭의 타이머는 늦어져도 멈추지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "경합 테스트의 빈틈",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step2.md#검증 대상",
+          "summary": "다시 보내기를 기다리는 동안 재발급 잠금을 놓는지 확인하는 테스트가 없어, 쥔 채 기다리는 구현도 통과한다",
+          "scenario": "탭 1의 재발급이 LOGIN_UNAVAILABLE을 받고 3초를 기다린다(인프라 장애) → 잘못 만든 구현은 잠금을 쥔 채 기다린다 → 회원이 탭 2로 옮겨 탭 1의 타이머가 늦춰진다(흐름 안의 사람 행동) → 서버가 돌아와도 탭 2는 잠금을 얻지 못해 로그인을 확인하지 못했다는 안내를 본다",
+          "conditions": 3,
+          "evidence": "step2.md 주의사항 '하지 마라: 다시 보내기 전에 기다리는 동안 잠금을 쥐기'에 대응하는 검증 대상이 없다. F03-SCN-014, F03-SCN-053, F03-SCN-055의 두 탭 테스트는 잠금을 쥔 채 기다려도 최종 결과가 같다. P-SCN-017은 잠금을 기다리는 쪽만 본다",
+          "same_kind": [
+            "거부된 뒤 1초를 기다리는 동안의 잠금"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "session.test.ts의 두 탭 테스트에서 한 탭이 다시 보내기를 기다리는 동안(결과를 모름 3초, 거부 1초) 다른 탭의 재발급이 먼저 나가는 것을 단언한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A4",
+          "severity": "MEDIUM",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "N2",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "한 탭이 다시 보내기를 기다리는 동안 다른 탭의 재발급이 먼저 나가는 것을 테스트한다",
+            "reason": "잠금을 쥔 채 기다려도 통과하던 것이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/adr.md:53",
+                "quote": "다시 보내기 전에 기다리는 동안에는 쥐지 않는다"
+              }
+            ],
+            "relies_on": [
+              "두 탭을 흉내 낸 테스트가 같은 잠금을 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "경합 테스트의 빈틈",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step4.md#구현 지시 1",
+          "summary": "다른 탭의 변경을 늘 storage 이벤트와 함께 흉내 내, 이벤트 없이 기록을 다시 읽어야 하는 곳이 빠져도 테스트가 통과한다",
+          "scenario": "회원이 주문 내역을 보다 같은 탭에서 다른 사이트로 간다 → 다른 탭에서 로그아웃한다 → 뒤로 가기로 돌아온다(흐름 안의 사람 행동) → pageshow에서 기록을 다시 읽는 처리가 빠졌으면 앞 회원의 주문 내역이 남을 수 있다. 테스트가 storage와 pageshow를 함께 보내면 빠진 것이 드러나지 않는다",
+          "conditions": 2,
+          "evidence": "step4.md 구현 지시 1 '다른 탭은 localStorage의 기록을 바꾸고 storage 이벤트를, 되살아난 화면은 pageshow 이벤트를 손으로 보내 흉내 낸다'에 storage 이벤트를 보내지 않는 경우가 없다. 구현 지시 3은 '숨었던 화면이 다시 보일 때'도 syncFromStorage를 부르라 하지만 흉내 내는 방법이 없다. data-layer.md '다시 보내기 전에 syncFromStorage로 보아 loginId가 바뀌었거나 기록이 없으면 멈춘다'",
+          "same_kind": [
+            "P-SCN-007 로그아웃을 다시 보내기 전에 기록을 다시 읽는 것",
+            "숨었던 화면이 다시 보일 때 기록을 다시 읽는 것"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "되살아난 화면, 다시 보인 화면, 로그아웃을 다시 보내기 직전의 테스트는 localStorage의 기록만 바꾸고 storage 이벤트는 보내지 않은 채 확인한다고 step4.md에 적는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A5",
+          "severity": "MEDIUM",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "id": "N3",
+              "severity": "MEDIUM"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "되살아난 화면, 다시 보인 화면, 로그아웃을 다시 보내기 직전은 storage 이벤트 없이 기록만 바꿔 확인한다",
+            "reason": "이벤트를 함께 보내면 기록을 다시 읽는 처리가 빠져도 드러나지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md:47",
+                "quote": "뒤로 가기로 되살아났거나 숨었던 화면이 다시 보일 때"
+              }
+            ],
+            "relies_on": [
+              "되살아난 화면은 떠나 있던 동안의 storage 이벤트를 받지 못할 수 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "상태 전이 결과 구분",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step1.md#구현 지시",
+          "summary": "continueLogin이 적용했는지만 돌려주면, 다른 회원의 재발급 응답을 적용한 경우를 reissue()가 설계의 changed가 아니라 continued로 돌려줄 수 있다",
+          "scenario": "기록은 회원 A인데 쿠키는 회원 B의 것이다 → A의 화면이 보낸 요청이 UNAUTHORIZED를 받아 재발급이 B를 돌려준다 → continueLogin이 B로 적용하고 '적용함'을 돌려줘 reissue()가 continued로 끝난다 → 다시 보내기를 고르지 않은 요청은 LoginError('changed') 대신 처음의 UNAUTHORIZED를 받는다. 보내기 직전에 회원을 다시 비교하므로 B의 것으로 처리되지는 않는다 (출처: 인프라 지연)",
+          "conditions": 2,
+          "evidence": "step1.md 구현 지시 3 '적용했는지를 돌려줘 부른 쪽이 로그인이 바뀐 것을 알 수 있게 한다' ↔ data-layer.md '재발급' 결과 표 changed '기다리는 동안 로그인이 바뀌었거나 다른 회원의 응답을 받았다', '로그인 상태' continueLogin '회원이 다르면 startLogin과 같다'",
+          "same_kind": [
+            "data-layer.md '재발급' 순서 3이 '적용되지 않았으면 changed'만 말하고 다른 회원의 응답을 적용한 경우를 말하지 않는 것"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "Step 2 구현 지시 3에 '다른 회원의 응답을 받아 적용했으면 결과는 changed다'를 더하고, 이미 있는 회원 정보가 다른 재발급 테스트에서 결과 값까지 단언한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A6",
+          "severity": "LOW",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "id": "D1",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "clarity",
+              "id": "C1",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "재발급에 다른 회원의 응답이 와서 그 회원으로 바꿨으면 결과는 changed다",
+            "reason": "확정한 결과 표가 이미 그렇게 정했고 순서의 문장과 step에 빠져 있었다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md:62",
+                "quote": "기다리는 동안 로그인이 바뀌었거나 다른 회원의 응답을 받았다"
+              }
+            ],
+            "relies_on": [
+              "requestAsMember는 어느 결과든 보내기 직전에 회원 번호를 다시 비교한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "설계와 step의 어긋남",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/data-layer.md#재발급",
+          "summary": "잠금을 응답을 적용하기 전에 푸는지 뒤에 푸는지 data-layer.md·ADR-L2와 step2.md가 다르게 적었다.",
+          "scenario": "reviewer가 step2.md대로 잠금 안에서 continueLogin을 부른 코드를 data-layer.md 순서와 대조해 어긋남으로 본다. 동작 결과는 같다",
+          "conditions": 1,
+          "evidence": "data-layer.md '재발급을 한 번 보내고 잠금을 푼다' 뒤 3단계에서 continueLogin, adr.md ADR-L2 '응답을 받을 때까지만', step2.md '답을 받아 적용할 때까지만 쥐고'",
+          "same_kind": [
+            "adr.md ADR-L2 결정 내용"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "data-layer.md와 ADR-L2의 잠금 범위를 step2.md처럼 응답을 적용할 때까지로 맞춘다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A7",
+          "severity": "LOW",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "C2",
+              "severity": "LOW"
+            },
+            {
+              "inspector": "rules",
+              "id": "R1",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "잠금은 응답을 적용한 뒤 푼다. data-layer.md와 ADR-L2를 step 2에 맞춘다",
+            "reason": "다음 탭이 늘 적용된 기록을 본다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step2.md:52",
+                "quote": "성공 응답은 잠금을 쥔 채 `continueLogin`으로 적용한다"
+              }
+            ],
+            "relies_on": [
+              "적용은 기다림 없이 바로 끝난다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "설계에 없는 파일·규칙",
+          "location": "phases/1-main/step3.md#구현 지시",
+          "summary": "step이 plan.md와 screens.md에 적히지 않은 파일 둘과 돌아갈 화면의 조건 둘을 지시한다",
+          "scenario": "나중에 plan.md의 구조 결정만 보고 돌아갈 화면을 고치려는 사람이 규칙이 모인 파일을 찾지 못한다. 구현 결과가 틀려지지는 않는다",
+          "conditions": 1,
+          "evidence": "step3.md 구현 지시 3 'src/components/auth/의 파일 하나에 모은다', '앱 안의 주소가 아니거나, 로그인·가입 화면이면 없는 것으로 본다' ↔ plan.md 구조 결정의 src/components/auth/에는 AuthRoot.tsx만 있고, screens.md 돌아갈 화면에는 'state가 없거나, 모양이 어긋나거나, 실린 회원 번호가 로그인한 회원과 다르면'만 있다",
+          "same_kind": [
+            "step1.md 구현 지시 2의 src/test/ 가짜 인증 서버. plan.md 구조 결정의 src/test/에는 member.ts만 있다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "plan.md 구조 결정에 돌아갈 화면 파일과 가짜 인증 서버를, screens.md 돌아갈 화면에 앱 밖 주소와 로그인·가입 화면이면 상품 목록으로 간다는 조건을 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A8",
+          "severity": "LOW",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R2",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "plan.md에 돌아갈 화면 파일과 가짜 인증 서버를, screens.md에 앱 밖 주소와 로그인·가입 화면을 돌아갈 화면으로 쓰지 않는 조건을 더한다",
+            "reason": "step에만 있고 설계 문서에 빠져 있었다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step3.md:55",
+                "quote": "앱 안의 주소가 아니거나, 로그인·가입 화면이면 없는 것으로 본다"
+              }
+            ],
+            "relies_on": [
+              "돌아갈 화면을 싣는 곳은 모두 앱 안의 화면을 싣는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        },
+        {
+          "category": "규칙의 일부만 옮김/내부 ID",
+          "location": "phases/1-main/step2.md#주의사항",
+          "summary": "테스트 이름·주석에 쓰지 말라는 ID 목록에 ADR 번호가 빠졌다",
+          "scenario": "developer가 session.ts의 잠금 주석에 'ADR-L2'를 쓴다 → Root Sync에서 staging 번호가 사라진다 → 주석이 가리키는 곳이 없다",
+          "conditions": 1,
+          "evidence": "CLAUDE.md 핵심 규칙 4 '코드 주석·테스트명에 spec·ADR 내부 ID(FR-### 등)를 남기지 않는다' / step2.md 주의사항은 F03-…, P-FR-…, P-SCN-…만 든다 / docs/adr/README.md '그 안의 번호는 옮길 때 사라진다'",
+          "same_kind": [
+            "step1.md 주의사항",
+            "step3.md 주의사항",
+            "step4.md 주의사항",
+            "step5.md 주의사항"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "다섯 step의 내부 ID 금지 문장에 ADR-L…을 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "id": "A9",
+          "severity": "LOW",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "id": "R3",
+              "severity": "LOW"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "주석과 테스트 이름에 쓰지 말라는 번호에 ADR 번호를 더한다",
+            "reason": "임시 ADR의 번호는 루트로 옮길 때 사라진다",
+            "evidence": [
+              {
+                "source": "CLAUDE.md:21",
+                "quote": "코드 주석·테스트명에 spec·ADR 내부 ID"
+              }
+            ],
+            "relies_on": [
+              "step 문서가 임시 ADR을 읽게 한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:25:43+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": []
+    },
+    {
+      "round": 3,
+      "kind": "닫기 전 회차",
+      "findings": [
+        {
+          "category": "충돌하는 지시",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F03-v6-auth-api/phases/1-main/step1.md#구현 지시 7, #주의사항, #Acceptance Criteria",
+          "summary": "로그인 helper가 localStorage에 login 기록을 쓰면 저장소의 키 전체를 단언하는 기존 useOrders 테스트가 실패하는데, step 1은 그 단언을 바꾸지 말라고 한다.",
+          "scenario": "구현 에이전트가 지시 7대로 helper가 store 함수로 login 기록까지 만들게 하고 useOrders.test.ts의 signIn을 바꾼다 → beforeEach의 로그인으로 localStorage에 login 키가 생긴다 → 취소 멱등 키 기록만 기대하는 단언이 실패해 npm test AC가 깨진다 → 단언 변경은 금지라 멈추거나, 구현하는 쪽마다 단언 수정·helper 약화·키 거르기로 다르게 푼다 (출처: 흐름 안의 구현 작업)",
+          "conditions": 1,
+          "evidence": "step1.md 구현 지시 7 'store의 함수로 localStorage의 기록까지 함께 만든다', 주의사항 '기존 mock 화면 테스트의 단언을 바꾸거나 지우기' 금지, AC 'npm test'. data-layer.md 'localStorage에는 항목 하나(login)'. src/hooks/useOrders.test.ts 'localStorage.clear()' 다음 줄 'signIn(BUYER)', 'const recordNames = () => Object.keys(localStorage).sort()', 'expect(Object.keys(localStorage)).toEqual([`orderCancelKey:${orderId}:${keyA}`])'",
+          "same_kind": [
+            "verification.md P-SCN-013과 step1.md·step5.md 검증 대상의 '회원 번호(와 돌아갈 화면의 모양)를 고친 것 말고는 그대로 통과한다'",
+            "src/pages/payments/PaymentResultPage.test.tsx의 테스트 중간 localStorage.clear()는 login 기록도 지운다(지시 7의 순서 맞추기 대상이며, step 4의 AuthRoot가 기록을 다시 읽으면 로그아웃으로 보일 수 있다)"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "Step 1과 P-SCN-013에, 로그인 기록이 생겨 달라지는 저장소 단언과 준비 코드는 login 항목을 빼고 비교하도록 고칠 수 있고 기대하는 동작 값은 바꾸지 않는다고 적는다.",
+          "external": null,
+          "origin": "unchanged",
+          "carried_disposition": null,
+          "id": "A10",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "id": "C3",
+              "severity": "HIGH"
+            }
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "취소 멱등 키를 확인하는 useOrders 테스트만 저장소의 키를 비교할 때 login을 빼게 하고, 기대하는 취소 멱등 키는 그대로 둔다",
+            "reason": "테스트의 로그인이 저장소에 기록을 남기면서 생긴 차이이고, 확인하려는 취소 동작은 바뀌지 않는다",
+            "evidence": [
+              {
+                "source": "src/hooks/useOrders.test.ts:1160",
+                "quote": "const recordNames = () => Object.keys(localStorage).sort()"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F03-v6-auth-api/spec.md:57",
+                "quote": "P-FR-002"
+              }
+            ],
+            "relies_on": [
+              "저장소의 키 전체를 비교하면서 로그인도 하는 기존 테스트는 useOrders.test.ts뿐이다",
+              "로그인 기록은 localStorage의 login 항목 하나다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T13:29:25+09:00",
+            "rechecked_at": "2026-12-23T13:31:47+09:00",
+            "confirmed_at": "2026-12-23T13:32:19.376330+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "kind": "이어 보기",
+      "findings": []
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "`## 검증 대상` 절이 없는 step, 어떤 요구·시나리오에도 걸리지 않는 step: 없음",
+      "F03-FR-005, F03-FR-008, F03-SC-002와 서버 판정 시나리오: spec.md와 verification.md가 서버 몫으로 적었다",
+      "P-FR-001, P-FR-012의 시나리오 없음: plan.md '복잡도·예외 기록'에 확인 방법과 까닭이 있고, P-FR-001은 검색 AC가 있다",
+      "F03-SCN-051의 화면 안내, FORBIDDEN 응답 화면, 회원이 누른 요청의 로그인 화면 이동: 요청을 보내는 화면이 아직 없어 뒤의 구현 spec에 넘겼다",
+      "verification.md의 브라우저 확인: step이 아니라 모든 step 뒤에 메인 에이전트가 한다(plan.md 'Phase 구성')",
+      "build·lint·검색 AC: 구조 확인이라 대응 시나리오를 요구하지 않는다",
+      "출시 후에야 알 수 있는 완료 기준: 없음"
+    ],
+    "domain": [
+      "미확정이거나 임의 가정으로 메운 위험영역 값: 새로 찾은 것이 없다. 거부 확인의 2초 가정은 review-design.json의 X24에서 근거와 함께 반려됐고 새 실패 시나리오가 없어 다시 열지 않는다",
+      "위험영역의 유동 표시: 유동은 P-SCN-011(로그인 응답 전에 옮긴 화면을 그대로 둠) 하나다. 틀려도 권한이나 데이터가 깨지지 않는다",
+      "식별·유일성: 회원은 memberId, 한 번의 로그인은 loginId로 가른다. step1은 startLogin마다 새 loginId를 만들고, step4는 회원 번호만으로 비교하는 것을 금지하며, step5는 memberId를 필수로 둔다. mock 화면은 서버가 다듬은 이메일로 가르고 그 이메일은 회원마다 다르다",
+      "전이 규칙과 금지 전이: 로그아웃한 로그인의 되살아남, 늦은 거부가 새 로그인을 끝냄, 결과를 모름으로 로그인이 끝남, 성공 응답 전의 로그아웃 표시, 멈춘 로그아웃의 endLogin을 step1·2·4의 지시와 주의사항이 막는다",
+      "도달할 수 없거나 빠져나올 수 없는 상태: 재발급은 횟수·응답·잠금 대기에 상한이 있어 네 결과 가운데 하나로 끝난다. 로그아웃은 가려진 탭에서도 정한 횟수로 끝나고 버튼이 다시 열린다",
+      "step 중간 상태: step1~2의 mock 로그인·로그아웃은 startLogin과 endLogin을 거쳐 기록과 loginId가 함께 바뀐다. step3 뒤 서버에 가지 않는 로그아웃은 step4가, 회원을 가리지 않는 주문 상품은 step5가 닫는다. 한 phase 안이라 사용자에게 나가지 않는다",
+      "회원이 바뀐 뒤 화면에 남는 값: 취소 결과 화면은 취소 응답을 방문 기록에서 지우고, 결제와 결제 결과 화면의 기억은 PrivateRoute가 새로 그릴 때 사라진다. 방문 기록에 남는 주문 상품은 step5가 회원 번호로 가른다",
+      "엔티티·속성 어긋남: 웹 구현이라 data-model.md와 db-schema.md가 없다. 로그인에 관해 남기는 데이터는 localStorage의 login 항목 하나이고 spec.md P-FR-004, data-layer.md, step1의 속성이 같다",
+      "이번에 고친 문장: step1 지시 3, step2 지시 3, step3의 F03-SCN-029, data-layer.md '재발급', adr.md ADR-L2에서 새 전이 문제를 찾지 못했다"
+    ],
+    "clarity": [
+      "미해소 표시와 측정 기준 없는 요구: 구현 spec 문서와 step 문서에서 실패 시나리오가 있는 것을 보지 못했다",
+      "step 순서: step 1의 임시 mock 로그인, step 3의 서버 로그인, step 4의 서버 로그아웃, step 5의 회원 번호 순서에서 아직 없는 것을 쓰는 곳은 보지 못했다",
+      "회원이 바뀔 때 취소 결과 화면 새로 그리기: 지금 CancelResultPage는 받은 응답을 방문 기록에서 바로 지우므로 새로 그리면 조회로 바뀐다. step 3 지시와 어긋나지 않는다",
+      "이전 회차 A1~A9: 결정이 step과 설계 문서에 반영돼 있어 다시 올리지 않았다",
+      "확정한 설계 결정: 새 실패 시나리오가 없어 다시 열지 않았다",
+      "CRITICAL·HIGH가 아닌 것: 닫기 전 회차라 올리지 않았다"
+    ],
+    "concurrency": [
+      "같은 자원을 동시에 갱신: 로그인 기록은 localStorage의 login 항목 하나이고, continueLogin과 재발급 거부의 endLogin이 적용 직전에 loginId를 다시 읽어 비교한다. 재발급은 잠금 안에서 하나씩 보내고 적용한 뒤 푼다. step1.md와 step2.md의 F03-SCN-047, F03-SCN-014가 확인한다",
+      "경합을 재현하지 않는 AC: step2.md가 같은 localStorage, 같은 잠금, 쿠키를 기억하는 가짜 서버로 두 탭을 흉내 내고 잠금을 빼면 거부되는 것까지 단언한다. 실제 navigator.locks는 step4.md의 연결 테스트와 verification.md의 탭 다섯 브라우저 확인이 본다",
+      "잠금·재시도가 끝나지 않음: 재발급은 횟수, 응답, 잠금 대기에 모두 상한이 있고 다시 보내기를 기다리는 동안 잠금을 쥐지 않는다. 로그아웃은 보내는 함수 안에서 반복해 탭이 가려져도 끝난다",
+      "로그아웃과 재발급이 겹침: 어느 순서로 처리돼도 서버의 로그인이 끝나고, 늦은 재발급 성공은 기록이 없어 적용되지 않는다",
+      "로그아웃의 응답을 잃음: 로그아웃은 멱등이라 다시 보내면 성공을 받는다. 끝내 실패로 보였어도 다음 재발급이 거부돼 화면이 맞춰진다",
+      "재발급이 받아들여졌는데 응답을 잃음: 다시 보낸 것이 거부돼 로그인이 끝난다. upstream/spec.md Edge Cases의 '다시 로그인해야 하는 경우'이고 F03-SCN-044가 확인한다",
+      "가입·로그인의 응답을 잃음: 저절로 다시 보내지 않고 결과를 단정하지 않는다. F03-SCN-038, F03-SCN-054가 확인한다",
+      "로그인 응답 전에 화면을 떠났다가 다시 로그인함: 마지막에 온 성공 응답이 쿠키와 기록을 함께 바꾼다",
+      "연달아 누름: 로그인·가입은 step3.md, 로그아웃은 step4.md의 P-SCN-008이 요청이 하나인지 확인한다",
+      "회원의 요청이 바뀐 회원의 것으로 나감: 처음과 다시가 보내기 직전에 같은 확인을 거치고 확인한 뒤의 토큰을 싣는다. F03-SCN-030이 확인한다",
+      "거부 확인 2초보다 늦게 온 성공 응답: review-design.json의 X24에서 근거와 함께 반려됐고 새 실패 시나리오가 없다",
+      "외부 호출과 데이터베이스 트랜잭션 경계: 웹에는 데이터베이스와 트랜잭션이 없다",
+      "회원의 요청의 타임아웃: data-layer.md가 그 기능을 서버에 연결할 때 정한다고 적었고 이번 범위에 보내는 화면이 없다",
+      "억지 상황이라 올리지 않음: 두 탭에서 동시에 로그인·가입·로그아웃을 누르는 것, 로그아웃의 응답을 기다리는 몇 초 사이 로그인이 끝나 곧바로 다른 회원으로 로그인하는 것, 재발급을 기다리는 사이 다른 탭에서 로그아웃하고 다시 로그인하는 것"
+    ],
+    "rules": [
+      "핵심 산출물 누락: spec.md, plan.md, verification.md와 step 1~5가 모두 있다",
+      "지시한 파일의 존재: step이 가리키는 지금 코드 파일과 루트 ADR이 모두 있다. 없는 것은 이 작업이 새로 만드는 파일뿐이다",
+      "플랫폼 독립 레이어: 지금 src/api·src/hooks·src/store에 window·document·navigator가 없고 다섯 step이 금지하며 AC의 검색으로 확인한다. 브라우저 이벤트와 navigator.locks는 src/components/auth에서 다룬다. localStorage는 정해진 store 세 파일에서만 쓴다",
+      "API 호출 규칙: 화면은 useLogin·useSignup·useLogout·useRestoreLogin으로만 요청을 보낸다. AuthRoot가 setReissueLock과 syncFromStorage를 부르는 것은 API 호출이 아니다",
+      "상태 관리 규칙: 로그인 상태는 Zustand, 가입·로그인·로그아웃은 TanStack Query mutation이다. 폼은 지금 화면이 React Hook Form을 쓰고 step이 다른 방식을 지시하지 않는다",
+      "API를 연결할 때 화면 코드를 고치지 않는다는 규칙: 앞 설계 검사에서 사용자가 확정한 예외가 plan.md '복잡도·예외 기록'에 있고 step 3·4·5가 고치는 화면이 그 범위 안이다",
+      "mock 규칙: mock 로그인은 step 3·4가 지운다. src/mocks의 테스트 아닌 파일은 고치지 못하게 하고 AC의 git diff로 확인한다. src/mocks/payments.test.ts의 'mock-token'은 step 1 지시 7이 바꾸는 대상이다",
+      "쓰이지 않는 코드: src/api/admin.ts를 가져오는 파일이 없어 지워도 된다. requestAsMember를 먼저 만드는 이유는 plan.md에 있다",
+      "공통 처리와 기록: 다섯 step이 common-handling-checks.md를 먼저 읽고 따를 때마다 적게 하며, 멈출지는 common-handling.md의 표를 따르게 한다",
+      "테스트 규칙: 새 테스트를 대상 옆의 *.test.ts(x)에 두고 도우미는 src/test에 둔다",
+      "커밋 단위: step 하나에 목적이 여럿인 곳(step 1의 admin.ts 삭제, step 3의 권한 없음 화면)이 있지만 커밋을 나누지 못하게 하는 지시는 없고 commit_rule_docs가 commit.md를 가리킨다",
+      "루트 문서와 ADR: 다섯 step이 architecture.md·conventions·adr를 고치지 못하게 해 Root Sync에서 한 번에 고친다는 규칙과 맞다. 대체할 루트 ADR 둘이 adr.md에 적혀 있다",
+      "금전 안전 원칙: UNAUTHORIZED를 받은 요청을 기본으로 다시 보내지 못하게 하고, 멱등 키와 다시 보내는 규칙은 고치지 못하게 한다",
+      "계약 밖의 상대 동작에 기댐: step이 새로 기대는 것은 없다. 거부 뒤 2초의 가정은 review-design.json의 X24에서 근거와 함께 반려됐고 새 실패 시나리오가 없다",
+      "규칙 문서끼리 어긋남: 이번 step에 닿는 새 어긋남은 찾지 못했다. Clarifications 근거의 줄 번호는 review-design.json의 X25에서 기록만 남기기로 했다",
+      "이번 회차는 CRITICAL·HIGH만 올리므로 MEDIUM 이하는 따로 찾아 적지 않았다"
+    ],
+    "access": [
+      "호출 주체·신원 확인이 비어 있는 엔드포인트: 없다. 가입·로그인은 로그인하기 전에 쓰는 기능이라 계약이 '누구나'로 정했다. 재발급·로그아웃은 쿠키의 refresh token, 로그인이 필요한 요청은 Bearer 토큰으로 확인한다",
+      "식별자만 알면 남의 데이터가 보이는 경로, 목록·검색의 소유자 거르기: 이번 범위에 회원의 데이터를 서버에서 조회하는 화면이 없다. mock 화면은 이메일로 회원을 가르고 query key에도 이메일이 들어 있다. 소유 확인은 서버와 뒤의 구현 spec의 몫이다",
+      "상태를 바꾸는 요청이 다른 회원의 것으로 나감: requestAsMember가 처음과 다시 보내기 직전에 같은 함수로 회원 번호를 비교하고 확인한 뒤의 토큰을 싣는다(Step 2 지시 4). 재발급에 다른 회원의 응답이 오면 changed로 끝난다(Step 2 지시 3)",
+      "화면 안에 남은 앞 회원의 값: PrivateRoute와 AdminRoute가 회원 번호가 바뀌면 새로 그리고(Step 3 지시 5), 취소 결과 화면으로 확인한다. 취소 응답은 열자마자 방문 기록에서 지워져 새로 그려도 되살아나지 않는다",
+      "회원이 바뀐 뒤 늦게 온 취소 응답: useCancelOrder의 bySignedInMember가 보낸 회원이 지금도 로그인해 있을 때만 결과를 알리게 한다",
+      "방문 기록에 남은 앞 회원의 주문 상품: 회원 번호가 없거나 지금 회원과 다르면 null이다(Step 5 지시 2). 돌아갈 화면에 회원 번호가 실리지 않은 경우도 이 검사가 막는다",
+      "돌아갈 화면으로 다른 사이트에 보내기: 값이 방문 기록의 state에만 있고 앱 안의 주소가 아니면 버린다(Step 3 지시 3). 설치된 react-router 7.15.1의 resolvePath가 removeDoubleSlashes로 겹친 빗금을 줄이는 것을 확인했다",
+      "console로 새는 토큰·비밀번호·이메일: 인증 요청의 axios 오류는 AuthError로 바뀌고 cause로도 달지 않는다(Step 1 지시 4). 그 밖의 오류는 logError가 stack만 남기고 App.tsx가 React Router의 기록을 막는다",
+      "저장소와 방문 기록에 남는 개인정보: 저장소에는 회원 번호·이메일·역할·로그인 구분 값만 두고 로그아웃하면 지운다. 회원만 생긴 가입 뒤의 이메일은 로그인 화면을 열자마자 지운다",
+      "관리자 화면의 가림: 로그인하지 않았으면 로그인 화면, 운영자가 아니면 ForbiddenPage이고 내용은 그리지 않는다. FORBIDDEN 응답 화면은 관리자 화면을 만드는 구현 spec이 맡는다",
+      "환경 전제 밖: 1 — 사용자가 localStorage의 역할을 직접 고쳐 관리자 화면을 여는 것. 관리자 화면은 빈 화면이고 기능은 서버가 막는다",
+      "존재 여부가 새는 응답: 가입의 거부로 가입 여부를 알 수 있는 것은 upstream/spec.md Edge Cases가 받아들였고, 로그인은 없는 이메일과 틀린 비밀번호를 같은 문구로 보인다",
+      "응답의 필요 없는 필드: 응답 필드는 계약의 몫이고, 웹은 쓰지 않는 username을 저장하지 않는다",
+      "확정한 설계 결정(review-design.json)과 첫 회차의 처리(analysis.json): 다시 열 새 실패 시나리오가 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F03-FR-001",
+      "scenarios": [
+        "F03-SCN-001"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-002",
+      "scenarios": [
+        "F03-SCN-006",
+        "F03-SCN-061"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-003",
+      "scenarios": [
+        "F03-SCN-048",
+        "F03-SCN-060"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-004",
+      "scenarios": [
+        "F03-SCN-006",
+        "F03-SCN-048",
+        "F03-SCN-056",
+        "F03-SCN-060",
+        "F03-SCN-062"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-005",
+      "scenarios": [],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F03-FR-006",
+      "scenarios": [
+        "F03-SCN-001",
+        "F03-SCN-006",
+        "F03-SCN-008",
+        "F03-SCN-009",
+        "P-SCN-002",
+        "P-SCN-015"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-007",
+      "scenarios": [
+        "F03-SCN-014",
+        "F03-SCN-015",
+        "F03-SCN-044",
+        "F03-SCN-053",
+        "F03-SCN-055",
+        "F03-SCN-057"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-008",
+      "scenarios": [],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F03-FR-009",
+      "scenarios": [
+        "F03-SCN-014",
+        "F03-SCN-019",
+        "F03-SCN-020",
+        "F03-SCN-021",
+        "F03-SCN-044",
+        "F03-SCN-055",
+        "F03-SCN-057",
+        "P-SCN-010"
+      ],
+      "steps": [
+        "step2",
+        "step3",
+        "step4",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-010",
+      "scenarios": [
+        "F03-SCN-022",
+        "F03-SCN-027",
+        "F03-SCN-052"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-011",
+      "scenarios": [
+        "F03-SCN-028",
+        "F03-SCN-029",
+        "F03-SCN-030",
+        "F03-SCN-031",
+        "F03-SCN-046",
+        "F03-SCN-047",
+        "P-SCN-007",
+        "P-SCN-019"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step4",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-012",
+      "scenarios": [
+        "F03-SCN-063"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "화면 부분"
+    },
+    {
+      "key": "F03-FR-014",
+      "scenarios": [
+        "F03-SCN-037",
+        "F03-SCN-038"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-015",
+      "scenarios": [
+        "F03-SCN-039",
+        "F03-SCN-044",
+        "F03-SCN-051",
+        "F03-SCN-054"
+      ],
+      "steps": [
+        "step2",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-016",
+      "scenarios": [
+        "F03-SCN-009",
+        "F03-SCN-040",
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-017",
+      "scenarios": [
+        "F03-SCN-045"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-FR-018",
+      "scenarios": [
+        "F03-SCN-044",
+        "F03-SCN-050",
+        "F03-SCN-051",
+        "F03-SCN-052",
+        "F03-SCN-053"
+      ],
+      "steps": [
+        "step2",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-SC-001",
+      "scenarios": [
+        "F03-SCN-001",
+        "F03-SCN-006",
+        "F03-SCN-022"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-SC-002",
+      "scenarios": [],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F03-SC-003",
+      "scenarios": [
+        "F03-SCN-014",
+        "F03-SCN-015",
+        "F03-SCN-019",
+        "F03-SCN-020",
+        "F03-SCN-039",
+        "F03-SCN-051",
+        "F03-SCN-053",
+        "F03-SCN-057"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F03-SC-004",
+      "scenarios": [
+        "F03-SCN-022",
+        "F03-SCN-052"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": "판정은 서버, 화면 쪽만"
+    },
+    {
+      "key": "F03-SC-005",
+      "scenarios": [
+        "F03-SCN-061"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "판정은 서버, 화면 쪽만"
+    },
+    {
+      "key": "F03-SC-006",
+      "scenarios": [
+        "F03-SCN-001",
+        "F03-SCN-063"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "화면 부분"
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": "검색 AC로 확인"
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-013"
+      ],
+      "steps": [
+        "step1",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-014"
+      ],
+      "steps": [
+        "step4",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-001",
+        "P-SCN-016"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "P-SCN-003"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "P-SCN-004",
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [
+        "P-SCN-006",
+        "F03-SCN-021",
+        "F03-SCN-057"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-008",
+      "scenarios": [
+        "F03-SCN-037"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-009",
+      "scenarios": [
+        "F03-SCN-050",
+        "F03-SCN-054"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-010",
+      "scenarios": [
+        "P-SCN-009"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-011",
+      "scenarios": [
+        "P-SCN-006",
+        "P-SCN-008",
+        "P-SCN-017"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-012",
+      "scenarios": [],
+      "steps": [],
+      "note": "작업 규칙"
+    },
+    {
+      "key": "P-FR-013",
+      "scenarios": [
+        "P-SCN-012",
+        "F03-SCN-029"
+      ],
+      "steps": [
+        "step3",
+        "step5"
+      ],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "ba554f7cb5c7",
+    "verification.md": "6ffddf9e5150",
+    "plan.md": "eae58b0890fe",
+    "adr.md": "63c59e868218",
+    "screens.md": "2515ddc6a74b",
+    "data-layer.md": "feb30e78c12f",
+    "phases/1-main/step1.md": "2a7747502bce",
+    "phases/1-main/step2.md": "959a14bc44cf",
+    "phases/1-main/step3.md": "598bbe9d2374",
+    "phases/1-main/step4.md": "9f54321d296f",
+    "phases/1-main/step5.md": "7da232382e5d",
+    "upstream/contract.md": "32fccd2c3b32",
+    "upstream/glossary.md": "60ab83bbe44c",
+    "upstream/interview.md": "1f4e196f256a",
+    "upstream/openapi.yaml": "f1409d22aff3",
+    "upstream/scenarios.md": "195c0a05d33c",
+    "upstream/spec.md": "412fd0644c94"
+  },
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "phases/1-main/step5.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-23T13:32:19.437715+09:00"
+  }
+}

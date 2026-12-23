@@ -1,0 +1,18 @@
+{
+  "feature": "F03",
+  "version": "F03-v6",
+  "folder": "features/F03-member",
+  "source": {
+    "commit": "ac26b5bb0681e15705754990174cc3959344ef64",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "32fccd2c3b32",
+    "glossary.md": "60ab83bbe44c",
+    "interview.md": "1f4e196f256a",
+    "openapi.yaml": "f1409d22aff3",
+    "scenarios.md": "195c0a05d33c",
+    "spec.md": "412fd0644c94"
+  },
+  "imported_at": "2026-12-23T02:05:41.909614+09:00"
+}
