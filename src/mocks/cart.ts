@@ -9,7 +9,6 @@ import {
   type CartItemCount,
   type CartItemQuantityRequest,
 } from '../api/cart'
-import { settleMockOrders } from './orders'
 import { type MockProduct, findMockProduct } from './products'
 
 /** 서로 다른 상품이 이만큼 담겼으면 가득 찼다. */
@@ -66,7 +65,6 @@ const toCartItem = ({ productId, quantity }: MockCartLine): CartItem => {
 
 /** 늦게 담은 것부터 돌려준다. 로그인 확인은 mock에서 하지 않는다. */
 export async function getMockCart(email: string): Promise<Cart> {
-  settleMockOrders()
   const items = linesOf(email).map(toCartItem).reverse()
   return { items, itemCount: items.length }
 }
@@ -79,7 +77,6 @@ export async function addMockCartItem(
   email: string,
   { productId, quantity }: CartItemAddRequest,
 ): Promise<CartItemChange> {
-  settleMockOrders()
   if (!isPositiveInteger(productId) || !Number.isInteger(quantity)) throw new CartError('INVALID_REQUEST')
   if (isOutOfRange(quantity)) throw new CartError('CART_QUANTITY_OUT_OF_RANGE')
   const product = findMockProduct(productId)
@@ -121,16 +118,4 @@ export async function removeMockCartItems(email: string, productIds: readonly nu
   const rest = linesOf(email).filter(({ productId }) => !productIds.includes(productId))
   cartsByMember.set(email, rest)
   return { itemCount: rest.length }
-}
-
-/** 결제가 완료된 주문의 품목을 주문 수량만큼 뺀다. 장바구니 수량이 주문 수량 이하면 그 상품이 없어진다. */
-export function subtractOrderedItems(email: string, orderedItems: readonly MockCartLine[]): void {
-  const rest = linesOf(email).map(({ productId, quantity }) => {
-    const ordered = orderedItems.find((i) => i.productId === productId)
-    return { productId, quantity: quantity - (ordered?.quantity ?? 0) }
-  })
-  cartsByMember.set(
-    email,
-    rest.filter(({ quantity }) => quantity > 0),
-  )
 }

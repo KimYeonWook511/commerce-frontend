@@ -1,0 +1,153 @@
+{
+  "spec": "F01-v5-payment-api",
+  "exported_at": "2026-12-23T23:06:18.930364+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-23T22:21:18.128637+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "payment-api-and-record",
+          "status": "completed",
+          "summary": "`src/api/payments.ts`에 `startPayment`·`approvePayment`·`getPayment`를 추가하고 `LoginError`를 `notProcessed`로 분류하며, `paymentApprovalStore.ts`에 `NOT_PROCESSED`·`markNotProcessed`·`clearToSendOfOrder(orderId)`와 `markToSend(paymentNumber, orderId)`를 두고 `settleApproval`이 전이표대로 기록한다. hook은 아직 mock을 부른다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T21:47:02.664219+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "공통 처리를 새로 따른 예외는 없어 common-handling-checks.md는 그대로다. `isResultUnknown`은 바꾸지 않아, 기록이 `NOT_PROCESSED`여도 주소에 결제 키가 있으면 아직 결과를 모름으로 보인다(step 3이 바꿀 부분이고, 지금 mock은 `LoginError`를 던지지 않아 화면에 나타나지 않는다). `markToSend`의 인자가 늘어 `useOrders.test.ts`, `PaymentPage.test.tsx`, `PaymentResultPage.test.tsx`의 호출과 기대값도 고…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "toss-payment-window",
+          "status": "completed",
+          "summary": "`src/components/payment/tossPaymentWindow.ts`에 `hasTossClientKey()`와 `openTossPaymentWindow(request, { onOpened, onClosed })`(닫는 함수를 돌려주고, `onClosed`는 `CANCELED`·`OPEN_FAILED`·`REQUEST_FAILED`+`code`를 알린다)를, `authFailure.ts`에 `authFailureMessage(code)`를 두고, `orderNameOf`가 100자 이하로 줄이며, `vite.config.ts`가 결제 키를 검사한다. 화면은 아직 mock 결제창을 쓴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T21:51:56.767025+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "설계에 없어 정한 것 셋. (1) SDK 오류에 `code`가 없으면 `UNKNOWN`으로 알려 ’그 밖’ 안내가 보이게 했다. (2) 여는 데 실패하면 `clearTossPayments()`로 SDK를 비우고, 10초 안에 없어지지 않은 앞 결제창은 다음 시도가 기다리지 않는다. (3) 상품 이름이 100자를 넘으면 끝을 잘라 ’외 N건’이 잘릴 수 있다. 공통 처리를 새로 따른 것은 없어 `common-handling-checks.md`는 그대로다. 실제 결제창은 열어 보지 않았고 SDK를 가짜로 바꾼 테스트로만 확인했다. `a…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "payment-hooks-to-server",
+          "status": "completed",
+          "summary": "`useStartPayment`·`usePayment`·`usePaymentApproval`이 `src/api/payments.ts`로 서버를 부르고, 결제 결과 화면이 `NOT_PROCESSED` 기록을 처리되지 않음(`notProcessed`)으로 보이며 확인하는 중에도 주문 내역 링크를 둔다. `src/test/orders.ts`에 `answerMockPayments`·`startRequests`·`approveRequests`·`paymentRequests` 등 결제 도우미가 있고, 결제창은 아직 mock이다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T22:01:08.163718+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 새로 따른 공통 처리는 없다. (1) hook이 더는 쓰지 않는 `classifyApprovalData`와 그 단위 테스트를 `src/api/payments.ts`·`payments.test.ts`에서 지웠다. 응답 모양 검사는 `approvePayment`와 `classifyApprovalError` 테스트가 확인한다. (2) `screens.md`대로 확인하는 중에 주문 내역 링크를 더해, 링크가 없다고 확인하던 기존 화면 테스트의 단언 하나를 있다로 바꿨다. (3) 가짜 서버의 요청에는 회원을 가를 값이 없어, …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "open-toss-window",
+          "status": "completed",
+          "summary": "주문서·결제 화면·결제 결과 화면이 `usePaymentStarter`(`start`·`phase`·`rejectedCode`·`notice`, 인자 `initialNotice`)로 토스페이먼츠 결제창을 열고, 결제 화면이 `failUrl`의 `code`로 안내와 `TO_SEND` 정리를 하며, 결제 결과 화면이 결제사가 붙인 값을 주소에서 모두 빼고 다시 주문하기를 보이지 않고, 두 화면이 `useRestoreCount`로 새로 그려진다. `MockCheckout`·`useMockCheckout`·`parseReorderState`·`PaymentResultState`는 없다. 테스트 도우미는 `src/test/tossSdk.ts`(가짜 SDK, `leavePage`), `src/test/history.ts`(방문 기록 추적), `src/test/app.tsx`의 `returnFromPg`이고, 화면 테스트는 아직 `src/mocks/payments.ts`의 `createMockPaymentKey`를 쓴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T22:11:19.415144+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "공통 처리를 새로 따른 예외와 ADR 충돌은 없다. 지운 테스트: 결제 결과 화면의 다시 주문하기와 state의 `reorder`를 보던 테스트, mock 결제창의 경우 목록 테스트(화면에서 없어진 동작). 재발급 답이 오지 않는 router 테스트 둘은 돌아온 페이지에 access token이 없어 그 재발급 한 번에만 답하게 준비 코드를 바꿨다. 실제 결제창과 브라우저 뒤로 가기는 확인하지 않았다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "remove-connected-mocks",
+          "status": "completed",
+          "summary": "src/mocks/payments.ts와 주문 생성·진행 중인 주문·포기·만료·장바구니 빼기 mock이 없고, src/mocks/orders.ts는 처음부터 있는 주문의 내역·상세·취소와 주문을 더하는 addMockOrder만 갖는다. src/test/orders.ts는 스스로 상태를 갖는 가짜 서버(runOrderServer, placeOrder, startPaymentOf, cancelOrder, paymentKeyFor(outcome), approveInServer 등)이고 주문·결제 화면 테스트가 모두 이것으로 돈다. 완료 뒤 장바구니에서 빼는 요청이 나가지 않는 테스트를 더했다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T22:21:12.775582+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "(1) 재고 단언 삭제: 가짜 서버와 남은 주문 mock은 재고를 다루지 않는다. 그래서 기존 화면·hook 테스트의 재고 수량 단언(화면에 보이지 않는 mock 내부 값)을 지우고 제목의 ’재고’도 고쳤다. OrderSheetPage·PaymentPage·router의 상당수는 주문 수나 주문 상태 단언으로 바꿨다. 주문이 만들어지지 않는 경우 몇 곳과 OrdersPage·OrderDetailPage·useOrders의 취소 테스트는 대체 없이 지웠고, 거기에 원래 있던 환불 1건 단언은 남아 있다. ’앞 주문이 마지막 재고를 가…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

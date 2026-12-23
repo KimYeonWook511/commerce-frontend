@@ -12,11 +12,11 @@ import {
   getMockCart,
   resetMockCarts,
 } from '../../mocks/cart'
-import { createMockOrder } from '../../mocks/orders'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import { advance, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
+import { createRequests } from '../../test/orders'
 import {
   PRODUCT_NOT_FOUND,
   answerMockProducts,
@@ -28,11 +28,6 @@ import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
 import ErrorPage from '../ErrorPage'
 import ProductDetailPage from './ProductDetailPage'
-
-vi.mock('../../mocks/orders', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/orders')>()
-  return { ...actual, createMockOrder: vi.fn(actual.createMockOrder) }
-})
 
 vi.mock('../../mocks/cart', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/cart')>()
@@ -102,7 +97,6 @@ const quantity = () => screen.getByRole('button', { name: '수량 늘리기' }).
 beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
-  vi.mocked(createMockOrder).mockReset()
   vi.mocked(getMockCart).mockReset()
   vi.mocked(addMockCartItem).mockReset()
   vi.mocked(changeMockCartItemQuantity).mockReset()
@@ -231,7 +225,7 @@ describe('ProductDetailPage', () => {
       memberId: memberIdOf('buyer@example.com'),
     })
     expect(screen.getByText('주문서 화면')).toBeTruthy()
-    expect(createMockOrder).not.toHaveBeenCalled()
+    expect(createRequests()).toHaveLength(0)
   })
 
   it('로그인하지 않았으면 주문하기가 로그인 화면으로 간다', async () => {
@@ -245,7 +239,7 @@ describe('ProductDetailPage', () => {
     expect(router.state.location.state).toEqual({
       returnTo: { pathname: '/products/1', search: '', hash: '', state: null },
     })
-    expect(createMockOrder).not.toHaveBeenCalled()
+    expect(createRequests()).toHaveLength(0)
   })
 
   it.each([

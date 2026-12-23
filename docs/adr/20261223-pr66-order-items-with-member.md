@@ -1,6 +1,6 @@
 # 주문서의 상품·수량·주문 경로는 고른 회원의 회원 번호와 함께 브라우저 방문 기록의 state에 둔다
 
-- Status: accepted
+- Status: superseded by [20261223-pr69-order-items-not-in-payment-result](20261223-pr69-order-items-not-in-payment-result.md)
 - Date: 2026-12-23
 
 ## Context

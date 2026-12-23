@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.100.10",
+    "@tosspayments/tosspayments-sdk": "^2.11.0",
     "axios": "^1.16.1",
     "framer-motion": "^12.38.0",
     "react": "^19.2.6",

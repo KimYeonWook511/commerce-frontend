@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '../store/authStore'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
+import { loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
   ORDER_ERROR_CODES,
   OrderError,
+  abandonOrder,
   classifyOrderError,
+  createOrder,
+  getInProgressOrder,
   parseAbandonedOrder,
   parseCreatedOrder,
   parseInProgressOrder,
@@ -10,6 +16,7 @@ import {
   parseOrderHistoryDetail,
   parseOrderHistoryPage,
   toCancelFailure,
+  type CreateOrderRequest,
 } from './orders'
 
 const HISTORY_ENTRY = {
@@ -484,5 +491,378 @@ describe('parseAbandonedOrder', () => {
     ['본문이 없음', null],
   ])('%s이면 모양이 어긋난 응답으로 보고 null을 돌려준다', (_, data) => {
     expect(parseAbandonedOrder(data, 7)).toBeNull()
+  })
+})
+
+describe('서버로 보내는 주문 요청', () => {
+  const BUYER = 'buyer@example.com'
+  const OTHER = 'other@example.com'
+  const BUYER_ID = memberIdOf(BUYER)
+  const ORDER_KEY = 'order-key-1'
+  const REISSUE = '/auth/reissue'
+  const CREATE_BODY: CreateOrderRequest = {
+    items: [
+      { productId: 1, quantity: 2 },
+      { productId: 5, quantity: 1 },
+    ],
+    expectedAmount: 45000,
+    orderSource: 'CART',
+  }
+  const CREATED = { orderId: 7, totalPrice: 45000, status: 'INIT' }
+  const ABANDONED = { orderId: 7, status: 'CANCELED' }
+
+  type SendOptions = Parameters<typeof abandonOrder>[2]
+  const REQUESTS = {
+    '주문 생성': {
+      method: 'POST',
+      path: '/orders',
+      status: 201,
+      data: CREATED,
+      result: CREATED,
+      send: (options?: SendOptions): Promise<unknown> => createOrder(BUYER_ID, CREATE_BODY, ORDER_KEY, options),
+    },
+    '진행 중인 주문 조회': {
+      method: 'GET',
+      path: '/orders/in-progress',
+      status: 200,
+      data: { order: IN_PROGRESS_ORDER },
+      result: IN_PROGRESS_ORDER,
+      send: (): Promise<unknown> => getInProgressOrder(BUYER_ID),
+    },
+    '기존 주문 포기': {
+      method: 'POST',
+      path: '/orders/7/abandon',
+      status: 200,
+      data: ABANDONED,
+      result: ABANDONED,
+      send: (options?: SendOptions): Promise<unknown> => abandonOrder(BUYER_ID, 7, options),
+    },
+  }
+  type RequestName = keyof typeof REQUESTS
+  const REQUEST_NAMES = Object.keys(REQUESTS) as RequestName[]
+
+  const succeed = (status: number, data: unknown): Answer => ({
+    status,
+    body: { code: 'SUCCESS', message: '성공', data },
+  })
+  const successOf = (name: RequestName) => succeed(REQUESTS[name].status, REQUESTS[name].data)
+  const fail = (status: number, code: unknown, data: unknown = null): Answer => ({
+    status,
+    body: { code, message: 'secret-message', data },
+  })
+  const UNAUTHORIZED = fail(401, 'UNAUTHORIZED')
+
+  const reissueAnswer = (email: string, accessToken: string): Answer => {
+    const answer = loginAnswer(email)
+    if (answer === NO_ANSWER) throw new Error('로그인 응답이 없습니다')
+    const body = answer.body as { data: object }
+    return { ...answer, body: { ...body, data: { ...body.data, accessToken } } }
+  }
+  const REISSUED = reissueAnswer(BUYER, 'reissued-access-token')
+
+  const expireAccessToken = () => useAuthStore.setState({ accessTokenExpiresAt: 0 })
+
+  const sentPaths = () => sentRequests().map(({ url }) => url.replace(import.meta.env.VITE_API_BASE_URL ?? '', ''))
+
+  const errorOf = async (request: Promise<unknown>): Promise<Error> => {
+    const error = await request.then(
+      () => null,
+      (reason: unknown) => reason,
+    )
+    if (!(error instanceof Error)) throw new Error('오류로 끝나지 않았습니다')
+    return error
+  }
+
+  /** 정한 답을 차례로 받은 요청의 오류 */
+  const errorFrom = (name: RequestName, ...answers: Answer[]) => {
+    answerWith(REQUESTS[name].path, ...answers)
+    return errorOf(REQUESTS[name].send())
+  }
+
+  const ownValues = (error: Error) => JSON.stringify(error, Object.getOwnPropertyNames(error))
+
+  beforeEach(() => {
+    localStorage.clear()
+    signIn(BUYER)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    signOut()
+  })
+
+  describe('보내고 받는 것', () => {
+    it('주문 생성은 상품·수량, 본 금액, 주문 경로와 주문 멱등 키를 싣고 만들어진 주문을 돌려준다', async () => {
+      answerWith('/orders', succeed(201, { ...CREATED, extra: '모르는 값' }))
+
+      await expect(createOrder(BUYER_ID, CREATE_BODY, ORDER_KEY)).resolves.toEqual(CREATED)
+      expect(sentPaths()).toEqual(['/orders'])
+      expect(sentRequests()[0]).toMatchObject({
+        method: 'POST',
+        headers: { authorization: 'Bearer test-access-token', 'idempotency-key': ORDER_KEY },
+      })
+      expect(sentRequests()[0].body).toEqual(CREATE_BODY)
+    })
+
+    it('진행 중인 주문의 계약 항목만 돌려주고, 확인 중인 결제가 없으면 결제 번호도 없다', async () => {
+      answerWith('/orders/in-progress', succeed(200, { order: { ...IN_PROGRESS_ORDER, extra: '모르는 값' } }))
+      const order = await getInProgressOrder(BUYER_ID)
+
+      expect(order).toEqual(IN_PROGRESS_ORDER)
+      expect(order).not.toHaveProperty('pendingPaymentNumber')
+      expect(sentPaths()).toEqual(['/orders/in-progress'])
+      expect(sentRequests()[0]).toMatchObject({ method: 'GET', headers: { authorization: 'Bearer test-access-token' } })
+    })
+
+    it('결제를 확인 중인 주문이면 확인 중인 결제 번호도 돌려준다', async () => {
+      const order = { ...IN_PROGRESS_ORDER, pendingPaymentNumber: 'pay_123456' }
+      answerWith('/orders/in-progress', succeed(200, { order }))
+
+      await expect(getInProgressOrder(BUYER_ID)).resolves.toEqual(order)
+    })
+
+    it('order가 null이면 진행 중인 주문이 없는 것이다', async () => {
+      answerWith('/orders/in-progress', succeed(200, { order: null }))
+
+      await expect(getInProgressOrder(BUYER_ID)).resolves.toBeNull()
+    })
+
+    it('포기는 멱등 키와 본문 없이 주문 번호로 보내고 취소된 주문을 돌려준다', async () => {
+      answerWith('/orders/7/abandon', succeed(200, ABANDONED))
+
+      await expect(abandonOrder(BUYER_ID, 7)).resolves.toEqual(ABANDONED)
+      expect(sentPaths()).toEqual(['/orders/7/abandon'])
+      const [request] = sentRequests()
+      expect(request).toMatchObject({ method: 'POST', headers: { authorization: 'Bearer test-access-token' } })
+      expect(request.body).toBeUndefined()
+      expect(Object.keys(request.headers)).not.toContain('idempotency-key')
+    })
+  })
+
+  describe('로그인이 필요하다는 응답', () => {
+    it.each(REQUEST_NAMES)('%s은 재발급 뒤 같은 내용으로 한 번만 다시 나간다', async (name) => {
+      const { path, result, send } = REQUESTS[name]
+      answerWith(path, UNAUTHORIZED, successOf(name))
+      answerWith(REISSUE, REISSUED)
+
+      await expect(send()).resolves.toEqual(result)
+      expect(sentPaths()).toEqual([path, REISSUE, path])
+      const [first, , second] = sentRequests()
+      expect(second).toEqual({
+        ...first,
+        headers: { ...first.headers, authorization: 'Bearer reissued-access-token' },
+      })
+    })
+
+    it('다시 나간 주문 생성은 처음과 같은 상품·금액·주문 경로와 주문 멱등 키를 싣는다', async () => {
+      answerWith('/orders', UNAUTHORIZED, succeed(201, CREATED))
+      answerWith(REISSUE, REISSUED)
+      await createOrder(BUYER_ID, CREATE_BODY, ORDER_KEY)
+
+      const resent = sentRequests()[2]
+      expect(resent.body).toEqual(CREATE_BODY)
+      expect(resent.headers['idempotency-key']).toBe(ORDER_KEY)
+    })
+
+    it.each(REQUEST_NAMES)('%s은 다시 보낸 것도 거부되면 더 보내지 않고 로그인을 확인하지 못한 것으로 끝난다', async (name) => {
+      const { path } = REQUESTS[name]
+      answerWith(REISSUE, REISSUED)
+
+      expect(await errorFrom(name, UNAUTHORIZED, UNAUTHORIZED)).toMatchObject({
+        name: 'LoginError',
+        reason: 'unavailable',
+      })
+      expect(sentPaths()).toEqual([path, REISSUE, path])
+    })
+
+    it.each(REQUEST_NAMES)('%s은 재발급이 거부되면 로그인이 끝났다는 오류를 그대로 던진다', async (name) => {
+      vi.useFakeTimers()
+      const rejected = fail(401, 'REFRESH_TOKEN_REJECTED')
+      answerWith(REISSUE, rejected, rejected, rejected)
+      const error = errorFrom(name, UNAUTHORIZED)
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      expect(await error).toMatchObject({ name: 'LoginError', reason: 'ended' })
+      expect(sentPaths()).toEqual([REQUESTS[name].path, REISSUE, REISSUE, REISSUE])
+    })
+  })
+
+  describe('회원이 바뀌거나 화면이 사라짐', () => {
+    it.each(REQUEST_NAMES)('%s은 보내기 전에 다른 회원으로 바뀌었으면 나가지 않는다', async (name) => {
+      signIn(OTHER)
+
+      expect(await errorOf(REQUESTS[name].send())).toMatchObject({ name: 'LoginError', reason: 'changed' })
+      expect(sentRequests()).toHaveLength(0)
+    })
+
+    it.each(REQUEST_NAMES)('%s은 첫 전송 전의 재발급을 기다리는 동안 다른 회원으로 바뀌면 나가지 않는다', async (name) => {
+      expireAccessToken()
+      handleWith(REISSUE, async () => {
+        signIn(OTHER)
+        return REISSUED
+      })
+
+      expect(await errorOf(REQUESTS[name].send())).toMatchObject({ name: 'LoginError', reason: 'changed' })
+      expect(sentPaths()).toEqual([REISSUE])
+    })
+
+    it.each(REQUEST_NAMES)('%s은 거부된 뒤의 재발급을 기다리는 동안 다른 회원으로 바뀌면 다시 나가지 않는다', async (name) => {
+      handleWith(REISSUE, async () => {
+        signIn(OTHER)
+        return REISSUED
+      })
+
+      expect(await errorFrom(name, UNAUTHORIZED)).toMatchObject({ name: 'LoginError', reason: 'changed' })
+      expect(sentPaths()).toEqual([REQUESTS[name].path, REISSUE])
+    })
+
+    const SCREEN_REQUESTS = ['주문 생성', '기존 주문 포기'] as const
+
+    /** 재발급의 답이 오는 동안 화면이 사라진다. */
+    const leaveDuringReissue = () => {
+      let isOpen = true
+      handleWith(REISSUE, async () => {
+        isOpen = false
+        return REISSUED
+      })
+      return () => isOpen
+    }
+
+    it.each(SCREEN_REQUESTS)('%s은 첫 전송 전의 재발급을 기다리는 동안 화면이 사라지면 나가지 않는다', async (name) => {
+      expireAccessToken()
+      const isWanted = leaveDuringReissue()
+
+      expect(await errorOf(REQUESTS[name].send({ isWanted }))).toMatchObject({ name: 'RequestAbandonedError' })
+      expect(sentPaths()).toEqual([REISSUE])
+    })
+
+    it.each(SCREEN_REQUESTS)('%s은 거부된 뒤의 재발급을 기다리는 동안 화면이 사라지면 다시 나가지 않는다', async (name) => {
+      const { path, send } = REQUESTS[name]
+      answerWith(path, UNAUTHORIZED)
+      const isWanted = leaveDuringReissue()
+
+      expect(await errorOf(send({ isWanted }))).toMatchObject({ name: 'RequestAbandonedError' })
+      expect(sentPaths()).toEqual([path, REISSUE])
+    })
+  })
+
+  describe('응답을 받지 못함', () => {
+    it.each(REQUEST_NAMES)('%s은 10초 동안 응답이 없으면 응답을 받지 못한 것으로 끝난다', async (name) => {
+      vi.useFakeTimers()
+      const settled = vi.fn()
+      const error = errorFrom(name, NO_ANSWER)
+      void error.then(settled)
+
+      await vi.advanceTimersByTimeAsync(9_999)
+      expect(settled).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await error).toMatchObject({ name: 'NoResponseError' })
+      expect(sentRequests()).toHaveLength(1)
+    })
+
+    it.each([
+      ['본문이 없는 503', { status: 503 }],
+      ['본문이 없는 401', { status: 401 }],
+      ['본문이 HTML인 502', { status: 502, body: '<!doctype html>' }],
+      ['code가 없는 500', { status: 500, body: { message: '실패' } }],
+      ['code가 빈 문자열인 400', fail(400, '')],
+      ['code가 문자열이 아닌 400', fail(400, 400)],
+    ] satisfies [string, Answer][])('%s을 받으면 세 요청 모두 응답을 받지 못한 것이다', async (_, answer) => {
+      for (const name of REQUEST_NAMES) {
+        expect(await errorFrom(name, answer)).toMatchObject({ name: 'NoResponseError' })
+      }
+    })
+  })
+
+  describe('code가 있는 오류 응답', () => {
+    it.each([
+      ['주문 생성', 'create', 409, 'ORDER_OUT_OF_STOCK', { kind: 'rejected', code: 'ORDER_OUT_OF_STOCK' }],
+      ['주문 생성', 'create', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 생성', 'create', 404, 'ORDER_NOT_FOUND', { kind: 'other' }],
+      ['주문 생성', 'create', 400, 'SOMETHING_NEW', { kind: 'other' }],
+      ['진행 중인 주문 조회', 'inProgress', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['진행 중인 주문 조회', 'inProgress', 400, 'INVALID_REQUEST', { kind: 'other' }],
+      ['기존 주문 포기', 'abandon', 409, 'ORDER_ALREADY_PAID', { kind: 'rejected', code: 'ORDER_ALREADY_PAID' }],
+      ['기존 주문 포기', 'abandon', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['기존 주문 포기', 'abandon', 409, 'SOMETHING_NEW', { kind: 'other' }],
+    ] as const)('%s(%s)이 %i %s를 받으면 그 code의 오류를 던지고 정한 대로 나눈다', async (name, request, status, code, failure) => {
+      const error = await errorFrom(name, fail(status, code))
+
+      expect(error).toBeInstanceOf(OrderError)
+      expect(error).toMatchObject({ code })
+      expect(classifyOrderError(request, error)).toEqual(failure)
+      expect(sentRequests()).toHaveLength(1)
+    })
+  })
+
+  describe('응답 검사', () => {
+    it.each(REQUEST_NAMES)('%s은 정한 상태, code SUCCESS, data가 모두 맞을 때만 받아들인다', async (name) => {
+      const { status, data } = REQUESTS[name]
+      const answers: Answer[] = [
+        succeed(status === 201 ? 200 : 201, data),
+        { status, body: { code: 'OK', message: '성공', data } },
+        { status, body: { data } },
+        { status, body: { code: 'SUCCESS', message: '성공' } },
+        { status, body: '<!doctype html>' },
+        { status },
+        succeed(status, null),
+        succeed(status, [data]),
+      ]
+      for (const answer of answers) {
+        expect(await errorFrom(name, answer)).toMatchObject({ name: 'MalformedResponseError' })
+      }
+    })
+
+    const [ITEM] = IN_PROGRESS_ORDER.items
+    const inProgress = (change: object) => ({ order: { ...IN_PROGRESS_ORDER, ...change } })
+
+    it.each([
+      ['주문 생성', '주문 번호가 0', { ...CREATED, orderId: 0 }],
+      ['주문 생성', '주문 금액이 문자열', { ...CREATED, totalPrice: '45000' }],
+      ['주문 생성', '계약에 없는 상태', { ...CREATED, status: 'READY' }],
+      ['진행 중인 주문 조회', 'order가 없음', {}],
+      ['진행 중인 주문 조회', '주문 번호가 음수', inProgress({ orderId: -7 })],
+      ['진행 중인 주문 조회', '주문 금액이 정수가 아님', inProgress({ totalPrice: 1.5 })],
+      ['진행 중인 주문 조회', '계약에 없는 주문 경로', inProgress({ orderSource: 'REORDER' })],
+      ['진행 중인 주문 조회', '확인 중인 결제 번호가 빈 문자열', inProgress({ pendingPaymentNumber: '' })],
+      ['진행 중인 주문 조회', '확인 중인 결제 번호가 null', inProgress({ pendingPaymentNumber: null })],
+      ['진행 중인 주문 조회', '품목이 비어 있음', inProgress({ items: [] })],
+      ['진행 중인 주문 조회', '상품 번호가 0', inProgress({ items: [{ ...ITEM, productId: 0 }] })],
+      ['진행 중인 주문 조회', '단가가 문자열', inProgress({ items: [{ ...ITEM, unitPrice: '15000' }] })],
+      ['진행 중인 주문 조회', '수량이 0', inProgress({ items: [{ ...ITEM, quantity: 0 }] })],
+      ['기존 주문 포기', '요청한 것과 다른 주문 번호', { ...ABANDONED, orderId: 8 }],
+      ['기존 주문 포기', 'CANCELED가 아닌 상태', { ...ABANDONED, status: 'INIT' }],
+    ] as const)('%s의 응답이 %s이면 받아들이지 않는다', async (name, _, data) => {
+      expect(await errorFrom(name, succeed(REQUESTS[name].status, data))).toMatchObject({
+        name: 'MalformedResponseError',
+      })
+    })
+  })
+
+  describe('오류에 남는 것', () => {
+    it.each([
+      ['로그인이 필요하다는 응답', [UNAUTHORIZED, UNAUTHORIZED]],
+      ['계약의 거절', [fail(400, 'INVALID_REQUEST', { email: BUYER })]],
+      ['계약에 없는 code', [fail(400, 'SOMETHING_NEW', { email: BUYER })]],
+      ['code가 없는 오류 응답', [{ status: 502, body: 'secret-body' }]],
+      ['모양이 어긋난 성공 응답', [succeed(200, { orderId: 'secret-id', status: 'secret-status' })]],
+    ] satisfies [string, Answer[]][])('%s의 오류에 토큰·이메일·받은 값이 없고 원래 오류도 달지 않는다', async (_, answers) => {
+      for (const name of REQUEST_NAMES) {
+        answerWith(REISSUE, REISSUED)
+        const error = await errorFrom(name, ...answers)
+
+        expect(ownValues(error)).not.toMatch(/access-token|Bearer|buyer@example\.com|secret/)
+        expect(error.cause).toBeUndefined()
+      }
+    })
+
+    it.each(REQUEST_NAMES)('%s이 받은 계약에 없는 code는 메시지와 stack에 없다', async (name) => {
+      const error = await errorFrom(name, fail(400, 'SOMETHING_NEW'))
+
+      expect(error).toMatchObject({ code: 'SOMETHING_NEW' })
+      expect(error.message).not.toContain('SOMETHING_NEW')
+      expect(error.stack).not.toContain('SOMETHING_NEW')
+    })
   })
 })

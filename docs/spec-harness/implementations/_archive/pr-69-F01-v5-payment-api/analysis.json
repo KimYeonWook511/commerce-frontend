@@ -1,0 +1,803 @@
+{
+  "generated_at": "2026-12-23T21:19:11+09:00",
+  "closed_at": "2026-12-23T21:23:22.673513+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "round": 3,
+  "kind": "닫기 전",
+  "findings": [],
+  "not_applicable": {
+    "traceability": [
+      "검증 대상 절이 없는 step 없음(step1~5)",
+      "요구·시나리오에 걸리지 않는 step 없음",
+      "불변 시나리오 중 웹 확인분이 step에서 빠진 것 없음, 플랫폼 시나리오 P-SCN-001~017 모두 대응",
+      "F01-SCN-002·005·006·038의 브라우저 확인은 메인 에이전트 몫",
+      "시나리오에 대응하지 않는 AC: build·lint·규칙 grep은 저장소 규칙의 확인이고 키 검사 명령은 P-SCN-010에 대응"
+    ],
+    "access": [
+      "호출 주체가 정해지지 않음: 없다. upstream/contract.md '엔드포인트'가 결제 시작은 자기 주문만, 승인 요청과 조회는 자기 결제 시도만으로 정했고 openapi.yaml의 세 요청이 모두 bearerAuth다",
+      "신원 확인 수단이 정해지지 않음: 없다. 결제창에서 돌아와 access token 없이 시작해도 requestAsMember가 재발급과 회원 비교를 마친 뒤에만 보낸다. step4의 P-SCN-001이 확인한다",
+      "앞 회원의 요청이 나가는 길: step1의 P-SCN-002 api 테스트가 회원이 바뀌면 세 요청이 나가지 않는 것과 승인 요청이 다시 나가지 않는 것을 확인한다. step3이 승인 요청의 변수에 보낸 때의 회원 번호를 더한다",
+      "앞 회원의 결제가 보이는 길: query key와 mutation key에 이메일이 들고, 조회가 PAYMENT_NOT_FOUND를 받으면 기록과 주소에 무엇이 남아 있든 찾을 수 없음만 보인다(screens.md '결제 결과 화면', step3의 F01-SCN-081)",
+      "뒤로 가기로 되살아난 결제 화면·결제 결과 화면에서 회원이 바뀐 경우: AuthRoot가 pageshow에서 로그인 기록을 다시 읽고 MemberOnly가 새로 그린다. step4가 이때 결제창과 TO_SEND도 없애게 한다",
+      "승인 요청 기록에 회원 구분이 없는 것: 바뀐 회원으로 승인 요청이 나가도 서버가 PAYMENT_NOT_FOUND로 거절하고 결제사를 부르지 않는다. 앞 회차와 같은 판단이다",
+      "식별자만 알면 남의 결제가 보이는 경로와 존재 여부 노출: 없다. 없는 결제와 남의 결제가 같은 PAYMENT_NOT_FOUND이고, 결제 시작의 주문도 같은 ORDER_NOT_FOUND다",
+      "목록·검색: 이번 세 요청에 없다",
+      "결제사로 가는 개인정보: customerKey는 ANONYMOUS이고 회원 번호·이메일을 금지한다. step2와 step4의 P-SCN-003이 넘긴 값을 확인한다",
+      "시크릿 키·테스트 키가 번들에 실리는 길: step2의 AC가 셸 환경 변수와 .env 파일로 넣은 값을 모두 확인하고, step4의 AC가 결제창까지 연결된 dist를 다시 본다",
+      "키가 저장소에 남는 길: step2의 git grep이 확인한다. 사용자의 키 파일은 .gitignore의 *.local에 걸리고 모든 step이 읽기·고치기·출력을 금지한다. 이번 검색에서도 그 파일을 뺀 worktree에 접두어 뒤 10자 이상인 키 모양의 값이 없었다",
+      "결제 키가 주소와 기기에 남는 것: 결과가 정해지면 결제사가 붙인 값 넷을 주소에서 빼고(step4, P-SCN-005), 기기 기록은 결과가 정해지거나 24시간 뒤 지운다. 시크릿 키 없이는 승인에 쓸 수 없다",
+      "토큰·결제 키·이메일이 console에 남는 것: step1의 P-SCN-012 api 테스트, step3의 P-SCN-012 화면 테스트, step2의 가짜 SDK 오류 테스트가 확인한다",
+      "토스페이먼츠 SDK가 스스로 수집하거나 console에 남기는 것: 결제사 문서를 읽지 않아 확인하지 못했다. 우리가 넘기는 값까지만 보았다",
+      "관리자·비회원 기능: 해당 없음. ANONYMOUS는 결제사에 구매자를 알리지 않으려는 값이고 우리 서버의 신원 확인에 쓰이지 않는다"
+    ],
+    "domain": [
+      "승인 요청 기록의 전이표: data-layer.md '기기 저장'의 줄마다 맡는 step이 있다. store의 값과 함수, settleApproval의 직전 값 조건은 step 1, NOT_PROCESSED에서 다시 보낸 뒤의 전이와 30초 재시작은 step 3, 결제창이 닫힘·떠남·되살아남·failUrl에서 TO_SEND를 지우는 것은 step 4다. step에서 달라진 규칙이 없다",
+      "승인 요청이 저절로 두 번 나가는 전이: 없다. TO_SEND일 때만 보내고 직전에 UNKNOWN으로 바꾸며, 한 번 보낸 결제 번호의 기록이 TO_SEND로 되돌아가는 길이 없다. 같은 결제 멱등 키를 다시 쓰는 것은 결제 시작의 결과를 모를 때뿐이고 그 시도는 결제창을 연 적이 없다",
+      "결과를 모르는데 결제되지 않았다고 보이는 전이: 직전 값이 UNKNOWN이거나 없으면 PG_UNAVAILABLE이나 NOT_PROCESSED로 가지 않는다. step 1 '구현 지시' 5와 step 3의 F01-SCN-078이 지킨다",
+      "빠져나올 수 없는 상태: 네 기록 값 모두 다시 보내기, READY가 아닌 상태나 거절, 24시간 경과로 나간다. 결제창의 여는 중은 10초 제한으로, 열림은 screens.md 표의 사건으로 나간다",
+      "주문 번호가 없는 옛 TO_SEND: 없는 것으로 보아 저절로 보내지 않는다. 결제 키가 든 UNKNOWN과 PG_UNAVAILABLE의 모양은 그대로라 기존 기록을 계속 읽는다",
+      "중간 상태(step 1 뒤): mock은 LoginError를 던지지 않아 NOT_PROCESSED가 생기지 않고, mock의 PaymentError('UNAUTHORIZED')는 지금처럼 결과를 모름이다. usePaymentStarter가 주문 번호를 함께 넘기므로 새 TO_SEND 검사도 통과한다",
+      "중간 상태(step 2 뒤): 새 파일을 화면이 아직 쓰지 않아 상태가 바뀌지 않는다",
+      "중간 상태(step 3 뒤): 결제창은 mock이지만 TO_SEND를 쓰고 지우는 규칙이 그대로라 승인 요청을 한 번 보내는 조건이 유지된다. mock 결제 키가 서버로 가는 것은 배포되지 않는 중간 커밋에서만 생긴다",
+      "결제 멱등 키의 식별·유일성: 누를 때마다 새 키이고, 결과를 모를 때와 LoginError 뒤에는 같은 주문에 한해 같은 키다. 계약 '결제 시작 멱등'과 step 3 '구현 지시' 4가 맞는다",
+      "결제 번호의 식별: 주소의 경로에서 읽어 응답과 맞춰 보고, 결제사가 붙인 orderId는 쓰지 않는다",
+      "결제 상태값: READY·PENDING·SUCCEEDED·FAILED·REJECTED·EXPIRED가 계약, parsePayment, screens.md, step 3에서 같다. 승인 요청의 응답이 READY면 결과를 모름이다",
+      "결제 금액: 결제창에는 결제 시작 응답의 금액만 넘기고(step 4의 F01-SCN-001·P-SCN-003), 승인 요청에는 주소의 금액을 그대로 싣는다",
+      "위험영역이 `유동`으로만 표시된 요구: 없다. F01-SCN-079~081·084·085는 화면 문구이고 같은 요구에 `불변` 시나리오가 있다. F01-SCN-002는 결제사 설정의 확인이다",
+      "step 5 뒤에 남는 주문 mock의 상태: 처음부터 있는 주문과 테스트가 더한 주문만 있고, 취소와 환불이 시간이 지나 끝나는 전이는 남긴다고 적혀 있다",
+      "PC에서 인증창을 닫았을 때 failUrl인지 SDK 오류인지: plan.md가 미해결로 적었고 두 경우의 기록 전이가 모두 정해져 있다. 결제사 문서는 읽지 않았다"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 처리 실패: 승인은 됐는데 응답을 못 받은 경우, 보내기 직전에 쓴 UNKNOWN 기록이 남고 결제 상태 조회로 결과를 정한다. READY는 30초, PENDING은 확정될 때까지 조회한다(data-layer.md '요청 규칙 지키기', step 3의 F01-SCN-075·076). 인증 뒤 승인 요청 전에 탭이 닫혀도 저절로 다시 보내지 않고 다시 보내기를 보인다",
+      "승인 요청의 중복: TO_SEND일 때만 저절로 한 번 보내고 직전에 UNKNOWN으로 바꾼다. UNAUTHORIZED와 응답 없음 뒤에 저절로 다시 보내지 않는다. step 1·3·4가 나간 요청 수와 StrictMode를 확인한다",
+      "결제 시작의 멱등성: 저절로 다시 보내기, 재발급 뒤 다시 보내기, 결과를 모른 뒤 다시 누르기만 같은 키다. LoginError 뒤에도 같은 키를 쓴다(step 3 지시 4). contract.md '결제 시작 멱등'과 맞는다",
+      "새 결제 멱등 키로 한 번 더 보내기(PAYMENT_IDEMPOTENCY_KEY_CONFLICT, PAYMENT_PG_NOT_SUPPORTED): 두 거부 모두 서버가 새 시도를 만들지 않아 결제가 둘이 되지 않는다",
+      "결과를 모르는 채 다시 결제: 새 결제 시작은 앞 READY 시도를 중단시키거나 PAYMENT_RESULT_PENDING·ORDER_ALREADY_PAID로 거부된다(contract.md '판정 순서'). 늦게 처리된 앞 승인 요청과 겹쳐도 완료는 많아야 하나다",
+      "처리되지 않은 승인 요청: 직전 값이 UNKNOWN이거나 없었으면 결과를 모름으로 남긴다. NOT_PROCESSED에서 다시 보낸 뒤의 전이와 30초를 새로 세는 것은 step 3 지시 6과 검증 대상에 있다",
+      "연달아 누르기와 겹친 paymentRequest: 결제 시작 한 번과 결제창 하나를 step 4의 P-SCN-011이, 같은 결제창에서 겹친 결제 요청 무시와 새 결제창의 독립을 step 2의 P-SCN-016이 확인한다",
+      "늦게 열린 결제창: 10초를 넘긴 것과 여는 중에 떠난 것 모두 바로 없애고 TO_SEND를 지운다(screens.md '결제창', step 2·4)",
+      "뒤로 가기로 되살아남: 화면 key가 바뀌며 결제창과 TO_SEND가 없어지고, 앞으로 가기로 인증을 마치고 돌아와도 저절로 보내지 않는다. 이미 보낸 기록은 남는다. step 4가 pagehide에서 지우는 것을 막는다",
+      "failUrl로 돌아옴: 주소에 code가 있을 때만 그 주문의 TO_SEND를 지우고 이미 보낸 기록과 다른 주문의 기록은 둔다(step 4 지시 5, P-SCN-007)",
+      "승인 요청이 재발급을 기다리는 동안 화면을 떠남: 승인 요청은 떠나도 보내기로 정했다(data-layer.md 'hook'). 그사이 새 결제 시작이나 포기가 먼저 처리되면 승인 요청은 PAYMENT_ATTEMPT_CLOSED나 ORDER_NOT_PAYABLE로 거부된다",
+      "경합을 재현하지 않는 AC: SDK와 서버 응답의 순서를 가짜로 바꿔 재현한다. 실제 결제창과 응답 끊김은 verification.md가 브라우저 확인으로 적었고, 서버의 동시 처리는 서버 확인이다",
+      "외부 시스템 호출이 트랜잭션 안에 있음: 웹이라 데이터베이스 트랜잭션이 없다",
+      "탭 둘에서 동시에 누르기: 공통 안내대로 올리지 않았다. 나중의 결제 시작이 앞 시도를 중단시키는 것은 가져온 spec의 Edge Cases에 있어 돈의 피해도 없다"
+    ],
+    "clarity": [
+      "거의 같은 요구의 중복: spec.md의 플랫폼 요구와 step 1~5에서 결과가 갈리는 중복을 찾지 못했다",
+      "충돌하는 요구·지시: 승인 요청 기록의 전이, 처리되지 않음 화면의 차례, 결제창을 닫거나 실패했을 때의 기록 삭제를 step, screens.md, data-layer.md 사이에서 대조했고 충돌을 찾지 못했다",
+      "측정 기준 없는 보안·성능 형용사: 없다(10초, 3초 간격 3번, 30초)",
+      "가져온 시나리오의 사용자 결과를 내지 못하는 지시: upstream/scenarios.md와 verification.md, step의 검증 대상을 대조했고 찾지 못했다",
+      "AC의 기대 exit code: step 1~5의 뜻과 맞는다. step 4의 MockCheckout 검색은 낱말 단위라 남는 타입 이름에 걸리지 않고, SDK 패키지의 dist에는 키 접두어 모양의 문자열이 없다"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향 위반: 없음. SDK와 window는 src/components/payment/에만, localStorage는 정해진 store에만 둔다",
+      "금전 안전·비밀 값 규칙 위반: 없음. 결제창 금액은 결제 시작 응답의 값이고, 승인 요청은 저절로 다시 나가지 않으며, 결과를 모르면 조회한다",
+      "예외 처리 규약 위반: 없음. 공통 처리와 다르게 둔 failUrl 복귀는 사용자가 정했고 P-FR-011에 있다",
+      "핵심 산출물 누락: 없음",
+      "AC와 소스의 대조: step 4의 낱말 검색은 남기는 MockCheckoutCaseId에 걸리지 않고, 설치된 SDK의 dist에 키 앞부분 문자열이 없어 결과물 검색도 깨지 않는다. step 5가 지우는 함수를 쓰는 cart.ts의 호출과 테스트는 지시에 처리가 있다. 명령은 실행하지 않았다",
+      "플랫폼 요구가 가져온 요구를 바꾸거나 약하게 하는 것: upstream의 spec.md·scenarios.md·contract.md와 대조해 찾지 못했다. 결제 결과 화면에서 다시 주문하기를 뺀 것(P-FR-009)은 사용자가 정해 다시 열지 않았다. openapi.yaml은 일부만 읽었고 한 줄씩 대조하지 않았다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F01-FR-001",
+      "scenarios": [
+        "F01-SCN-001",
+        "F01-SCN-079"
+      ],
+      "steps": [
+        "F01 step1",
+        "F01 step3",
+        "F01 step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-002",
+      "scenarios": [
+        "F01-SCN-002",
+        "F01-SCN-003"
+      ],
+      "steps": [],
+      "note": "브라우저 확인, 서버"
+    },
+    {
+      "key": "F01-FR-003/007",
+      "scenarios": [
+        "F01-SCN-005~007",
+        "F01-SCN-022",
+        "F01-SCN-049",
+        "F01-SCN-087",
+        "P-SCN-004"
+      ],
+      "steps": [
+        "F01 step3",
+        "F01 step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-004/008/014",
+      "scenarios": [
+        "F01-SCN-008~011",
+        "F01-SCN-023~026",
+        "F01-SCN-040",
+        "F01-SCN-050",
+        "F01-SCN-051"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F01-FR-005/006",
+      "scenarios": [
+        "F01-SCN-017",
+        "F01-SCN-083",
+        "F01-SCN-086",
+        "P-SCN-011"
+      ],
+      "steps": [
+        "F01 step3",
+        "F01 step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-009/016",
+      "scenarios": [
+        "F01-SCN-028",
+        "F01-SCN-029",
+        "F01-SCN-055"
+      ],
+      "steps": [
+        "F01 step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-010~012/018",
+      "scenarios": [
+        "F01-SCN-080~082",
+        "F01-SCN-084",
+        "F01-SCN-085"
+      ],
+      "steps": [
+        "F01 step3",
+        "F01 step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-013",
+      "scenarios": [
+        "F01-SCN-007",
+        "F01-SCN-038",
+        "F01-SCN-061",
+        "P-SCN-006",
+        "P-SCN-007"
+      ],
+      "steps": [
+        "F01 step2",
+        "F01 step3",
+        "F01 step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-015",
+      "scenarios": [
+        "F01-SCN-041"
+      ],
+      "steps": [
+        "F01 step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-017",
+      "scenarios": [
+        "F01-SCN-045",
+        "F01-SCN-077",
+        "P-SCN-002"
+      ],
+      "steps": [
+        "F01 step1",
+        "F01 step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-019/020",
+      "scenarios": [
+        "F01-SCN-056~060",
+        "F01-SCN-063",
+        "F01-SCN-064"
+      ],
+      "steps": [],
+      "note": "서버"
+    },
+    {
+      "key": "F01-FR-021/022",
+      "scenarios": [
+        "F01-SCN-072",
+        "F01-SCN-073",
+        "F01-SCN-075~078"
+      ],
+      "steps": [
+        "F01 step1",
+        "F01 step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-SC-001/004/006/008~010/012",
+      "scenarios": [
+        "F01-SCN-001",
+        "F01-SCN-017",
+        "F01-SCN-041",
+        "F01-SCN-055",
+        "F01-SCN-061",
+        "F01-SCN-072~081"
+      ],
+      "steps": [
+        "F01 step1",
+        "F01 step3",
+        "F01 step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-SC-002/003/005/007/011",
+      "scenarios": [
+        "F01-SCN-015",
+        "F01-SCN-016",
+        "F01-SCN-022~026",
+        "F01-SCN-030~035",
+        "F01-SCN-056~064"
+      ],
+      "steps": [],
+      "note": "서버, F06 구현 spec"
+    },
+    {
+      "key": "F01 P-FR-001~012/014/015",
+      "scenarios": [
+        "P-SCN-001~014",
+        "P-SCN-016",
+        "P-SCN-017",
+        "F01-SCN-084"
+      ],
+      "steps": [
+        "F01 step1",
+        "F01 step2",
+        "F01 step3",
+        "F01 step4",
+        "F01 step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01 P-FR-013",
+      "scenarios": [],
+      "steps": [
+        "F01 step1",
+        "F01 step2",
+        "F01 step3",
+        "F01 step4",
+        "F01 step5"
+      ],
+      "note": "작업 규칙"
+    }
+  ],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "TR1",
+          "category": "검증 대상 약화",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step4.md#검증 대상",
+          "summary": "토스 결제창을 화면에 연결하는 step4의 검증 대상에서 넘기는 금액, TO_SEND 기록의 삭제·유지, 실패 코드별 안내 확인이 빠졌고, step2는 파일 단위만 확인해 어느 step도 화면에서 확인하지 않는다.",
+          "scenario": "developer가 step4에서 '위 검증 대상을 화면 테스트로' 옮긴다. requestPayment가 NEED_CARD_PAYMENT_DETAIL을 던질 때도 TO_SEND를 지우게 만들면, 구매자가 결제창에서 고쳐 다시 누르고 인증해 돌아와도 승인 요청이 나가지 않아 '아직 확인하지 못함'이 뜬다. 검증 대상에 없어 테스트와 AC는 통과한다. 같은 이유로 failUrl의 message가 화면에 보이거나, 결제창 금액에 결제 시작 응답이 아닌 주문 금액을 넘겨도 걸리지 않는다. 상황을 만드는 쪽은 구매자다.",
+          "conditions": 2,
+          "evidence": "verification.md P-SCN-003 '결제 번호, 결제 시작 응답의 결제 금액, 상품 이름, 돌아올 주소뿐' ↔ step4 '넘긴 값에 회원 정보가 없다'. P-SCN-007 '안내가 없고, 그 밖이면 웹이 정한 문구, 주소의 문구는 보이지 않는다 … 새로고침해도 결제하기' ↔ step4 '결제 화면이 열리고 … 기록만 지워진다'. P-SCN-016 '넷이면 결제창과 … 기록이 남는다. 그 밖이면 둘 다 없어지고 … 앱 안에서 떠나면 기록도 없어진다' ↔ step2 '결제창이 남고/없어진다', step4 '이유가 보이고'(기록 없음). F01-SCN-001 화면 '받은 결제 번호와 결제 금액으로 결제창을 연다'는 step3(mock 결제창)에만 있고 step4가 그 결제창을 지운다.",
+          "same_kind": [
+            "P-SCN-006: 닫은 뒤 TO_SEND가 지워지는지",
+            "P-SCN-008: 열기 실패 때 다시 누르면 새로 열고, 키가 비면 주문 생성·결제 시작이 나가지 않는 것(결과가 적혀 있지 않다)"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step4 검증 대상에 F01-SCN-001 화면(실제 결제창 호출에 결제 시작 응답의 결제 번호·금액)을 더하고, P-SCN-003·006·007·008·016의 화면 결과를 verification.md 문장대로 적되 TO_SEND가 남는 경우와 지워지는 경우를 포함한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [
+            "CO1"
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "step 4의 검증 대상에 결제창에 넘기는 금액, 보낼 차례 기록이 남는 경우와 지워지는 경우, 실패 코드별 안내를 더한다",
+            "reason": "확정된 시나리오를 그대로 확인한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/verification.md",
+                "quote": "결제창 안에서 고칠 수 있는 오류 넷이면 결제창과 승인 요청을 보낼 차례라는 기록이 남는다"
+              }
+            ],
+            "relies_on": [
+              "step 문서만 고치고 정해진 동작은 바꾸지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "TR3",
+          "category": "검증 대상 약화",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step3.md#검증 대상",
+          "summary": "step3의 요약 문장이 F01-SCN-017·075~078과 P-SCN-012의 확인 항목 일부를 빠뜨렸다.",
+          "scenario": "developer가 검증 대상 문장대로만 테스트를 옮기면, 로그인이 끝나 승인 요청을 보내지 못한 뒤 같은 회원으로 돌아온 경우(077)나 결과를 모른 채 다시 보낸 승인 요청이 결제사 장애를 받은 경우(078)의 테스트 없이 step이 통과하고, 그 화면이 '결제되지 않았다'로 보여도 걸리지 않을 수 있다.",
+          "conditions": 2,
+          "evidence": "verification.md 017 '3번 다시 보내도 받지 못하면 … 확인하지 못했다고'; 075 '다시 열면 승인 요청이 나가지 않고 … 다시 보내기·다시 결제하기'; 076 'INTERNAL_ERROR, 계약에 없는 응답 … 상태가 바뀌면 저절로'; 077 '로그인이 끝나 보내지 못한 뒤 … 새로고침해도'; 078 'PAYMENT_PG_UNAVAILABLE이나 UNAUTHORIZED'(step3은 UNAUTHORIZED만); P-SCN-012 '앞서 보인 상태를 두고, 보인 것이 없으면 오류 화면'.",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step3 검증 대상의 해당 줄에 위에서 빠진 조건과 결과를 더하거나, 'verification.md의 화면 테스트 문장을 모두 옮긴다'고 명시한다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "step 3의 검증 대상에 빠진 조건과 결과를 더한다",
+            "reason": "확정된 시나리오를 그대로 확인한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/verification.md",
+                "quote": "로그인이 끝나 보내지 못한 뒤 같은 회원으로 로그인한 때"
+              }
+            ],
+            "relies_on": [
+              "step 문서만 고치고 정해진 동작은 바꾸지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "DO1",
+          "category": "전이 규칙의 확인 누락",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step3.md#검증 대상",
+          "summary": "승인 요청 기록이 NOT_PROCESSED일 때 구매자가 다시 보낸 뒤의 전이와 30초 조회의 재시작을 어느 step도 확인하지 않는다",
+          "scenario": "출처는 인프라 장애와 외부 서비스 응답이다. 로그인을 확인하지 못해 승인 요청이 처리되지 않음으로 남는다 → 구매자가 다시 보내기를 누르고, 이번에는 결제사 장애라는 거부를 받는다 → settleApproval의 직전 값 조건에 NOT_PROCESSED를 빠뜨린 구현은 기록을 UNKNOWN으로 남긴다 → 결제되지 않았고 돈이 빠지지 않았다는 안내 대신 '아직 확인하지 못함'이 보인다. 테스트는 TO_SEND와 UNKNOWN에서 시작한 경우만 보아 통과한다",
+          "conditions": 2,
+          "evidence": "data-layer.md '기기 저장'의 전이표는 PG_UNAVAILABLE과 NOT_PROCESSED로 가는 직전 값에 모두 NOT_PROCESSED를 넣었다. step1.md '검증 대상'은 'store가 맡는 전이'만 적었는데, 직전 값으로 가르는 것은 store가 아니라 src/hooks/usePayments.ts의 settleApproval이다. step3.md의 F01-SCN-072·073·077·078에는 NOT_PROCESSED에서 다시 보낸 경우가 없다. 규칙 자체는 step1.md '구현 지시' 5에 있다",
+          "same_kind": [
+            "NOT_PROCESSED나 PG_UNAVAILABLE에서 다시 보낸 요청이 또 로그인을 확인하지 못해 NOT_PROCESSED가 되는 경우",
+            "30초가 지난 뒤 다시 보내 또 NOT_PROCESSED가 된 때의 30초 조회. 지금 usePaymentApproval의 pollRound는 결과가 unknown일 때만 요청마다 달라지고, usePayment는 pollRound가 같으면 30초를 새로 세지 않는다. 조건만 넓힌 구현은 두 번째부터 다음 조회를 부르지 않아, 첫 조회가 실패하면 '처리되지 않음'으로 바뀌지 않는다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step3.md '검증 대상'에 hook이 맡는 전이를 한 줄 더한다: NOT_PROCESSED에서 다시 보낸 승인 요청이 결제사 장애를 받으면 PG_UNAVAILABLE, 또 처리되지 않으면 NOT_PROCESSED가 되고, 그때마다 30초 조회를 새로 시작한다. usePaymentApproval.test.ts의 hook 테스트로 확인한다. 이미 정한 규칙의 확인이라 설계 문서, spec.md, verification.md는 고치지 않아도 된다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [
+            "CO2"
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "NOT_PROCESSED에서 다시 보낸 뒤의 전이를 hook 테스트로 확인하고, 처리되지 않음으로 끝날 때마다 30초를 새로 센다",
+            "reason": "전이표와 30초 조회의 규칙을 확인한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/data-layer.md",
+                "quote": "30초 동안 이어 간다"
+              }
+            ],
+            "relies_on": [
+              "조회를 더 부를 뿐 승인 요청은 다시 보내지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "AC1",
+          "category": "비밀 값의 확인 명령",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step2.md#Acceptance Criteria",
+          "summary": "키 검사 명령이 모두 셸 환경 변수로 값을 주어, `.env` 파일에서 온 키와 키를 실제로 쓰는 번들, 저장소에 적힌 키를 확인하지 않는다",
+          "scenario": "구현이 `loadEnv`의 결과가 아니라 `process.env`만 검사한다 → AC는 모두 셸 환경 변수로 값을 주므로 통과한다 → 배포하는 사람이 `.env.production.local`에 시크릿 키나 테스트 키를 잘못 넣고 빌드한다(운영자가 잘못 고르기) → 빌드가 멈추지 않고 키가 번들에 실린다. 시크릿 키면 누구나 우리 상점의 결제를 취소할 수 있다",
+          "conditions": 2,
+          "evidence": "step2.md AC는 `VITE_TOSSPAYMENTS_CLIENT_KEY=… npx vite build`, `VITE_OTHER=… npx vite build`처럼 모두 셸 환경 변수다. 결과물을 보는 `grep -rlE '(test|live)_(gck|gsk|ck|sk)_' node_modules/.tmp/key-check`는 바로 앞에서 `VITE_TOSSPAYMENTS_CLIENT_KEY=`로 비워 만든 빌드를 본다. 이 step의 '목표'가 \"화면은 아직 mock 결제창을 쓴다\"라, 키를 읽는 파일이 번들에 들어가지도 않는다. 그래서 P-SCN-010의 \"개발용 로컬 파일의 키는 운영 빌드의 결과물에 없다\"를 확인하지 못한다. 결제창을 연결하는 step4와 마지막 step5의 AC에는 결과물 확인이 없다. 구현 지시 6이 `loadEnv`로 읽으라고 적어 두어 MEDIUM으로 본다",
+          "same_kind": [
+            "step2.md '주의사항'의 \"진짜 키를 테스트나 문서에 적기\" 금지: 저장소에 진짜 키가 적혔는지 보는 명령이 어느 step에도 없다"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "AC를 셋 더한다. (1) step2: git이 무시하는 임시 파일 `.env.keycheck.local`에 `live_gsk_dummy`나 `test_gck_dummy`를 적고 `npx vite build --mode keycheck`가 멈추는지 본 뒤 지운다. 사용자의 `.env.development.local`은 건드리지 않는다. (2) step4나 step5: 키를 환경 변수로 넘기지 않은 `npm run build` 뒤 `dist`에 키 모양의 값이 없는지 본다. (3) 같은 곳: `git grep --untracked -nE '(test|live)_(gck|gsk|ck|sk)_[A-Za-z0-9]{10,}'`가 아무것도 찾지 못하는지 본다. git이 무시하는 파일은 이 검색에 들지 않고, 모양만 같은 `dummy`는 걸리지 않는다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [
+            "TR4"
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "키 검사를 .env 파일로 넣은 값으로도 확인하고, 결제창까지 연결된 결과물과 저장소에 키 모양의 값이 없는지 본다",
+            "reason": "키가 새는 길마다 확인을 둔다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/verification.md",
+                "quote": "개발용 로컬 파일의 키는 운영 빌드의 결과물에 없다"
+              }
+            ],
+            "relies_on": [
+              "임시 파일은 git이 무시하는 이름이고 명령이 끝나면 지운다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "AC2",
+          "category": "로그에 남는 값",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step2.md#주의사항",
+          "summary": "SDK 오류의 `code`를 console에 남기라는 지시와 받은 `code`를 console에 넣지 말라는 금지가 나란히 있고, SDK 오류 객체가 남지 않는지 보는 확인이 없다",
+          "scenario": "구매자가 결제창에서 인증하다 결제사 오류가 난다(외부 서비스의 실패 응답) → A 쪽은 앞 문장대로 `code`를 console에 남기고, B 쪽은 뒤 문장대로 아무것도 남기지 않는다. reviewer도 어느 문장을 보느냐에 따라 맞는 구현을 위반으로 본다 → 오류 객체를 통째로 남긴 구현은 어느 테스트에도 걸리지 않아, 오류에 든 결제 정보가 console에 남을 수 있다",
+          "conditions": 1,
+          "evidence": "step2.md '주의사항' \"SDK가 던진 오류 객체를 그대로 console에 남기기. `code`만 남긴다\"와 바로 다음 줄 \"받은 `code`나 응답 값, 토큰, 이메일, 결제 키를 오류 메시지나 console에 넣기\" 금지. screens.md '결제창'은 \"결제창에서 난 오류는 오류의 `code`만 console에 남긴다\"고 정했다. console을 보는 P-SCN-012 화면 테스트는 step3에 있는데 그때 결제창은 mock이다. step2의 P-SCN-016·P-SCN-008과 step4의 검증 대상에는 console 확인이 없다",
+          "same_kind": [
+            "step4.md '주의사항'의 같은 금지 문장: 결제창 오류를 받는 usePaymentStarter를 고치는 step이다"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "step2와 step4의 금지 문장을 '서버에서 받은 `code`'로 좁히고, 결제창 SDK 오류는 `code`만 남긴다고 예외를 밝힌다. 확인은 step2의 `tossPaymentWindow.test.ts`에서 메시지에 표시용 문자열을 넣은 가짜 SDK 오류를 던져, console에 `code`는 있고 그 문자열은 없는지 본다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "금지 문장을 서버에서 받은 code로 좁히고, 결제창 SDK 오류는 code만 남기는지 테스트한다",
+            "reason": "화면 설계와 맞춘다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/screens.md",
+                "quote": "결제창에서 난 오류는 오류의 `code`만 console에 남긴다"
+              }
+            ],
+            "relies_on": [
+              "SDK 오류의 code는 정해진 이름이라 결제 정보가 아니다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "RU1",
+          "category": "step-ac-mismatch",
+          "severity": "HIGH",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step4.md#Acceptance Criteria",
+          "summary": "step 4의 AC는 src 전체에 MockCheckout이라는 글자가 없어야 통과하는데, step 5까지 남기라는 src/mocks/payments.ts에 MockCheckoutCaseId 타입이 있다",
+          "scenario": "developer가 구현 지시 8대로 MockCheckout.tsx와 그 테스트, useMockCheckout을 지우고 src/mocks/payments.ts는 그대로 둔다 → AC의 검색이 그 파일의 MockCheckoutCaseId 두 줄을 찾아 종료 코드 0을 낸다 → 기대값 1과 달라 구현이 맞는데도 step 4가 실패한다. developer는 AC를 고칠 수 없으므로 멈추거나 지시에 없는 타입 이름 변경을 한다",
+          "conditions": 1,
+          "evidence": "step4.md AC: `# expect: 1` 다음 줄 `grep -rnE 'MockCheckout|parseReorderState|PaymentResultState' src`. 구현 지시 8: \"테스트가 쓰던 mock 결제 키는 `src/mocks/payments.ts`의 것을 이 step까지 그대로 쓴다\". src/mocks/payments.ts: `export type MockCheckoutCaseId = ...`, `export type MockApprovalCaseId = Exclude<MockCheckoutCaseId, ...>`. 이 파일은 step5.md 구현 지시 2에서야 지운다",
+          "same_kind": [],
+          "recommendation_kind": "weaken",
+          "recommendation": "AC의 패턴을 지울 component와 hook만 잡도록 좁힌다. 예: `grep -rnE '\\bMockCheckout\\b|useMockCheckout|parseReorderState|PaymentResultState' src`",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "HIGH"
+            }
+          ],
+          "merged_ids": [
+            "CL2"
+          ],
+          "disposition": {
+            "kind": "decided",
+            "decision": "확인 명령이 지울 이름만 온전한 낱말로 찾게 한다",
+            "reason": "남기기로 한 mock 파일의 타입 이름에 걸리지 않게 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step4.md",
+                "quote": "`src/mocks/payments.ts`의 것을 이 step까지 그대로 쓴다"
+              }
+            ],
+            "relies_on": [
+              "그 타입은 마지막 step이 파일째 지운다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "RU2",
+          "category": "step-instruction-gap",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step5.md#구현 지시",
+          "summary": "결제와 장바구니·주문 내역의 mock이 끊기면 실패하는 src/router/index.test.tsx의 기존 테스트를 어떻게 옮길지 정해지지 않았다",
+          "scenario": "developer가 step 5대로 subtractOrderedItems를 지우고 가짜 서버를 mock과 떼어 놓는다 → 결제를 마쳐도 mock 장바구니의 수가 그대로이고 mock 주문 내역에 확인 중인 주문이 없다 → '장바구니에서 연 주문서를 결제하면 주문한 상품만 장바구니에서 빠진다', '승인 요청의 답으로 완료되면 장바구니를 한 번만 다시 조회해 헤더의 수가 바뀐다', 확인 중인 주문을 주문 내역에서 보는 테스트가 실패한다 → 한 쪽은 테스트를 지우거나 '그대로다'로 단언을 바꾸고, 다른 쪽은 테스트에서 fillMockCart와 주문을 더하는 함수로 서버가 한 일을 흉내 낸다. 앞쪽이면 완료 뒤 장바구니를 다시 조회하는 동작을 확인하는 테스트가 약해진다",
+          "conditions": 1,
+          "evidence": "step5.md 구현 지시 2는 subtractOrderedItems를 지우고, AC는 src/test/orders.ts의 mocks/ 사용을 금지한다. 구현 지시 5는 \"화면과 hook의 동작을 확인하던 테스트는 지우지 않고 새 가짜 서버로 옮긴다\"고 한다. '관련 문서'에 src/router/index.test.tsx가 없다. 이 테스트의 '주문과 결제' 묶음은 결제 뒤 '장바구니, 상품 1개'를, expectOrderListWithPending은 주문 내역의 '확인 중'을 단언한다. src/mocks/orders.ts의 SEED_ORDERS에는 확인 중인 주문이 없다. data-layer.md는 \"완료를 처음 봤을 때 장바구니를 다시 조회하는 것은 그대로 둔다\"고 적었다",
+          "same_kind": [
+            "src/router/index.test.tsx의 '확정되지 않는 확인 중의 결제 결과 화면 오가기' 테스트"
+          ],
+          "recommendation_kind": "add",
+          "recommendation": "step5.md의 '관련 문서'에 src/router/index.test.tsx를 더하고, 결제 뒤 장바구니나 주문 내역을 함께 보는 테스트는 테스트 안에서 fillMockCart와 주문을 더하는 함수로 서버가 바꾼 상태를 만들며 다시 조회한 횟수와 화면 갱신의 단언을 남긴다고 한 줄 적는다. 확인은 기존 npm test로 한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "결제 뒤 장바구니나 주문 내역까지 보는 테스트는 서버가 바꿨을 상태를 테스트가 직접 만들고, 다시 조회해 바뀐 수가 보인다는 단언은 남긴다",
+            "reason": "장바구니를 다시 조회하는 동작의 확인을 잃지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/data-layer.md",
+                "quote": "장바구니를 다시 조회"
+              }
+            ],
+            "relies_on": [
+              "장바구니와 주문 내역은 이번 PR에서 mock이다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "RU3",
+          "category": "step-remaining-use",
+          "severity": "LOW",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step5.md#구현 지시",
+          "summary": "지우라는 주문 만료 진행(settleMockOrders)을 남는 src/mocks/cart.ts가 아직 부르는데, cart.ts에서는 subtractOrderedItems만 지우라고 적었다",
+          "scenario": "developer가 적힌 대로만 지운다 → cart.ts의 getMockCart와 addMockCartItem이 없는 함수를 가져와 build가 실패한다 → 타입 검사에서 바로 드러나고 두 호출을 지우면 풀린다",
+          "conditions": 1,
+          "evidence": "step5.md 구현 지시 2: \"`src/mocks/orders.ts`의 주문 생성·진행 중인 주문·포기·주문 만료 진행, `src/mocks/cart.ts`의 `subtractOrderedItems`를 지운다\". src/mocks/cart.ts는 `import { settleMockOrders } from './orders'`를 하고 getMockCart와 addMockCartItem 첫 줄에서 부른다",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "구현 지시 2의 cart.ts 부분에 settleMockOrders 호출도 지운다고 더한다",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "cart.ts의 settleMockOrders 호출도 지운다",
+            "reason": "지운 함수를 부르는 곳을 남기지 않는다",
+            "evidence": [
+              {
+                "source": "src/mocks/cart.ts",
+                "quote": "import { settleMockOrders } from './orders'"
+              }
+            ],
+            "relies_on": [
+              "이 함수는 주문 만료만 진행한다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        },
+        {
+          "id": "CL3",
+          "category": "step-design-mismatch",
+          "severity": "MEDIUM",
+          "location": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step4.md#구현 지시 (5)",
+          "summary": "step4는 결제 화면이 열릴 때 TO_SEND를 지운다고 읽히지만 screens.md는 주소에 code가 있을 때만 지운다.",
+          "scenario": "구매자가 카드사 화면에서 뒤로 가기를 해 결제 화면이 code 없이 새로 열리고, 다시 앞으로 가 인증을 마치고 돌아온다 → screens.md대로면 TO_SEND가 남아 승인 요청이 저절로 나가지만, step 문장을 '열릴 때마다 지운다'로 읽은 구현은 지워 버려 '아직 확인하지 못함'과 다시 보내기가 보인다 (출처: 흐름 안의 사람 행동)",
+          "conditions": 2,
+          "evidence": "step4 지시 5 '결제 화면은 열릴 때 주소의 code를 한 번 읽어 안내를 정하고, 이 주문의 TO_SEND를 지우고, …'. screens.md '실패 코드 → 안내'의 '주소에 code가 있으면 이 주문의 TO_SEND 기록을 지운다', '결제창'의 '남은 TO_SEND는 결제 키가 실린 결제 결과 주소로 돌아올 때만 쓰인다'",
+          "same_kind": [],
+          "recommendation_kind": "add",
+          "recommendation": "step4 지시 5를 '주소에 code가 있을 때만 이 주문의 TO_SEND를 지운다'로 고친다.",
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "결제 화면은 주소에 code가 있을 때만 보낼 차례 기록을 지운다",
+            "reason": "화면 설계와 맞춘다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/screens.md",
+                "quote": "주소에 `code`가 있으면"
+              }
+            ],
+            "relies_on": [
+              "code 없이 열린 결제 화면은 기록을 건드리지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:13:37+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "TR5",
+          "category": "검증 대상 범위",
+          "severity": "LOW",
+          "location": "phases/1-main/step2.md#검증 대상",
+          "summary": "'빠짐없이 옮긴다'가 이 step에서 만들 수 없는 화면 조건까지 요구하는 것으로 읽힐 수 있다",
+          "scenario": "step 2는 화면이 아직 mock 결제창인데 화면 조건까지 요구해 수정이 한 번 더 돌 수 있다",
+          "conditions": 2,
+          "evidence": "step2 목표 '화면은 아직 mock 결제창을 쓴다'",
+          "same_kind": [
+            "F01 step1의 api 항목",
+            "F07 step1의 api 항목"
+          ],
+          "recommendation_kind": "weaken",
+          "recommendation": "이 step이 만드는 부분으로 좁힌다",
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "LOW"
+            }
+          ],
+          "merged_ids": [],
+          "disposition": {
+            "kind": "decided",
+            "decision": "모든 step의 검증 대상 머리말을 이 step이 만드는 부분에 해당하는 조건과 결과로 좁힌다",
+            "reason": "단계마다 확인할 범위를 분명히 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F01-v5-payment-api/phases/1-main/step2.md",
+                "quote": "화면은 아직 mock 결제창을 쓴다"
+              }
+            ],
+            "relies_on": [
+              "시나리오의 나머지 부분은 그 부분을 만드는 step의 검증 대상에 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2026-12-23T21:14:46+09:00",
+            "rechecked_at": "2026-12-23T21:22:06+09:00",
+            "confirmed_at": "2026-12-23T21:23:22.589562+09:00"
+          }
+        }
+      ],
+      "resolved": [
+        "TR1",
+        "TR3",
+        "DO1",
+        "AC1",
+        "AC2",
+        "RU1",
+        "RU2",
+        "RU3",
+        "CL3"
+      ]
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "0c661e398bdc",
+    "verification.md": "63bf6f3e436b",
+    "plan.md": "499fc1939fc3",
+    "adr.md": "1485f4f667fe",
+    "screens.md": "448b2d230dd3",
+    "data-layer.md": "606255a61536",
+    "phases/1-main/step1.md": "90c2776ee9f6",
+    "phases/1-main/step2.md": "6b2f79649833",
+    "phases/1-main/step3.md": "9421670375d2",
+    "phases/1-main/step4.md": "d8b045d1ed22",
+    "phases/1-main/step5.md": "50e08795f723",
+    "upstream/contract.md": "7bb52fb1af4a",
+    "upstream/glossary.md": "d669bf24d1c6",
+    "upstream/interview.md": "5ec556db76c1",
+    "upstream/openapi.yaml": "0149a6348dca",
+    "upstream/scenarios.md": "58df67bf540e",
+    "upstream/spec.md": "97dad1cc0522"
+  },
+  "edited_after_review": {
+    "files": [
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "phases/1-main/step5.md"
+    ],
+    "reason": "문장 다듬기",
+    "at": "2026-12-23T21:23:22.656283+09:00"
+  }
+}

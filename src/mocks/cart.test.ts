@@ -8,7 +8,6 @@ import {
   removeMockCartItems,
   resetMockCarts,
 } from './cart'
-import { createMockOrder, resetMockOrders, setMockOrderOptions } from './orders'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from './products'
 
 const BUYER = 'buyer@example.com'
@@ -23,7 +22,6 @@ const UNKNOWN_PRODUCT = 999
 beforeEach(() => {
   vi.useFakeTimers()
   resetMockCarts()
-  resetMockOrders()
   resetMockProducts()
 })
 
@@ -296,23 +294,6 @@ describe('조회', () => {
     changeMockProduct(SHIRT, productChange)
 
     expect(await itemOf(SHIRT)).toMatchObject({ availability, stockQuantity, price: 29000, quantity: 2, lineAmount: 58000 })
-  })
-
-  it('만료된 주문이 잡고 있던 재고를 돌려준 뒤의 값으로 보고, 그 상품을 담을 수 있다', async () => {
-    changeMockProduct(SHIRT, { stockQuantity: 2 })
-    await add(SHIRT, 1)
-    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
-    await createMockOrder(
-      OTHER_BUYER,
-      { items: [{ productId: SHIRT, quantity: 2 }], expectedAmount: 58000, orderSource: 'DIRECT' },
-      'order-1',
-    )
-    expect(await itemOf(SHIRT)).toMatchObject({ availability: 'SOLD_OUT' })
-
-    vi.advanceTimersByTime(60_000)
-
-    expect(await add(SHIRT, 1)).toMatchObject({ quantity: 2 })
-    expect(await itemOf(SHIRT)).toMatchObject({ availability: 'AVAILABLE' })
   })
 
   it('살 수 있는지 네 값이 모두 있는 응답이 계약의 모양과 맞는다', async () => {

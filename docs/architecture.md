@@ -12,12 +12,15 @@ src/
 ├── api/              # 도메인별 API 함수
 │   ├── auth.ts       # 가입·로그인·재발급·로그아웃 요청과 응답 검사
 │   ├── products.ts   # 상품 목록·상세 요청과 응답 검사
+│   ├── orders.ts     # 주문 생성·진행 중인 주문·기존 주문 포기 요청과 응답 검사. 주문 내역·상세·취소는 응답 검사만 있다
+│   ├── payments.ts   # 결제 시작·승인·상태 조회 요청과 응답 검사
+│   ├── memberRequest.ts # 주문·결제 요청을 10초 제한으로 보내고 오류에서 토큰을 걷어 낸다
 │   ├── session.ts    # 재발급. 하나씩 보내기, 다시 보내기
 │   └── client.ts     # 로그인이 필요한 요청(requestAsMember)과 필요 없는 요청(apiClient)
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
 ├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
-├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품 서버)
+├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품·주문·결제 서버, 가짜 결제창 SDK)
 ├── components/       # 재사용 가능한 UI 컴포넌트
 ├── pages/            # 라우트 단위 페이지 컴포넌트
 └── router/
@@ -29,7 +32,7 @@ src/
 
 **플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`, `paymentApprovalStore.ts`, `cancelKeyStore.ts`에서만 접근.
 
-**웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음. 로그인에 쓰는 브라우저 이벤트와 탭 사이의 잠금은 `components/auth/AuthRoot.tsx`가 다룬다.
+**웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음. 로그인에 쓰는 브라우저 이벤트와 탭 사이의 잠금은 `components/auth/AuthRoot.tsx`가 다룬다. 토스페이먼츠 SDK는 `components/payment/tossPaymentWindow.ts`에서만 부른다.
 
 ## 상태 관리
 
@@ -38,8 +41,8 @@ src/
 | 서버 데이터 | TanStack Query |
 | 로그인한 회원 | Zustand (`authStore.ts`), `localStorage`에 저장. 같은 브라우저의 모든 탭이 이 기록을 따른다 |
 | access token | Zustand (`authStore.ts`), 메모리에만 둔다 |
-| 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
-| 주문서의 상품·수량·주문 경로와 고른 회원의 회원 번호 | 브라우저 방문 기록의 state. 웹 전용 레이어에서만 읽고 쓴다. 지금 회원이 고른 것이 아니면 없는 것으로 본다([ADR](adr/20261223-pr66-order-items-with-member.md)) |
+| 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장([ADR](adr/20261223-pr69-approval-record-with-not-processed.md)) |
+| 주문서의 상품·수량·주문 경로와 고른 회원의 회원 번호 | 브라우저 방문 기록의 state. 웹 전용 레이어에서만 읽고 쓴다. 지금 회원이 고른 것이 아니면 없는 것으로 본다([ADR](adr/20261223-pr69-order-items-not-in-payment-result.md)) |
 | 상품 목록의 검색어·정렬·페이지 | 주소의 `?` 뒤(`keyword`, `sort`, `page`). 잘못된 값도 그대로 서버에 보내고, 거부되면 화면에 알린다 |
 | 상품 상세에서 돌아갈 목록 | 브라우저 방문 기록의 state. 없으면 조건 없는 목록으로 간다 |
 | 로그인한 뒤 돌아갈 화면 | 로그인·가입 화면의 방문 기록의 state |
@@ -64,6 +67,17 @@ src/
 - 재발급은 `api/session.ts`만 보낸다. 탭 사이의 잠금으로 하나씩 보내고, 거부되면 두 번 더 확인한다([ADR](adr/20261223-pr66-reissue-one-at-a-time.md)). 답을 받지 못하면 로그인을 그대로 둔다.
 - 로그인이 필요한 요청은 `requestAsMember`가 화면이 보던 회원의 것일 때만 보낸다. access token이 만료됐으면 먼저 재발급한다([ADR](adr/20261223-pr66-request-as-member.md)).
 - 다른 탭에서 로그아웃하거나 회원이 바뀌면 `AuthRoot`가 기록을 다시 읽어 이 탭도 따른다. 로그인이 필요한 화면은 회원이 바뀌면 새로 그린다.
+
+## 결제 흐름
+
+1. 결제하기를 누르면 주문서는 주문을 만든 뒤, 결제 화면과 결제 결과 화면은 바로 결제 시작을 보내고, 그 응답의 결제 번호와 금액으로 토스페이먼츠 결제창을 연다. 열기 직전에 승인 요청을 보낼 차례를 기록한다.
+2. 인증에 성공하면 페이지가 결제 결과 화면으로 옮겨 온다. access token이 사라졌으므로 재발급이 끝난 뒤, 기록이 있을 때만 승인 요청을 저절로 한 번 보낸다. 결제 결과는 주소의 값이 아니라 서버의 응답으로 보인다.
+3. 결제사가 실패로 돌려보내면 그 주문의 결제 화면이 열린다. 페이지가 넘어가지 않은 채 결제창이 끝나면 열기 전 화면에 남는다([ADR](adr/20261223-pr69-payment-window-by-redirect.md)).
+4. 뒤로 가기로 브라우저가 보관한 화면이 되살아나면 주문서·결제 화면·결제 결과 화면은 `useRestoreCount`로 새로 그려 다시 조회한다.
+
+클라이언트 키는 `VITE_TOSSPAYMENTS_CLIENT_KEY`로 받는다. 비어 있으면 주문도 결제도 보내지 않고 결제를 열 수 없다고 알린다. 값이 있는데 운영 키(`live_gck_`)가 아니면 운영 빌드가 멈춘다([ADR](adr/20261223-pr69-stop-build-on-wrong-payment-key.md)).
+
+결제한 상품을 장바구니에서 빼는 것은 서버가 한다. 웹은 결제 완료를 처음 봤을 때 장바구니를 다시 조회하기만 한다.
 
 ## 라우팅
 

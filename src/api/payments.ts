@@ -1,4 +1,6 @@
+import { LoginError, type RequestAsMemberOptions } from './client'
 import { MalformedResponseError } from './errors'
+import { requestData } from './memberRequest'
 
 export const PAYMENT_STATUSES = ['READY', 'PENDING', 'SUCCEEDED', 'FAILED', 'REJECTED', 'EXPIRED'] as const
 
@@ -54,15 +56,65 @@ export type PaymentRequestKind = keyof typeof PAYMENT_ERROR_CODES
 
 export type PaymentErrorCode<R extends PaymentRequestKind> = (typeof PAYMENT_ERROR_CODES)[R][number]
 
-/** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. */
+/** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. 메시지는 console에 남아 `code`를 넣지 않는다. */
 export class PaymentError extends Error {
   readonly code: string
 
-  constructor(code: string, message: string = code) {
+  constructor(code: string, message = '결제 요청이 거절됐습니다') {
     super(message)
     this.name = 'PaymentError'
     this.code = code
   }
+}
+
+type SendOptions = Pick<RequestAsMemberOptions, 'isWanted'>
+
+const toPaymentError = (code: string) => new PaymentError(code)
+
+/** 결제 번호는 주소에서 읽은 값일 수 있어 다른 경로가 되지 않게 바꾼다. */
+const paymentPath = (paymentNumber: string) => `/payments/${encodeURIComponent(paymentNumber)}`
+
+export const startPayment = async (
+  memberId: number,
+  body: PaymentStartRequest,
+  idempotencyKey: string,
+  { isWanted }: SendOptions = {},
+): Promise<PaymentStart> => {
+  const data = await requestData(
+    memberId,
+    { method: 'post', url: '/payments', data: body, headers: { 'Idempotency-Key': idempotencyKey } },
+    { successStatus: 200, toError: toPaymentError, resend: true, isWanted },
+  )
+  const start = parsePaymentStart(data)
+  if (!start) throw new MalformedResponseError()
+  return start
+}
+
+/** 구매자가 고를 때만 다시 나가도록 `UNAUTHORIZED`를 받아도 다시 보내지 않는다. */
+export const approvePayment = async (
+  memberId: number,
+  paymentNumber: string,
+  body: PaymentApproveRequest,
+): Promise<Payment> => {
+  const data = await requestData(
+    memberId,
+    { method: 'post', url: `${paymentPath(paymentNumber)}/approve`, data: body },
+    { successStatus: 200, toError: toPaymentError, resend: false },
+  )
+  const payment = parseApprovedPayment(data, paymentNumber)
+  if (!payment) throw new MalformedResponseError()
+  return payment
+}
+
+export const getPayment = async (memberId: number, paymentNumber: string): Promise<Payment> => {
+  const data = await requestData(
+    memberId,
+    { url: paymentPath(paymentNumber) },
+    { successStatus: 200, toError: toPaymentError, resend: true },
+  )
+  const payment = parsePayment(data, paymentNumber)
+  if (!payment) throw new MalformedResponseError()
+  return payment
 }
 
 /** 다른 요청에만 있는 `code`도 그 요청에는 계약에 없는 `code`다. */
@@ -83,6 +135,12 @@ export const parsePaymentStart = (data: unknown): PaymentStart | null => {
 export const parsePayment = (data: unknown, paymentNumber: string): Payment | null => {
   if (!isRecord(data) || data.paymentNumber !== paymentNumber) return null
   return toPayment(data)
+}
+
+/** 승인 요청의 성공 응답이다. 계약에서 승인 요청은 `READY`를 돌려주지 않으므로 `READY`도 모양이 어긋난 응답이다. */
+const parseApprovedPayment = (data: unknown, paymentNumber: string): Payment | null => {
+  const payment = parsePayment(data, paymentNumber)
+  return payment?.status === 'READY' ? null : payment
 }
 
 export type StartFailure =
@@ -126,21 +184,16 @@ export type ApprovalRejectionCode = (typeof APPROVAL_REJECTION_CODES)[number]
 export type ApprovalOutcome =
   | { kind: 'status'; payment: Payment }
   | { kind: 'pgUnavailable' }
+  | { kind: 'notProcessed' }
   | { kind: 'unknown' }
   | { kind: 'rejected'; code: ApprovalRejectionCode }
 
-/** 계약에서 승인 요청은 `READY`를 돌려주지 않으므로 `READY`도 모양이 어긋난 응답으로 보고 결과를 모름이다. */
-export const classifyApprovalData = (data: unknown, paymentNumber: string): ApprovalOutcome => {
-  const payment = parsePayment(data, paymentNumber)
-  if (!payment || payment.status === 'READY') return { kind: 'unknown' }
-  return { kind: 'status', payment }
-}
-
 /**
- * 응답을 못 받은 것, `INTERNAL_ERROR`, 계약에 없는 `code`는 결과를 모름이다.
- * 로그인 필요라는 응답도 계약대로 다시 보내지 않고 결제 상태로 확인하므로 결과를 모름이다.
+ * 응답을 못 받은 것, 모양이 어긋난 응답, `INTERNAL_ERROR`, 계약에 없는 `code`는 결과를 모름이다.
+ * 로그인이 이어지지 않은 것은 보내지 않았거나 서버가 `UNAUTHORIZED`로 답해 결제사를 부르지 않은 때이므로 처리되지 않음이다.
  */
 export const classifyApprovalError = (error: unknown): ApprovalOutcome => {
+  if (error instanceof LoginError) return { kind: 'notProcessed' }
   if (!(error instanceof PaymentError)) return { kind: 'unknown' }
   if (error.code === 'PAYMENT_PG_UNAVAILABLE') return { kind: 'pgUnavailable' }
   const rejection = APPROVAL_REJECTION_CODES.find((code) => code === error.code)

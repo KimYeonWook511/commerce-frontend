@@ -14,3 +14,19 @@ export class MalformedResponseError extends Error {
     this.name = 'MalformedResponseError'
   }
 }
+
+/** 응답을 받지 못했거나 `code`가 없는 오류 응답을 받아, 서버가 처리했는지 알 수 없다. */
+export class NoResponseError extends Error {
+  constructor() {
+    super('응답을 받지 못했습니다')
+    this.name = 'NoResponseError'
+  }
+}
+
+/** 요청을 기다리던 화면이 사라져 보내지 않은 것이다. */
+export class RequestAbandonedError extends Error {
+  constructor() {
+    super('요청을 기다리던 화면이 사라졌습니다')
+    this.name = 'RequestAbandonedError'
+  }
+}

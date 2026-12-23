@@ -1,3 +1,7 @@
+import type { RequestAsMemberOptions } from './client'
+import { MalformedResponseError } from './errors'
+import { requestData } from './memberRequest'
+
 export interface OrderItem {
   productId: number
   quantity: number
@@ -154,15 +158,62 @@ export type OrderRequestKind = keyof typeof ORDER_ERROR_CODES
 
 export type OrderErrorCode<R extends OrderRequestKind> = (typeof ORDER_ERROR_CODES)[R][number]
 
-/** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. */
+/** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. 메시지는 console에 남아 `code`를 넣지 않는다. */
 export class OrderError extends Error {
   readonly code: string
 
-  constructor(code: string, message: string = code) {
+  constructor(code: string, message = '주문 요청이 거절됐습니다') {
     super(message)
     this.name = 'OrderError'
     this.code = code
   }
+}
+
+type SendOptions = Pick<RequestAsMemberOptions, 'isWanted'>
+
+const toOrderError = (code: string) => new OrderError(code)
+
+export const createOrder = async (
+  memberId: number,
+  body: CreateOrderRequest,
+  idempotencyKey: string,
+  { isWanted }: SendOptions = {},
+): Promise<CreatedOrder> => {
+  const data = await requestData(
+    memberId,
+    { method: 'post', url: '/orders', data: body, headers: { 'Idempotency-Key': idempotencyKey } },
+    { successStatus: 201, toError: toOrderError, resend: true, isWanted },
+  )
+  const order = parseCreatedOrder(data)
+  if (!order) throw new MalformedResponseError()
+  return order
+}
+
+/** 진행 중인 주문이 없으면 `null`이다. */
+export const getInProgressOrder = async (memberId: number): Promise<InProgressOrder | null> => {
+  const data = await requestData(
+    memberId,
+    { url: '/orders/in-progress' },
+    { successStatus: 200, toError: toOrderError, resend: true },
+  )
+  const parsed = isRecord(data) ? parseInProgressOrder(data.order) : null
+  if (!parsed) throw new MalformedResponseError()
+  return parsed.order
+}
+
+export const abandonOrder = async (
+  memberId: number,
+  orderId: number,
+  { isWanted }: SendOptions = {},
+): Promise<AbandonedOrder> => {
+  const data = await requestData(
+    memberId,
+    { method: 'post', url: `/orders/${orderId}/abandon` },
+    { successStatus: 200, toError: toOrderError, resend: true, isWanted },
+  )
+  const order = parseAbandonedOrder(data, orderId)
+  if (!order) throw new MalformedResponseError()
+  return order
 }
 
 export type OrderFailure<R extends OrderRequestKind> =

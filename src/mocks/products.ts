@@ -104,7 +104,7 @@ export function addMockProduct(product: Product): void {
   products.push({ ...product, deleted: false })
 }
 
-/** 주문 mock이 판정하고 재고를 바꾸는 상품이다. 삭제된 상품도 돌려준다. */
+/** 장바구니 mock과 주문 mock이 보는 상품이다. 삭제된 상품도 돌려준다. */
 export const findMockProduct = (productId: number): MockProduct | undefined =>
   products.find((p) => p.productId === productId)
 

@@ -1,10 +1,12 @@
 import { StrictMode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-router-dom'
+import { RouterProvider, type InitialEntry } from 'react-router-dom'
 import { vi } from 'vitest'
 import { createQueryClient } from '../queryClient'
 import { routes } from '../router'
+import { createRouterWithHistory, historyOf } from './history'
+import { leavePage } from './tossSdk'
 
 /** 화면을 오가는 테스트가 쓴다. fake timer를 켜고 부른다. */
 export const advance = (ms: number) =>
@@ -14,7 +16,7 @@ export const advance = (ms: number) =>
 
 /** 앱의 실제 경로를 그린다. `entries`는 방문 기록이고 마지막 것을 연다. */
 export async function openApp(...entries: InitialEntry[]) {
-  const router = createMemoryRouter(routes, { initialEntries: entries })
+  const router = createRouterWithHistory(routes, entries)
   const rendered = render(
     <StrictMode>
       <QueryClientProvider client={createQueryClient()}>
@@ -35,9 +37,23 @@ export async function refresh({ router, unmount }: App) {
   return openApp(location)
 }
 
+/** 결제사가 `url`로 돌려보내 페이지가 새로 열린다. access token 없이 시작하고 방문 기록은 이어진다. */
+export async function returnFromPg(app: App, url: string) {
+  await leavePage(app)
+  return openApp(...historyOf(app.router), url)
+}
+
 export const goBack = async ({ router }: App) => {
   await act(async () => {
     await router.navigate(-1)
+  })
+  await advance(0)
+}
+
+/** `persisted`가 `true`면 브라우저가 떠 있던 화면을 통째로 되살린 것이고, `false`면 처음 연 것이다. */
+export const restoreFromCache = async (persisted: boolean) => {
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
   })
   await advance(0)
 }

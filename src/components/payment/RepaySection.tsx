@@ -2,8 +2,6 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type InProgressOrder } from '../../api/orders'
 import { useInProgressOrder } from '../../hooks/useOrders'
-import ReorderLink from '../order/ReorderLink'
-import { type OrderSheetState } from '../order/orderSheet'
 import Spinner from '../ui/Spinner'
 import OrderSummary from './OrderSummary'
 import PaymentStarter from './PaymentStarter'
@@ -11,12 +9,10 @@ import PaymentStarter from './PaymentStarter'
 interface RepaySectionProps {
   orderId: number
   onActiveChange: (active: boolean) => void
-  /** 다시 결제할 주문이 없을 때 다시 주문할 상품. 들고 있지 않으면 `null`이다 */
-  reorder: OrderSheetState | null
 }
 
 /** 결제 결과 화면에서 결과와 나눠 주소의 주문을 보이고 그 자리에서 다시 결제한다. */
-export default function RepaySection({ orderId, onActiveChange, reorder }: RepaySectionProps) {
+export default function RepaySection({ orderId, onActiveChange }: RepaySectionProps) {
   const headingId = useId()
   const { data, isFetchedAfterMount, isError } = useInProgressOrder(true)
   /** 다시 결제할 수 있다고 보인 주문. 결제창을 연 뒤 주문 조회의 결과가 바뀌어도 결제 부품과 결제창을 그대로 둔다 */
@@ -48,7 +44,6 @@ export default function RepaySection({ orderId, onActiveChange, reorder }: Repay
       <div className="flex flex-col gap-2 text-sm">
         <p className="text-(--color-muted)">다시 결제할 수 있는 주문이 없습니다.</p>
         <div className="flex gap-4">
-          {reorder && <ReorderLink reorder={reorder} />}
           <Link to="/orders" className="font-medium underline">
             주문 내역
           </Link>

@@ -4,12 +4,17 @@ import { v4 as uuidv4 } from 'uuid'
 import { OrderError, type InProgressOrder, type OrderSource } from '../../api/orders'
 import { CART_PATH } from '../../components/cart/paths'
 import PageLayout from '../../components/layout/PageLayout'
+import { useRestoreCount } from '../../components/layout/useRestoreCount'
 import InProgressNotice from '../../components/order/InProgressNotice'
-import MockOrderSettings from '../../components/order/MockOrderSettings'
 import { parseOrderSheetState, type OrderSheetState } from '../../components/order/orderSheet'
 import ActionNoticeAlert from '../../components/payment/ActionNoticeAlert'
-import MockCheckout from '../../components/payment/MockCheckout'
-import { orderNameOf, usePaymentStarter, type ActionNotice } from '../../components/payment/usePaymentStarter'
+import { hasTossClientKey } from '../../components/payment/tossPaymentWindow'
+import {
+  CANNOT_OPEN_NOTICE,
+  orderNameOf,
+  usePaymentStarter,
+  type ActionNotice,
+} from '../../components/payment/usePaymentStarter'
 import Button from '../../components/ui/Button'
 import Spinner from '../../components/ui/Spinner'
 import { orderFailureOf, useAbandonOrder, useCreateOrder, useInProgressOrder } from '../../hooks/useOrders'
@@ -108,7 +113,7 @@ const totalOf = (sheet: OrderSheetState, products: { price: number }[]) =>
 function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
   const products = useProductsByIds(sheet.items.map((item) => item.productId))
   const opening = useInProgressOrder(true, 'none')
-  const requery = useInProgressOrder(false, 'requery')
+  const requery = useInProgressOrder(false)
   const createOrder = useCreateOrder()
   const abandon = useAbandonOrder()
   const starter = usePaymentStarter()
@@ -139,9 +144,9 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     setCheck(!opening.isError && opening.data ? { kind: 'found', order: opening.data } : { kind: 'none' })
   }
   if (check.kind === 'requeryFailed' && requery.isOther) throw requery.error
-  // 계약에 없는 값을 받았으면 짐작해 결제창을 열지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
-  if (createOrder.isOther || createOrder.rejectedCode === 'UNAUTHORIZED') throw createOrder.error
-  if (abandon.isOther || abandon.rejectedCode === 'UNAUTHORIZED') throw abandon.error
+  // 계약에 없는 값을 받았으면 짐작해 결제창을 열지 않고 오류 화면을 보인다.
+  if (createOrder.isOther) throw createOrder.error
+  if (abandon.isOther) throw abandon.error
 
   const renewKey = () => {
     sentKeyRef.current.renew = true
@@ -216,12 +221,16 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
       return
     }
     setNotice({ kind: 'payment' })
-    const startCode = await starter.start({ orderId: created.orderId, orderName, reorder: sheet })
+    const startCode = await starter.start({ orderId: created.orderId, orderName })
     if (startCode !== null && RENEW_KEY_START_CODES.includes(startCode)) renewKey()
   }
 
   const handlePay = (expectedAmount: number, orderName: string) => {
     if (busyRef.current) return
+    if (!hasTossClientKey()) {
+      showNotice(CANNOT_OPEN_NOTICE)
+      return
+    }
     busyRef.current = true
     setBusy(true)
     setNotice(null)
@@ -230,11 +239,6 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
       busyRef.current = false
       if (mountedRef.current) setBusy(false)
     })
-  }
-
-  const handleClose = () => {
-    starter.close()
-    setNotice(null)
   }
 
   const handleAbandonFailure = async (error: unknown) => {
@@ -315,9 +319,8 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
     shownNotice = starter.rejectedCode === 'ORDER_NOT_PAYABLE' ? NOT_PAYABLE_NOTICE : starter.notice
   }
 
-  // 결제창을 닫으면 `notice`를 비우므로, 결제 쪽 안내가 아직 없으면 결제창이 떠 있거나 결제 결과 화면으로 가는 중이다.
-  // 그동안에는 다시 부른 상품 조회가 실패해도 앞서 받은 상품으로 결제창을 지킨다.
-  const isPaying = busy || (notice?.kind === 'payment' && !starter.notice)
+  // 결제하는 동안에는 다시 부른 상품 조회가 실패해도 앞서 받은 상품으로 주문서와 결제창을 지킨다.
+  const isPaying = busy || starter.phase !== 'idle'
   // 다시 조회가 실패해도 TanStack Query는 앞서 받은 상품을 남겨 두므로 실패부터 본다.
   if (!isPaying && products.isError) {
     // 주문·결제의 안내를 알리는 동안에는 오류 화면으로 바꾸지 않는다.
@@ -373,30 +376,18 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
         </div>
       </section>
 
-      <MockOrderSettings />
-
       <div className="flex flex-col gap-3">
         {shownNotice && <ActionNoticeAlert notice={shownNotice} />}
         <Button
           size="lg"
           className="w-full"
-          loading={busy}
-          disabled={starter.checkout !== null}
+          loading={busy || starter.phase === 'starting'}
+          disabled={starter.phase === 'open'}
           onClick={() => handlePay(total, orderNameOf(loaded.map((product) => product.name)))}
         >
           결제하기
         </Button>
       </div>
-
-      {starter.checkout && (
-        <MockCheckout
-          orderName={starter.checkout.orderName}
-          amount={starter.checkout.amount}
-          onAuthenticated={starter.authenticate}
-          onAuthFailed={starter.failAuth}
-          onClose={handleClose}
-        />
-      )}
     </div>
   )
 }
@@ -405,15 +396,16 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
 export default function OrderSheetPage() {
   const location = useLocation()
   const memberId = useAuthStore((state) => state.user?.memberId)
+  const restoreCount = useRestoreCount()
   const sheet = parseOrderSheetState(location.state, memberId)
 
   return (
     <PageLayout>
       <div className="mx-auto max-w-xl">
         <h1 className="mb-6 text-xl font-bold">주문서</h1>
-        {/* 방문 기록 항목마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌면 `sheet`가 없어져 앞 회원의 안내도 남지 않는다. */}
+        {/* 방문 기록 항목마다, 그리고 브라우저가 되살릴 때마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌면 `sheet`가 없어져 앞 회원의 안내도 남지 않는다. */}
         {sheet ? (
-          <OrderSheet key={location.key} sheet={sheet} />
+          <OrderSheet key={`${location.key}/${restoreCount}`} sheet={sheet} />
         ) : (
           <Message text="주문할 상품이 없습니다." />
         )}

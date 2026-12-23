@@ -5,14 +5,13 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type OrderHistoryEntry, type OrderHistoryPage } from '../../api/orders'
 import {
+  addMockOrder,
   cancelMockOrder,
-  createMockOrder,
   findMockOrder,
   getMockOrderHistory,
   resetMockOrders,
 } from '../../mocks/orders'
-import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../../mocks/payments'
-import { findMockProduct, resetMockProducts } from '../../mocks/products'
+import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
@@ -46,8 +45,6 @@ const cancelOrder = vi.mocked(cancelMockOrder)
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
 const LOST = () => new Error('응답을 받지 못했습니다')
-
-const stockOf = (productId: number) => findMockProduct(productId)?.stockQuantity
 
 const advance = (ms: number) =>
   act(async () => {
@@ -161,17 +158,8 @@ const click = (element: HTMLElement) =>
     await vi.advanceTimersByTimeAsync(0)
   })
 
-/** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만들고 그 주문 번호를 돌려준다. */
-async function payForBoots(email: string) {
-  const { orderId } = await createMockOrder(
-    email,
-    { items: [{ productId: 8, quantity: 1 }], expectedAmount: 139000, orderSource: 'DIRECT' },
-    'order-key',
-  )
-  const start = await startMockPayment(email, { orderId, provider: 'TOSSPAYMENTS' }, 'payment-key')
-  await approveMockPayment(email, start.paymentNumber, { paymentKey: createMockPaymentKey('SUCCEEDED'), amount: start.amount })
-  return orderId
-}
+/** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만든다. */
+const addPaidBoots = () => addMockOrder(BUYER, { lines: [[8, 1]], attempts: [{ status: 'SUCCEEDED' }] })
 
 beforeEach(() => {
   localStorage.clear()
@@ -467,7 +455,7 @@ describe('mock 주문', () => {
   })
 
   it('결제한 자기 주문과 처음부터 있는 주문이 구분과 함께 보이고, 한 탭에서 회원이 바뀌면 앞 회원의 주문이 보이지 않는다', async () => {
-    await payForBoots(BUYER)
+    addPaidBoots()
     await renderOrders()
 
     expect(screen.getByText('레더 첼시 부츠')).toBeTruthy()
@@ -488,7 +476,7 @@ describe('mock 주문', () => {
     expect(getOrders).toHaveBeenLastCalledWith(OTHER_BUYER, null)
   })
 
-  it('결제 완료 주문을 취소하면 목록에 전부 취소로 보이고 처음부터 있는 주문은 재고가 바뀌지 않는다', async () => {
+  it('결제 완료 주문을 취소하면 목록에 전부 취소로 보인다', async () => {
     const { router } = await renderOrders()
     const [latest] = cancelButtons()
 
@@ -498,8 +486,6 @@ describe('mock 주문', () => {
 
     expect(screen.getAllByText('전부 취소')).toHaveLength(2)
     expect(screen.getAllByText('결제 완료')).toHaveLength(2)
-    expect(stockOf(4)).toBe(35)
-    expect(stockOf(6)).toBe(25)
   })
 })
 
@@ -525,7 +511,7 @@ describe('주문 취소', () => {
   })
 
   it('결제한 주문을 취소하면 그 주문의 취소 결과 화면에 승인 금액 전부의 환불 금액과 환불 상태, 두 링크가 보인다', async () => {
-    const orderId = await payForBoots(BUYER)
+    const { orderId } = addPaidBoots()
     const { router } = await renderOrders()
 
     await confirmCancel(cardOf('레더 첼시 부츠'))
@@ -543,7 +529,7 @@ describe('주문 취소', () => {
   })
 
   it('취소 결과 화면에서 뒤로 가면 목록에 전부 취소가, 앞으로 가면 다시 조회한 취소 결과가 보이고 취소는 다시 보내지 않는다', async () => {
-    await payForBoots(BUYER)
+    addPaidBoots()
     const { router } = await renderOrders()
     await confirmCancel(cardOf('레더 첼시 부츠'))
 
@@ -567,7 +553,7 @@ describe('주문 취소', () => {
     ['다른 화면으로 옮겨 있으면', ['/'], '/'],
     ['다른 화면에 갔다가 목록으로 돌아와 있으면', ['/', '/orders'], '/orders'],
   ])('응답을 기다리는 동안 %s 화면을 바꾸지 않고 알리며, 취소 결과 버튼은 다시 조회한 값을 보인다', async (_, moves, stay) => {
-    const orderId = await payForBoots(BUYER)
+    const { orderId } = addPaidBoots()
     const release = holdCancelResponse()
     const { router } = await renderOrders()
     await confirmCancel(cardOf('레더 첼시 부츠'))
@@ -592,7 +578,7 @@ describe('주문 취소', () => {
   })
 
   it('응답을 기다리는 동안 목록에서 주문 내역을 다시 열어도 떠난 것이 아니므로 취소 결과 화면으로 간다', async () => {
-    const orderId = await payForBoots(BUYER)
+    const { orderId } = addPaidBoots()
     const release = holdCancelResponse()
     const { router } = await renderOrders()
     await confirmCancel(cardOf('레더 첼시 부츠'))
@@ -605,7 +591,7 @@ describe('주문 취소', () => {
   })
 
   it('다시 보내는 동안 다시 조회한 목록에 전부 취소로 보여 취소 확인이 사라져도, 받아들여지면 취소 결과 화면으로 간다', async () => {
-    const orderId = await payForBoots(BUYER)
+    const { orderId } = addPaidBoots()
     cancelOrder.mockImplementationOnce(async (...args) => {
       await actualMocks.cancel!(...args)
       throw LOST()
@@ -633,7 +619,7 @@ describe('주문 취소', () => {
     ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER), '/orders'],
     ['로그아웃하면', () => signOut(), '/login'],
   ])('응답을 기다리는 동안 %s 취소가 받아들여져도 이동과 알림이 없다', async (_, switchMember, stay) => {
-    await payForBoots(BUYER)
+    addPaidBoots()
     const release = holdCancelResponse()
     const { router } = await renderOrders()
     await confirmCancel(cardOf('레더 첼시 부츠'))
@@ -698,8 +684,7 @@ describe('주문 취소', () => {
   })
 
   it('결과를 모르면 안내하고 오류 화면으로 가지 않으며, 다시 조회가 실패해 다시 불러오기를 거친 뒤 다시 누르면 같은 취소 멱등 키로 보내 처음 취소의 결과를 받는다', async () => {
-    const stockBefore = stockOf(8)
-    const orderId = await payForBoots(BUYER)
+    const { orderId } = addPaidBoots()
     // 아직 결제 완료로 보이는 목록이다.
     const paidView = page([entry(orderId, { productName: '레더 첼시 부츠', totalPrice: 139000 })])
     getOrders.mockResolvedValueOnce(paidView).mockRejectedValue(LOST())
@@ -731,7 +716,6 @@ describe('주문 취소', () => {
     expect(new Set(sentKeys()).size).toBe(1)
     expect(valueOf('환불 금액')).toBe('139,000원')
     expect(findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds)).toHaveLength(1)
-    expect(stockOf(8)).toBe(stockBefore)
   })
 
   it.each([

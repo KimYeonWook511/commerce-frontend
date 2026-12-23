@@ -5,15 +5,14 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type OrderHistoryDetail } from '../../api/orders'
 import {
+  addMockOrder,
   cancelMockOrder,
-  createMockOrder,
   findMockOrder,
   getMockOrderDetail,
   getMockOrderHistory,
   resetMockOrders,
 } from '../../mocks/orders'
-import { approveMockPayment, createMockPaymentKey, startMockPayment } from '../../mocks/payments'
-import { findMockProduct, resetMockProducts } from '../../mocks/products'
+import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { signIn, signOut } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
@@ -293,12 +292,7 @@ describe('찾을 수 없음', () => {
   /** 다른 회원의 처음부터 있는 주문이 1~5번, 이 회원의 것이 6~10번이고, 결제하지 않은 이 회원의 주문 번호를 돌려준다. */
   async function arrangeOrders() {
     await getMockOrderHistory(OTHER_BUYER)
-    const { orderId } = await createMockOrder(
-      BUYER,
-      { items: [{ productId: 8, quantity: 1 }], expectedAmount: 139000, orderSource: 'DIRECT' },
-      'order-key',
-    )
-    return orderId
+    return addMockOrder(BUYER, { lines: [[8, 1]], attempts: [] }).orderId
   }
 
   it.each([
@@ -417,20 +411,8 @@ describe('주문 취소', () => {
 
   const sentKeys = () => cancelOrder.mock.calls.map(([, , key]) => key)
 
-  /** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만들고 그 주문 번호를 돌려준다. */
-  async function payForBoots() {
-    const { orderId } = await createMockOrder(
-      BUYER,
-      { items: [{ productId: 8, quantity: 1 }], expectedAmount: 139000, orderSource: 'DIRECT' },
-      'order-key',
-    )
-    const start = await startMockPayment(BUYER, { orderId, provider: 'TOSSPAYMENTS' }, 'payment-key')
-    await approveMockPayment(BUYER, start.paymentNumber, {
-      paymentKey: createMockPaymentKey('SUCCEEDED'),
-      amount: start.amount,
-    })
-    return orderId
-  }
+  /** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만든다. */
+  const addPaidBoots = () => addMockOrder(BUYER, { lines: [[8, 1]], attempts: [{ status: 'SUCCEEDED' }] })
 
   it.each([
     ['결제한', 1, '승인 금액 전부의', '29,000원'],
@@ -615,8 +597,7 @@ describe('주문 취소', () => {
   })
 
   it('결과를 모르면 안내하고 오류 화면으로 가지 않으며, 다시 조회가 실패해 다시 불러오기를 거친 뒤 다시 누르면 같은 취소 멱등 키로 보내 처음 취소의 결과를 받는다', async () => {
-    const stockBefore = findMockProduct(8)?.stockQuantity
-    const orderId = await payForBoots()
+    const { orderId } = addPaidBoots()
     // 아직 결제 완료로 보이는 주문 상세다.
     const paidView = detail({
       orderId,
@@ -665,7 +646,6 @@ describe('주문 취소', () => {
     expect(new Set(sentKeys()).size).toBe(1)
     expect(valueOf('환불 금액')).toBe('139,000원')
     expect(findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds)).toHaveLength(1)
-    expect(findMockProduct(8)?.stockQuantity).toBe(stockBefore)
   })
 
   it.each([

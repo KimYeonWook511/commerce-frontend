@@ -44,12 +44,3 @@ export const reorderOf = (order: InProgressOrder, memberId: number): OrderSheetS
   orderSource: order.orderSource,
   memberId,
 })
-
-/** 결제 부품이 결제 결과 화면으로 갈 때 방문 기록의 state에 싣는 값이다. */
-export interface PaymentResultState {
-  reorder: OrderSheetState
-}
-
-/** 결제 결과 화면이 받은 방문 기록의 state에서 다시 주문할 상품이다. 주문서의 state 조건을 어기면 `null`이다. */
-export const parseReorderState = (state: unknown, currentMemberId: number | undefined): OrderSheetState | null =>
-  isRecord(state) ? parseOrderSheetState(state.reorder, currentMemberId) : null

@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { MalformedResponseError } from '../api/errors'
+import type { Member } from '../api/auth'
+import { LoginError } from '../api/client'
+import { MalformedResponseError, RequestAbandonedError } from '../api/errors'
 import {
   OrderError,
+  abandonOrder,
   classifyOrderError,
-  parseAbandonedOrder,
-  parseCreatedOrder,
-  parseInProgressOrder,
+  createOrder,
+  getInProgressOrder,
   parseOrderCancelResult,
   parseOrderHistoryDetail,
   parseOrderHistoryPage,
@@ -20,17 +22,9 @@ import {
 } from '../api/orders'
 import { logError } from '../logError'
 import {
-  MOCK_ORDER_OUTCOMES,
-  MOCK_PAYMENT_DEADLINES,
-  abandonMockOrder,
   cancelMockOrder,
-  createMockOrder,
-  getMockInProgressOrder,
   getMockOrderDetail,
   getMockOrderHistory,
-  getMockOrderOptions,
-  setMockOrderOptions,
-  subscribeMockOrderOptions,
 } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
@@ -41,20 +35,19 @@ const RETRY_DELAY_MS = 3_000
 /** 회원이 바뀌면 key가 달라져 앞 회원의 주문을 읽지 않는다. */
 export const ordersQueryKey = (email: string | null) => ['orders', email] as const
 
+const useMember = () => useAuthStore((state) => state.user)
 const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 
-/** 로그인하지 않은 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
+/** 로그인하지 않았으면 서버로 보내지 않는다. */
+const signedInId = (member: Member | null): number => {
+  if (member === null) throw new LoginError('ended')
+  return member.memberId
+}
+
+/** 로그인하지 않은 mock 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
 const signedIn = (email: string | null): string => {
   if (email === null) throw new OrderError('UNAUTHORIZED')
   return email
-}
-
-/** 요청을 기다리던 화면이 사라져 남은 재시도를 보내지 않은 것이다. */
-class RequestAbandonedError extends Error {
-  constructor() {
-    super('요청을 기다리던 화면이 사라졌습니다')
-    this.name = 'RequestAbandonedError'
-  }
 }
 
 /** 주문 hook이 던진 오류를 나눈다. 화면이 `mutateAsync`의 실패를 응답별로 처리할 때 쓴다. */
@@ -64,37 +57,35 @@ export const orderFailureOf = <R extends OrderRequestKind>(request: R, error: un
   return classifyOrderError(request, error)
 }
 
-/**
- * 진행 중인 주문 조회의 재시도다.
- * `none`은 다시 부르지 않고, `requery`는 응답을 못 받았거나 `INTERNAL_ERROR`면 3초 간격으로 3번 다시 부르며, `default`는 앱의 기본 재시도다.
- * `none`·`requery`는 주문서가 쓰므로 오프라인이어도 미루지 않는다.
- */
-export type InProgressOrderRetry = 'none' | 'requery' | 'default'
+/** 로그인 오류는 재발급을 다시 보내 보거나 재발급한 뒤의 결과라 다시 보내지 않는다. */
+const isResendable = (request: OrderRequestKind, error: Error) =>
+  !(error instanceof LoginError) && orderFailureOf(request, error).kind === 'retryable'
+
+/** 다시 보낼 수 있는 실패일 때만 3초 간격으로 3번 다시 부르고, 오프라인이어도 미루지 않는다. */
+const requeryOptions = (request: 'inProgress' | 'history' | 'detail') => ({
+  retry: (failureCount: number, error: Error) => failureCount < RETRY_LIMIT && isResendable(request, error),
+  retryDelay: RETRY_DELAY_MS,
+  networkMode: 'always' as const,
+})
+
+/** 진행 중인 주문 조회가 실패했을 때다. `none`은 다시 부르지 않고 `requery`는 3초 간격으로 3번 다시 부른다. */
+export type InProgressOrderRetry = 'none' | 'requery'
 
 /**
  * 결제하는 중에 화면이 바뀌지 않도록 탭으로 돌아올 때는 다시 조회하지 않는다.
  * 이 hook을 쓰는 화면이 모두 사라지면 남은 재시도를 보내지 않는다.
  */
-export function useInProgressOrder(enabled: boolean, retry: InProgressOrderRetry = 'default') {
-  const email = useMemberEmail()
+export function useInProgressOrder(enabled: boolean, retry: InProgressOrderRetry = 'requery') {
+  const member = useMember()
 
   const query = useQuery({
-    queryKey: [...ordersQueryKey(email), 'inProgress'],
-    queryFn: async () => {
-      const parsed = parseInProgressOrder(await getMockInProgressOrder(signedIn(email)))
-      if (!parsed) throw new MalformedResponseError()
-      return parsed.order
-    },
-    enabled: enabled && email !== null,
+    queryKey: [...ordersQueryKey(member?.email ?? null), 'inProgress'],
+    queryFn: () => getInProgressOrder(signedInId(member)),
+    enabled: enabled && member !== null,
     staleTime: 0,
     refetchOnWindowFocus: false,
-    ...(retry === 'none' && { retry: false, networkMode: 'always' as const }),
-    ...(retry === 'requery' && {
-      retry: (failureCount: number, error: Error) =>
-        failureCount < RETRY_LIMIT && orderFailureOf('inProgress', error).kind === 'retryable',
-      retryDelay: RETRY_DELAY_MS,
-      networkMode: 'always' as const,
-    }),
+    ...requeryOptions('inProgress'),
+    ...(retry === 'none' && { retry: false }),
   })
 
   return {
@@ -135,14 +126,6 @@ const outcomeOf = <R extends OrderRequestKind>(request: R, error: Error | null) 
     isOther: failure?.kind === 'other',
   }
 }
-
-/** 목록과 주문 상세는 응답을 못 받았거나 `INTERNAL_ERROR`일 때만 3초 간격으로 3번 다시 부르고, 오프라인이어도 미루지 않는다. */
-const requeryOptions = (request: 'history' | 'detail') => ({
-  retry: (failureCount: number, error: Error) =>
-    failureCount < RETRY_LIMIT && orderFailureOf(request, error).kind === 'retryable',
-  retryDelay: RETRY_DELAY_MS,
-  networkMode: 'always' as const,
-})
 
 /** 늦게 만든 주문부터 나눠 받는다. 이어 볼 위치는 앞 응답의 값만 싣고 개수는 싣지 않는다. */
 export function useOrderHistory() {
@@ -215,25 +198,22 @@ export interface CreateOrderVariables {
 
 /**
  * 응답을 못 받았거나 `INTERNAL_ERROR`면 같은 주문 멱등 키와 본문으로 3초 간격으로 최대 3번 다시 보낸다.
- * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 남은 재시도를 보내지 않는다.
+ * 로그인이 이어지지 않아 실패한 것은 다시 보내지 않는다.
+ * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 재발급을 기다리던 요청과 남은 재시도를 보내지 않는다.
  */
 export function useCreateOrder() {
   const queryClient = useQueryClient()
-  const email = useMemberEmail()
+  const member = useMember()
   const mountedRef = useMountedRef()
 
   const mutation = useMutation({
-    mutationFn: async ({ body, idempotencyKey }: CreateOrderVariables) => {
-      if (!mountedRef.current) throw new RequestAbandonedError()
-      const order = parseCreatedOrder(await createMockOrder(signedIn(email), body, idempotencyKey))
-      if (!order) throw new MalformedResponseError()
-      return order
-    },
+    mutationFn: async ({ body, idempotencyKey }: CreateOrderVariables) =>
+      createOrder(signedInId(member), body, idempotencyKey, { isWanted: () => mountedRef.current }),
     retry: (failureCount, error) =>
-      mountedRef.current && failureCount < RETRY_LIMIT && orderFailureOf('create', error).kind === 'retryable',
+      mountedRef.current && failureCount < RETRY_LIMIT && isResendable('create', error),
     retryDelay: RETRY_DELAY_MS,
     networkMode: 'always',
-    onSettled: () => invalidateAfterOrderChange(queryClient, email),
+    onSettled: () => invalidateAfterOrderChange(queryClient, member?.email ?? null),
   })
 
   return { ...mutation, ...outcomeOf('create', mutation.error) }
@@ -241,26 +221,23 @@ export function useCreateOrder() {
 
 /**
  * 멱등 키 없이 보낸다. 응답을 못 받았거나 `INTERNAL_ERROR`면 같은 주문 번호로 3초 간격으로 최대 3번 다시 보낸다.
- * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 남은 재시도를 보내지 않는다.
+ * 로그인이 이어지지 않아 실패한 것은 다시 보내지 않는다.
+ * 오프라인이어도 미루지 않고, 이 hook을 쓰는 화면이 사라지면 재발급을 기다리던 요청과 남은 재시도를 보내지 않는다.
  * 멈춰 있던 포기가 늦게 나가 구매자가 이어서 하던 주문을 취소하지 않게 하려는 것이다.
  */
 export function useAbandonOrder() {
   const queryClient = useQueryClient()
-  const email = useMemberEmail()
+  const member = useMember()
   const mountedRef = useMountedRef()
 
   const mutation = useMutation({
-    mutationFn: async (orderId: number) => {
-      if (!mountedRef.current) throw new RequestAbandonedError()
-      const order = parseAbandonedOrder(await abandonMockOrder(signedIn(email), orderId), orderId)
-      if (!order) throw new MalformedResponseError()
-      return order
-    },
+    mutationFn: async (orderId: number) =>
+      abandonOrder(signedInId(member), orderId, { isWanted: () => mountedRef.current }),
     retry: (failureCount, error) =>
-      mountedRef.current && failureCount < RETRY_LIMIT && orderFailureOf('abandon', error).kind === 'retryable',
+      mountedRef.current && failureCount < RETRY_LIMIT && isResendable('abandon', error),
     retryDelay: RETRY_DELAY_MS,
     networkMode: 'always',
-    onSettled: () => invalidateAfterOrderChange(queryClient, email),
+    onSettled: () => invalidateAfterOrderChange(queryClient, member?.email ?? null),
   })
 
   return { ...mutation, ...outcomeOf('abandon', mutation.error) }
@@ -371,17 +348,5 @@ export function useCancelOrder() {
     result: mutation.data,
     rejectedCode: failure?.kind === 'rejected' ? failure.code : null,
     isResultUnknown: failure?.kind === 'retryable',
-  }
-}
-
-/** 주문서의 mock 결제 기한과 mock 주문 결과의 목록, 지금 고른 값, 고르기다. 서버를 연결할 때 지운다. */
-export function useMockOrderOptions() {
-  const selected = useSyncExternalStore(subscribeMockOrderOptions, getMockOrderOptions)
-
-  return {
-    paymentDeadlines: MOCK_PAYMENT_DEADLINES,
-    orderOutcomes: MOCK_ORDER_OUTCOMES,
-    selected,
-    select: setMockOrderOptions,
   }
 }

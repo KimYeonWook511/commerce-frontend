@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
 import { openTab, type Tab } from '../test/tab'
 import type { Login, Member } from './auth'
+import type { RequestAsMemberOptions } from './client'
 
 const CART = '/cart'
 const REISSUE = '/auth/reissue'
@@ -22,7 +23,7 @@ const openSignedInTab = async () => {
   tab.store().startLogin(loginOf(BUYER, 'first'))
   return tab
 }
-const getCart = (tab: Tab, options?: { resend?: boolean }) =>
+const getCart = (tab: Tab, options?: RequestAsMemberOptions) =>
   tab.requestAsMember(BUYER.memberId, { url: CART }, options)
 
 const passTokenLifetime = () => vi.setSystemTime(Date.now() + 1_800_000)
@@ -295,5 +296,56 @@ describe('요청을 시작한 회원과 지금 회원이 다름', () => {
 
     expect(await failureOf(getCart(tab))).toEqual(loginError('changed'))
     expect(cartTokens()).toEqual([])
+  })
+})
+
+describe('보내기 직전의 확인', () => {
+  const abandonedError = expect.objectContaining({ name: 'RequestAbandonedError' }) as unknown
+
+  /** 재발급의 답이 오는 동안 요청이 필요 없어진다. */
+  const loseInterestDuringReissue = () => {
+    let isWanted = true
+    handleWith(REISSUE, async () => {
+      isWanted = false
+      return REISSUED
+    })
+    return () => isWanted
+  }
+
+  it('처음부터 필요 없는 요청이면 보내지 않는다', async () => {
+    const tab = await openSignedInTab()
+
+    expect(await failureOf(getCart(tab, { isWanted: () => false }))).toEqual(abandonedError)
+    expect(sentRequests()).toHaveLength(0)
+  })
+
+  it('첫 전송 전의 재발급을 기다리는 동안 필요 없어지면 보내지 않고 로그인은 이어진다', async () => {
+    const tab = await openSignedInTab()
+    passTokenLifetime()
+    const isWanted = loseInterestDuringReissue()
+
+    expect(await failureOf(getCart(tab, { isWanted }))).toEqual(abandonedError)
+    expect(sentPaths()).toEqual([REISSUE])
+    expect(tab.store()).toMatchObject({ user: BUYER, accessToken: 'reissued' })
+  })
+
+  it('UNAUTHORIZED 뒤의 재발급을 기다리는 동안 필요 없어지면 다시 보내지 않는다', async () => {
+    const tab = await openSignedInTab()
+    answerWith(CART, UNAUTHORIZED)
+    const isWanted = loseInterestDuringReissue()
+
+    expect(await failureOf(getCart(tab, { resend: true, isWanted }))).toEqual(abandonedError)
+    expect(sentPaths()).toEqual([CART, REISSUE])
+  })
+
+  it('계속 필요하면 첫 전송과 다시 보내기 직전마다 확인하고 보낸다', async () => {
+    const tab = await openSignedInTab()
+    answerWith(CART, UNAUTHORIZED, CART_ANSWER)
+    answerWith(REISSUE, REISSUED)
+    const isWanted = vi.fn(() => true)
+
+    expect((await getCart(tab, { resend: true, isWanted })).status).toBe(200)
+    expect(sentPaths()).toEqual([CART, REISSUE, CART])
+    expect(isWanted).toHaveBeenCalledTimes(2)
   })
 })

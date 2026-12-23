@@ -1,12 +1,11 @@
 import { Link } from 'react-router-dom'
-import ReorderLink from '../order/ReorderLink'
-import { type OrderSheetState } from '../order/orderSheet'
 import Button from '../ui/Button'
 
 /** 결제 결과 화면이 보이는 상태. 구매자에게는 이 상태들만 보인다. */
 export type PaymentResultView =
   | { kind: 'confirming' }
   | { kind: 'pgUnavailable' }
+  | { kind: 'notProcessed' }
   | { kind: 'unconfirmed' }
   | { kind: 'succeeded' }
   | { kind: 'pending' }
@@ -35,11 +34,18 @@ const FAILED_WITHOUT_REASON = '결제에 실패했습니다. 다시 결제해 �
 function contentOf(view: PaymentResultView): NoticeContent {
   switch (view.kind) {
     case 'confirming':
-      return { title: '결제 결과를 확인하고 있습니다.', details: [], links: [] }
+      return { title: '결제 결과를 확인하고 있습니다.', details: [], links: [ORDERS_LINK] }
     case 'pgUnavailable':
       return {
         title: '결제사 장애로 결제하지 못했습니다.',
         details: ['이 요청으로는 결제되지 않았고 돈이 빠지지 않았습니다. 다시 보내거나 다시 결제해 주세요.'],
+        links: [ORDERS_LINK],
+        resendable: true,
+      }
+    case 'notProcessed':
+      return {
+        title: '결제 요청이 처리되지 않았습니다.',
+        details: ['로그인이 끊겨 이 요청으로는 결제되지 않았습니다. 다시 보내거나 다시 결제해 주세요.'],
         links: [ORDERS_LINK],
         resendable: true,
       }
@@ -89,13 +95,10 @@ interface PaymentResultNoticeProps {
   onResend?: () => void
   /** 기록을 바꾸지도 지우지도 못해 다시 보내기를 보내지 못했다 */
   resendFailed: boolean
-  /** 결제할 수 없는 주문일 때 다시 주문할 상품. 들고 있지 않으면 `null`이다 */
-  reorder: OrderSheetState | null
 }
 
-export default function PaymentResultNotice({ view, onResend, resendFailed, reorder }: PaymentResultNoticeProps) {
+export default function PaymentResultNotice({ view, onResend, resendFailed }: PaymentResultNoticeProps) {
   const { title, details, links, resendable } = contentOf(view)
-  const shownReorder = view.kind === 'notPayable' ? reorder : null
 
   return (
     <section className="flex flex-col gap-3 rounded-(--radius-lg) border border-(--color-border) p-5">
@@ -119,16 +122,13 @@ export default function PaymentResultNotice({ view, onResend, resendFailed, reor
           </Button>
         </>
       )}
-      {(links.length > 0 || shownReorder) && (
-        <div className="flex gap-4 text-sm">
-          {shownReorder && <ReorderLink reorder={shownReorder} />}
-          {links.map((link) => (
-            <Link key={link.to} to={link.to} className="font-medium underline">
-              {link.label}
-            </Link>
-          ))}
-        </div>
-      )}
+      <div className="flex gap-4 text-sm">
+        {links.map((link) => (
+          <Link key={link.to} to={link.to} className="font-medium underline">
+            {link.label}
+          </Link>
+        ))}
+      </div>
     </section>
   )
 }
