@@ -261,6 +261,37 @@ describe('부르는 쪽이 닫는다', () => {
     expect(onClosed).not.toHaveBeenCalled()
   })
 
+  it('결제 요청을 보낸 직후에 닫으면 늦게 뜬 인증창을 없애고, 다음 결제의 인증창은 둔다', async () => {
+    const showAuthWindow = async () => {
+      const authWindow = document.createElement('div')
+      authWindow.id = '__tosspayments_payment-gateway_dimmer__'
+      document.body.append(authWindow)
+      await flush()
+      return authWindow
+    }
+    requestPayment.mockReturnValue(new Promise(() => {}))
+    const requestAndClose = async () => {
+      const paymentWindow = fakeWindow('앞 결제창')
+      const { close } = await openWith(paymentWindow)
+      void paymentWindow.emit('paymentRequest')
+      close()
+      await flush()
+    }
+
+    await requestAndClose()
+    expect((await showAuthWindow()).isConnected).toBe(false)
+
+    await requestAndClose()
+    const nextWindow = fakeWindow('다음 결제창')
+    const { close } = await openWith(nextWindow)
+    void nextWindow.emit('paymentRequest')
+    const nextAuthWindow = await showAuthWindow()
+    expect(nextAuthWindow.isConnected).toBe(true)
+
+    close()
+    expect(nextAuthWindow.isConnected).toBe(false)
+  })
+
   it('SDK를 불러오는 중이었으면 결제창을 그리지 않는다', async () => {
     const { close, onOpened, onClosed } = open()
 

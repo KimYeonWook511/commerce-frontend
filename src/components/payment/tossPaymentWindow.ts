@@ -45,6 +45,21 @@ export const hasTossClientKey = () => clientKey() !== ''
 /** SDK가 카드사·간편결제 인증창을 띄우는 요소. SDK 문서에 없는 이름이다. */
 const AUTH_WINDOW_ID = '__tosspayments_payment-gateway_dimmer__'
 
+/** 늦게 뜨는 앞 인증창을 그만 지켜본다. */
+let stopWatchingAuthWindow = () => {}
+
+/** 결제 요청을 보낸 직후에 닫으면 인증창이 그 뒤에 뜬다. 뜨는 대로 없앤다. */
+function removeAuthWindowWhenAdded() {
+  const observer = new MutationObserver(() => {
+    const authWindow = document.getElementById(AUTH_WINDOW_ID)
+    if (!authWindow) return
+    authWindow.remove()
+    observer.disconnect()
+  })
+  observer.observe(document.body, { childList: true })
+  stopWatchingAuthWindow = () => observer.disconnect()
+}
+
 /** 없어지기를 기다려야 하는 앞 결제창들 */
 const removals = new Set<Promise<void>>()
 
@@ -111,18 +126,23 @@ export function openTossPaymentWindow(request: PaymentWindowRequest, listener: P
     end()
     trackRemoval(removeWindow())
     // SDK의 `destroy`는 결제창만 없애고 그 위에 뜬 인증창은 남긴다.
-    document.getElementById(AUTH_WINDOW_ID)?.remove()
+    const authWindow = document.getElementById(AUTH_WINDOW_ID)
+    if (authWindow) authWindow.remove()
+    else if (requesting) removeAuthWindowWhenAdded()
   }
 
   const requestPayment = async (widgets: TossPaymentsWidgets) => {
     if (ended || requesting) return
     requesting = true
+    // 이번 결제의 인증창을 앞 결제의 것으로 보고 없애지 않게 한다.
+    stopWatchingAuthWindow()
     try {
       await widgets.requestPayment({ orderId: paymentNumber, orderName, successUrl, failUrl })
     } catch (error) {
       logCode(error)
       const code = codeOf(error)
       if (ended || FIXABLE_CODES.includes(code)) return
+      requesting = false
       close()
       listener.onClosed({ reason: 'REQUEST_FAILED', code })
     } finally {
