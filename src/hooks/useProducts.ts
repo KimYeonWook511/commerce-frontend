@@ -1,22 +1,51 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isNotFoundResponse } from '../api/errors'
-import { getMockProduct, getMockProducts, type Product } from '../mocks/products'
+import {
+  ProductQueryError,
+  getProducts,
+  type ProductConditions,
+  type ProductQueryFailure,
+} from '../api/products'
+import { logError } from '../logError'
+import { getMockProduct, type Product } from '../mocks/products'
 
-function filterAndSort(category?: string, sort?: string): Product[] {
-  const all = getMockProducts()
-  const result = category ? all.filter((p) => p.category === category) : all
+const RETRY_LIMIT = 3
+const RETRY_DELAY_MS = 3_000
 
-  if (sort === 'price_asc') result.sort((a, b) => a.price - b.price)
-  else if (sort === 'price_desc') result.sort((a, b) => b.price - a.price)
+const failureOf = (error: Error): ProductQueryFailure =>
+  error instanceof ProductQueryError ? error.failure : { kind: 'other' }
 
-  return result
-}
+/**
+ * `failed`만 3초 간격으로 3번 다시 부르고, 오프라인이어도 미루지 않는다.
+ * `other`는 오류 화면으로 바뀌지 않는 화면에서도 남도록 여기서 console에 남긴다.
+ */
+const serverQuery = <T>(send: () => Promise<T>) => ({
+  queryFn: async () => {
+    try {
+      return await send()
+    } catch (error) {
+      if (failureOf(error as Error).kind === 'other') logError(error)
+      throw error
+    }
+  },
+  retry: (failureCount: number, error: Error) => failureCount < RETRY_LIMIT && failureOf(error).kind === 'failed',
+  retryDelay: RETRY_DELAY_MS,
+  networkMode: 'always' as const,
+})
 
-export function useProducts(category?: string, sort?: string) {
-  return useQuery({
-    queryKey: ['products', category, sort],
-    queryFn: () => filterAndSort(category, sort),
-  })
+/** 조건이 바뀌면 key가 달라져 앞 조건의 늦은 응답은 쓰이지 않는다. */
+export function useProducts(conditions: ProductConditions) {
+  const queryClient = useQueryClient()
+  const queryKey = ['products', conditions]
+  const query = useQuery({ queryKey, ...serverQuery(() => getProducts(conditions)) })
+
+  return {
+    ...query,
+    /** 다시 조회한 것이 실패하면 앞서 받은 `data`가 있어도 실패다. */
+    failure: query.error && failureOf(query.error),
+    /** 받은 값을 비우고 불러오는 중부터 다시 조회한다. */
+    reload: () => void queryClient.resetQueries({ queryKey, exact: true }),
+  }
 }
 
 const productQuery = (productId: number) => ({
