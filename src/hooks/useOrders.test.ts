@@ -2,6 +2,8 @@ import { act } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager, type QueryClient } from '@tanstack/react-query'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LoginError } from '../api/client'
+import { MalformedResponseError, NoResponseError, RequestAbandonedError } from '../api/errors'
 import {
   OrderError,
   type AbandonedOrder,
@@ -30,6 +32,7 @@ import { usePaymentApprovalStore } from '../store/paymentApprovalStore'
 import { signIn, signOut } from '../test/member'
 import { renderHookWithProviders } from '../test/render'
 import {
+  orderFailureOf,
   ordersQueryKey,
   useAbandonOrder,
   useCancelOrder,
@@ -127,6 +130,21 @@ afterEach(() => {
   focusManager.setFocused(undefined)
   onlineManager.setOnline(true)
   vi.useRealTimers()
+})
+
+describe('orderFailureOf', () => {
+  it.each([
+    ['로그인이 끝났다는 오류', new LoginError('ended'), 'retryable'],
+    ['로그인한 회원이 바뀌었다는 오류', new LoginError('changed'), 'retryable'],
+    ['로그인을 확인하지 못했다는 오류', new LoginError('unavailable'), 'retryable'],
+    ['응답을 받지 못했다는 오류', new NoResponseError(), 'retryable'],
+    ['화면이 사라져 보내지 않았다는 오류', new RequestAbandonedError(), 'retryable'],
+    ['모양이 어긋난 응답', new MalformedResponseError(), 'other'],
+  ])('%s를 세 요청 모두 정한 대로 나눈다', (_, error, kind) => {
+    for (const request of ['create', 'inProgress', 'abandon'] as const) {
+      expect(orderFailureOf(request, error)).toEqual({ kind })
+    }
+  })
 })
 
 describe('useInProgressOrder', () => {
