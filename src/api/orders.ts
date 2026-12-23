@@ -233,6 +233,27 @@ export const getOrderDetail = async (memberId: number, orderId: number): Promise
   return order
 }
 
+/** 남은 수량 전부를 취소한다. 결과를 모르는 앞 취소가 있으면 그 취소 멱등 키를 준다. */
+export const cancelOrder = async (
+  memberId: number,
+  orderId: number,
+  cancelIdempotencyKey: string,
+  { isWanted }: SendOptions = {},
+): Promise<OrderCancelResult> => {
+  const data = await requestData(
+    memberId,
+    {
+      method: 'post',
+      url: `/orders/${orderId}/cancel`,
+      headers: { 'Idempotency-Key': cancelIdempotencyKey },
+    },
+    { successStatus: 200, toError: toOrderError, resend: true, isWanted },
+  )
+  const result = parseOrderCancelResult(data, orderId)
+  if (!result) throw new MalformedResponseError()
+  return result
+}
+
 export type OrderFailure<R extends OrderRequestKind> =
   | { kind: 'retryable' }
   | { kind: 'rejected'; code: Exclude<OrderErrorCode<R>, 'INTERNAL_ERROR'> }
