@@ -20,6 +20,7 @@ import { createRouterWithHistory, historyOf } from '../test/history'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
   APPROVE_PAYMENT,
+  CANCEL_ORDER,
   CREATE_ORDER,
   GET_ORDER_DETAIL,
   GET_ORDER_HISTORY,
@@ -27,6 +28,9 @@ import {
   answerOrderHistory,
   approveInServer,
   approveRequests,
+  cancelKeys,
+  cancelRequests,
+  canceledOrderAnswer,
   detailIds,
   historyDetailOf,
   historyEntryOf,
@@ -775,6 +779,49 @@ describe('주문 내역이나 주문 상세를 보다가 로그인이 끝남', (
     expect(screen.getByText('주문 번호 5')).toBeTruthy()
     expect(detailIds()).toEqual([5, 5])
   })
+
+  it.each([
+    ['목록', '/orders'],
+    ['주문 상세', '/orders/5'],
+  ])(
+    '%s에서 누른 취소의 재발급이 거부되면 로그인 화면으로 가고, 같은 회원으로 로그인하면 보던 화면으로 돌아와 다시 눌러야 앞서 쓴 취소 멱등 키로 나간다',
+    async (_, path) => {
+      answerOrderHistory(historyEntryOf(5))
+      answerOrderDetail(historyDetailOf(5))
+      const app = renderApp(path)
+      await advance(0)
+      rejectReissue()
+      answerWith(CANCEL_ORDER, UNAUTHORIZED)
+      await click(button('주문 취소'))
+      await click(button('취소하기'))
+      await advance(UNTIL_REJECTED)
+      expect(pathOf(app)).toBe('/login')
+
+      await logIn(BUYER)
+      await advance(60_000)
+
+      expect(pathOf(app)).toBe(path)
+      expectSettled()
+      expect(cancelRequests()).toHaveLength(1)
+
+      answerWith(
+        CANCEL_ORDER,
+        canceledOrderAnswer({
+          orderId: 5,
+          status: 'CANCELED',
+          refundStatus: 'PENDING',
+          refundedAmount: 58000,
+          remainingAmount: 0,
+        }),
+      )
+      await click(button('주문 취소'))
+      await click(button('취소하기'))
+
+      expect(pathOf(app)).toBe('/orders/5/cancel-result')
+      const [firstKey, secondKey] = cancelKeys()
+      expect(secondKey).toBe(firstKey)
+    },
+  )
 })
 
 describe('취소 결과 화면의 주소', () => {

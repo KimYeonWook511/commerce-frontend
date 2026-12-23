@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoginError } from '../api/client'
 import { MalformedResponseError, NoResponseError, RequestAbandonedError } from '../api/errors'
 import {
-  OrderError,
   type AbandonedOrder,
   type CreateOrderRequest,
   type CreatedOrder,
@@ -15,7 +14,7 @@ import {
   type OrderHistoryPage,
 } from '../api/orders'
 import { type Payment } from '../api/payments'
-import { cancelMockOrder, resetMockOrders } from '../mocks/orders'
+import { addMockOrder, findMockOrder, resetMockOrders } from '../mocks/orders'
 import { resetMockProducts } from '../mocks/products'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
@@ -25,6 +24,7 @@ import { loginAnswer, signIn, signOut } from '../test/member'
 import {
   ABANDON_ORDER,
   APPROVE_PAYMENT,
+  CANCEL_ORDER,
   CREATE_ORDER,
   GET_ORDER_DETAIL,
   GET_ORDER_HISTORY,
@@ -34,6 +34,10 @@ import {
   abandonedIdOf,
   abandonedOrderAnswer,
   approveRequests,
+  cancelKeys,
+  cancelRequests,
+  canceledIds,
+  canceledOrderAnswer,
   createRequests,
   createdOrderAnswer,
   detailIds,
@@ -42,6 +46,7 @@ import {
   historyRequests,
   inProgressOrderAnswer,
   inProgressRequests,
+  loseCancelAnswers,
   orderDetailAnswer,
   orderErrorAnswer,
   orderHistoryAnswer,
@@ -63,17 +68,8 @@ import {
 } from './useOrders'
 import { usePaymentApproval } from './usePayments'
 
-vi.mock('../mocks/orders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../mocks/orders')>()),
-  cancelMockOrder: vi.fn(),
-}))
-
-const actualOrders = await vi.importActual<typeof import('../mocks/orders')>('../mocks/orders')
-
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
-
-const cancelOrder = vi.mocked(cancelMockOrder)
 
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
@@ -86,7 +82,6 @@ const ORDER: InProgressOrder = {
 }
 const OTHER_ORDER: InProgressOrder = { ...ORDER, orderId: 8 }
 const EMPTY_LIST: OrderHistoryPage = { orders: [], nextCursor: null }
-const NO_RESPONSE = new Error('응답을 받지 못했습니다')
 const CREATE_BODY: CreateOrderRequest = {
   items: [{ productId: 1, quantity: 2 }],
   expectedAmount: 30000,
@@ -114,7 +109,6 @@ const invalidatedKeys = (queryClient: QueryClient) => {
 }
 beforeEach(() => {
   vi.useFakeTimers()
-  cancelOrder.mockReset()
   localStorage.clear()
   signIn(BUYER)
 })
@@ -715,17 +709,6 @@ const CANCELED: OrderCancelResult = {
   remainingAmount: 0,
 }
 
-/** 성공과 거절을 테스트가 정할 때까지 붙잡아 두는 취소 응답이다. */
-function settleable() {
-  let resolve!: (value: OrderCancelResult) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<OrderCancelResult>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((res) => {
@@ -739,6 +722,11 @@ const answerHistory = (page: unknown) => alwaysAnswer(GET_ORDER_HISTORY, orderHi
 
 /** 주문 상세 조회마다 `order`로 답한다. */
 const answerDetail = (order: unknown) => alwaysAnswer(GET_ORDER_DETAIL, orderDetailAnswer(order))
+
+/** 취소마다 `result`로 답한다. */
+const answerCancel = (result: unknown = CANCELED) => alwaysAnswer(CANCEL_ORDER, canceledOrderAnswer(result))
+const rejectCancel = (code: string) => alwaysAnswer(CANCEL_ORDER, orderErrorAnswer(code))
+const loseCancel = () => handleWith(CANCEL_ORDER, disconnect)
 
 describe('useOrderHistory', () => {
   it('회원이 바뀌면 앞 회원 key의 주문 내역을 읽지 않고 새 회원의 것으로 다시 조회한다', async () => {
@@ -1104,112 +1092,179 @@ describe('주문 내역 다시 조회', () => {
     expect(result.current.data).toBeNull()
   })
 
-  it('취소의 응답을 받으면 목록과 주문 상세를 다시 부른다', async () => {
-    answerHistory(EMPTY_LIST)
-    answerDetail(DETAIL)
-    cancelOrder.mockResolvedValue(CANCELED)
+  const cancelWithQueries = async () => {
     const { result } = renderHookWithProviders(() => ({
       history: useOrderHistory(),
       detail: useOrderDetail(7),
       cancel: useCancelOrder(),
     }))
     await advance(0)
-
     act(() => {
       void result.current.cancel.cancel(7)
     })
     await advance(0)
+    return result
+  }
 
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
+  it('취소의 응답을 받으면 목록과 주문 상세를 다시 부른다', async () => {
+    answerHistory(EMPTY_LIST)
+    answerDetail(DETAIL)
+    answerCancel()
+
+    await cancelWithQueries()
+
+    expect(cancelRequests()).toHaveLength(1)
     expect(historyRequests()).toHaveLength(2)
     expect(detailRequests()).toHaveLength(2)
   })
+
+  it.each<[string, Answer]>([
+    ['성공 응답', canceledOrderAnswer(CANCELED)],
+    ['거절', orderErrorAnswer('ORDER_NOT_CANCELLABLE')],
+  ])('취소의 %s보다 먼저 나간 목록과 주문 상세의 첫 조회는 늦게 답해도 쓰지 않고 새로 조회한 값을 쓴다', async (_, answer) => {
+    const CANCELED_ENTRY: OrderHistoryEntry = {
+      ...ENTRY,
+      historyStatus: 'CANCELED',
+      cancelRefund: { amount: 15000, status: 'PENDING' },
+    }
+    const CANCELED_DETAIL: OrderHistoryDetail = {
+      ...CANCELED_ENTRY,
+      items: [{ ...DETAIL.items[0], cancelledQuantity: 1 }],
+    }
+    const oldHistory = deferred<Answer>()
+    const oldDetail = deferred<Answer>()
+    const canceled = deferred<Answer>()
+    answerWith(GET_ORDER_HISTORY, () => oldHistory.promise)
+    answerWith(GET_ORDER_DETAIL, () => oldDetail.promise)
+    answerWith(CANCEL_ORDER, () => canceled.promise)
+    answerHistory({ orders: [CANCELED_ENTRY], nextCursor: null })
+    answerDetail(CANCELED_DETAIL)
+    const result = await cancelWithQueries()
+    expect(cancelRequests()).toHaveLength(1)
+    expect(historyRequests()).toHaveLength(1)
+    expect(detailRequests()).toHaveLength(1)
+
+    canceled.resolve(answer)
+    await advance(0)
+    const expectNew = () => {
+      expect(historyRequests()).toHaveLength(2)
+      expect(detailRequests()).toHaveLength(2)
+      expect(result.current.history.data?.pages).toEqual([{ orders: [CANCELED_ENTRY], nextCursor: null }])
+      expect(result.current.detail.data).toEqual(CANCELED_DETAIL)
+    }
+    expectNew()
+
+    oldHistory.resolve(orderHistoryAnswer({ orders: [ENTRY], nextCursor: null }))
+    oldDetail.resolve(orderDetailAnswer(DETAIL))
+    await advance(0)
+    expectNew()
+  })
 })
 
+type CancelHook = { current: ReturnType<typeof useCancelOrder> }
+
+/** 취소하기를 누르고 `cancel`의 결과를 돌려준다. */
+const press = (result: CancelHook, orderId = 7) => {
+  let outcome!: Promise<CancelOrderOutcome>
+  act(() => {
+    outcome = result.current.cancel(orderId)
+  })
+  return outcome
+}
+
+const UNKNOWN: CancelOrderOutcome = { kind: 'unknown', bySignedInMember: true }
+
 describe('useCancelOrder', () => {
-  type CancelHook = { current: ReturnType<typeof useCancelOrder> }
-
-  const press = (result: CancelHook, orderId = 7) => {
-    let outcome!: Promise<CancelOrderOutcome>
-    act(() => {
-      outcome = result.current.cancel(orderId)
-    })
-    return outcome
-  }
-
-  const sentKeys = () => cancelOrder.mock.calls.map(([, , key]) => key)
-
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-  it('로그인한 이메일, 주문 번호, 새 취소 멱등 키로 보내고 받은 결과를 돌려준다', async () => {
-    cancelOrder.mockResolvedValue(CANCELED)
+  /** 보낸 취소가 `count`개이고 모두 같은 취소 멱등 키다. */
+  const expectSameKeys = (count: number) => {
+    expect(cancelKeys()).toHaveLength(count)
+    expect(new Set(cancelKeys()).size).toBe(1)
+  }
+
+  it('주문 번호와 새 취소 멱등 키를 본문 없이 보내고 받은 결과를 돌려준다', async () => {
+    answerCancel()
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     const outcome = press(result)
     await advance(0)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
-    expect(cancelOrder.mock.calls[0].slice(0, 2)).toEqual([BUYER, 7])
-    expect(sentKeys()[0]).toMatch(UUID)
+    expect(canceledIds()).toEqual([7])
+    expect(cancelRequests()[0].body).toBeUndefined()
+    expect(cancelKeys()[0]).toMatch(UUID)
     await expect(outcome).resolves.toEqual({ kind: 'succeeded', result: CANCELED, bySignedInMember: true })
-    expect(result.current.result).toEqual(CANCELED)
     expect(result.current.isSending).toBe(false)
   })
 
-  it.each([
-    ['응답을 못 받으면', () => NO_RESPONSE],
-    ['INTERNAL_ERROR면', () => new OrderError('INTERNAL_ERROR')],
+  it.each<[string, Handler]>([
+    ['응답을 못 받으면', disconnect],
+    ['INTERNAL_ERROR면', async () => orderErrorAnswer('INTERNAL_ERROR')],
   ])(
     '%s 같은 취소 멱등 키로 3초 간격으로 최대 3번 다시 보내고 그래도 모르면 결과를 모른다고 건넨다',
-    async (_, error) => {
-      cancelOrder.mockRejectedValue(error())
+    async (_, handler) => {
+      handleWith(CANCEL_ORDER, handler)
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       const { result } = renderHookWithProviders(() => useCancelOrder())
 
       const outcome = press(result)
       await advance(0)
-      expect(cancelOrder).toHaveBeenCalledTimes(1)
+      expect(cancelRequests()).toHaveLength(1)
       await advance(2_999)
-      expect(cancelOrder).toHaveBeenCalledTimes(1)
+      expect(cancelRequests()).toHaveLength(1)
       await advance(1)
-      expect(cancelOrder).toHaveBeenCalledTimes(2)
+      expect(cancelRequests()).toHaveLength(2)
       expect(result.current.isSending).toBe(true)
 
       await advance(6_000)
-      expect(cancelOrder).toHaveBeenCalledTimes(4)
-      expect(new Set(sentKeys()).size).toBe(1)
-      await expect(outcome).resolves.toEqual({ kind: 'unknown', bySignedInMember: true })
-      expect(result.current.isResultUnknown).toBe(true)
+      expectSameKeys(4)
+      await expect(outcome).resolves.toEqual(UNKNOWN)
       expect(result.current.isSending).toBe(false)
       expect(consoleError).not.toHaveBeenCalled()
 
       await advance(60_000)
-      expect(cancelOrder).toHaveBeenCalledTimes(4)
+      expect(cancelRequests()).toHaveLength(4)
       consoleError.mockRestore()
     },
   )
 
-  it.each([
-    ['계약에 없는 code', () => cancelOrder.mockRejectedValue(new OrderError('PAYMENT_NOT_FOUND'))],
-    ['계약에 없는 상태', () => cancelOrder.mockResolvedValue({ ...CANCELED, status: 'REFUNDED' } as never)],
-    ['요청한 것과 다른 주문 번호', () => cancelOrder.mockResolvedValue({ ...CANCELED, orderId: 8 })],
+  it('10초 동안 답이 없으면 응답을 못 받은 것으로 보고, 네 번 모두 답이 없어도 1분 안에 다 보낸다', async () => {
+    alwaysAnswer(CANCEL_ORDER, NO_ANSWER)
+    const { result } = renderHookWithProviders(() => useCancelOrder())
+
+    const outcome = press(result)
+    await advance(12_999)
+    expect(cancelRequests()).toHaveLength(1)
+    await advance(1)
+    expect(cancelRequests()).toHaveLength(2)
+    await advance(36_000)
+
+    expectSameKeys(4)
+    await expect(outcome).resolves.toEqual(UNKNOWN)
+  })
+
+  it.each<[string, Answer]>([
+    ['계약에 없는 code', { status: 409, body: { code: 'PAYMENT_NOT_FOUND', message: BUYER, data: null } }],
+    ['계약에 없는 상태', canceledOrderAnswer({ ...CANCELED, status: 'REFUNDED', email: BUYER })],
+    ['요청한 것과 다른 주문 번호', canceledOrderAnswer({ ...CANCELED, orderId: 8 })],
   ])(
-    '%s의 응답이면 결과를 모르는 것으로 같은 키로 다시 보내고 console에는 오류 객체 대신 stack만 남긴다',
-    async (_, arrange) => {
-      arrange()
+    '%s의 응답이면 결과를 모르는 것으로 같은 키로 다시 보내고 console에는 응답 값과 토큰, 이메일, 취소 멱등 키 없이 stack만 남긴다',
+    async (_, answer) => {
+      alwaysAnswer(CANCEL_ORDER, answer)
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       const { result } = renderHookWithProviders(() => useCancelOrder())
 
       const outcome = press(result)
       await advance(9_000)
 
-      expect(cancelOrder).toHaveBeenCalledTimes(4)
-      expect(new Set(sentKeys()).size).toBe(1)
-      await expect(outcome).resolves.toEqual({ kind: 'unknown', bySignedInMember: true })
+      expectSameKeys(4)
+      await expect(outcome).resolves.toEqual(UNKNOWN)
       expect(consoleError).toHaveBeenCalledTimes(4)
       for (const args of consoleError.mock.calls) {
         expect(args).toHaveLength(1)
         expect(typeof args[0]).toBe('string')
+        expect(args[0]).not.toMatch(/test-access-token|buyer@example\.com|PAYMENT_NOT_FOUND|REFUNDED/)
+        expect(args[0]).not.toContain(cancelKeys()[0])
       }
       consoleError.mockRestore()
     },
@@ -1218,7 +1273,7 @@ describe('useCancelOrder', () => {
   it('결과를 모르고 끝난 뒤 다시 조회가 실패해 다시 불러와도 다시 누르면 같은 취소 멱등 키로 보낸다', async () => {
     answerWith(GET_ORDER_HISTORY, orderHistoryAnswer(EMPTY_LIST))
     handleWith(GET_ORDER_HISTORY, disconnect)
-    cancelOrder.mockRejectedValue(NO_RESPONSE)
+    loseCancel()
     const { result } = renderHookWithProviders(() => ({ history: useOrderHistory(), cancel: useCancelOrder() }))
     await advance(0)
     const cancelHook = {
@@ -1240,17 +1295,16 @@ describe('useCancelOrder', () => {
     await advance(0)
     expect(result.current.history.isRefetchError).toBe(false)
 
-    cancelOrder.mockResolvedValue(CANCELED)
+    answerCancel()
     const second = press(cancelHook)
     await advance(0)
 
     await expect(second).resolves.toMatchObject({ kind: 'succeeded' })
-    expect(cancelOrder).toHaveBeenCalledTimes(5)
-    expect(new Set(sentKeys()).size).toBe(1)
+    expectSameKeys(5)
   })
 
   it('성공 응답을 받으면 그 주문의 취소 멱등 키를 지워 다시 누르면 새 키로 보낸다', async () => {
-    cancelOrder.mockResolvedValue(CANCELED)
+    answerCancel()
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     press(result)
@@ -1258,7 +1312,7 @@ describe('useCancelOrder', () => {
     press(result)
     await advance(0)
 
-    const [firstKey, secondKey] = sentKeys()
+    const [firstKey, secondKey] = cancelKeys()
     expect(secondKey).toMatch(UUID)
     expect(secondKey).not.toBe(firstKey)
   })
@@ -1276,63 +1330,86 @@ describe('useCancelOrder', () => {
   ] as const)(
     '결과를 모르던 취소가 %s 거절을 받으면 다시 보내지 않고 키를 지워 다시 누르면 새 키로 보낸다',
     async (code) => {
-      cancelOrder.mockRejectedValueOnce(NO_RESPONSE).mockRejectedValueOnce(new OrderError(code))
+      answerWith(CANCEL_ORDER, disconnect, orderErrorAnswer(code))
       const { result } = renderHookWithProviders(() => useCancelOrder())
 
       const outcome = press(result)
       await advance(60_000)
-      expect(cancelOrder).toHaveBeenCalledTimes(2)
+      expect(cancelRequests()).toHaveLength(2)
       await expect(outcome).resolves.toEqual({ kind: 'rejected', code, bySignedInMember: true })
-      expect(result.current.rejectedCode).toBe(code)
 
-      cancelOrder.mockResolvedValue(CANCELED)
+      answerCancel()
       press(result)
       await advance(0)
 
-      const [firstKey, retriedKey, nextKey] = sentKeys()
+      const [firstKey, retriedKey, nextKey] = cancelKeys()
       expect(retriedKey).toBe(firstKey)
       expect(nextKey).toMatch(UUID)
       expect(nextKey).not.toBe(firstKey)
     },
   )
 
-  it('로그인 필요 응답을 받으면 저절로 다시 보내지 않고 결과를 모른다고 건네며, 취소 멱등 키를 남겨 다시 누르면 같은 키로 보낸다', async () => {
-    cancelOrder.mockRejectedValueOnce(new LoginError('unavailable')).mockResolvedValue(CANCELED)
+  it('재발급한 뒤 다시 보낸 취소도 로그인 필요 응답을 받으면 더 보내지 않고 결과를 모른다고 건네며, 다시 누르면 같은 키로 보낸다', async () => {
+    alwaysAnswer(REISSUE, loginAnswer(BUYER))
+    alwaysAnswer(CANCEL_ORDER, orderErrorAnswer('UNAUTHORIZED'))
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     const outcome = press(result)
     await advance(0)
     expect(result.current.isSending).toBe(false)
-    expect(result.current.isResultUnknown).toBe(true)
-    await expect(outcome).resolves.toEqual({ kind: 'unknown', bySignedInMember: true })
+    await expect(outcome).resolves.toEqual(UNKNOWN)
     await advance(60_000)
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(reissues()).toHaveLength(1)
+    expectSameKeys(2)
+    expect(recordNames()).toEqual([`orderCancelKey:7:${cancelKeys()[0]}`])
 
+    answerCancel()
     press(result)
     await advance(0)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(2)
-    const [firstKey, secondKey] = sentKeys()
-    expect(secondKey).toBe(firstKey)
+    expectSameKeys(3)
+  })
+
+  it('로그인을 확인하지 못하면 취소를 저절로 다시 보내지 않고 바로 결과를 모른다고 건네며, 다시 누르면 같은 키로 보낸다', async () => {
+    handleWith(REISSUE, disconnect)
+    answerWith(CANCEL_ORDER, orderErrorAnswer('UNAUTHORIZED'))
+    const { result } = renderHookWithProviders(() => useCancelOrder())
+
+    const outcome = press(result)
+    // 재발급을 3초 간격으로 3번 다시 보내 본 때다.
+    await advance(9_000)
+    expect(reissues()).toHaveLength(4)
+    expect(result.current.isSending).toBe(false)
+    await expect(outcome).resolves.toEqual(UNKNOWN)
+    await advance(60_000)
+    expect(cancelRequests()).toHaveLength(1)
+    expect(recordNames()).toEqual([`orderCancelKey:7:${cancelKeys()[0]}`])
+
+    alwaysAnswer(REISSUE, loginAnswer(BUYER))
+    answerCancel()
+    press(result)
+    await advance(0)
+
+    expectSameKeys(2)
   })
 
   it('주문마다 따로 기억해 결과를 모르는 주문의 키를 다른 주문에 쓰지 않는다', async () => {
-    cancelOrder.mockRejectedValue(NO_RESPONSE)
+    loseCancel()
     const { result } = renderHookWithProviders(() => useCancelOrder())
     press(result, 7)
     await advance(9_000)
 
-    cancelOrder.mockResolvedValue({ ...CANCELED, orderId: 8 })
+    answerCancel({ ...CANCELED, orderId: 8 })
     press(result, 8)
     await advance(0)
 
-    const keys = sentKeys()
-    expect(keys[4]).not.toBe(keys[0])
+    expect(canceledIds()).toEqual([7, 7, 7, 7, 8])
+    expect(cancelKeys()[4]).not.toBe(cancelKeys()[0])
   })
 
   it('응답 전에 같은 순간 두 번 부르면 한 번만 보내고 두 번째는 보내지 않았다고 건넨다', async () => {
-    const answer = deferred<OrderCancelResult>()
-    cancelOrder.mockReturnValueOnce(answer.promise)
+    const answer = deferred<Answer>()
+    answerWith(CANCEL_ORDER, () => answer.promise)
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     let first!: Promise<CancelOrderOutcome>
@@ -1343,15 +1420,16 @@ describe('useCancelOrder', () => {
     })
     await expect(second).resolves.toEqual({ kind: 'notSent' })
 
-    answer.resolve(CANCELED)
+    await advance(0)
+    answer.resolve(canceledOrderAnswer(CANCELED))
     await advance(0)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(cancelRequests()).toHaveLength(1)
     await expect(first).resolves.toMatchObject({ kind: 'succeeded' })
   })
 
   it('한 주문을 다시 보내는 동안 다른 주문의 취소는 보내지 않는다', async () => {
-    cancelOrder.mockRejectedValueOnce(NO_RESPONSE).mockResolvedValue(CANCELED)
+    answerWith(CANCEL_ORDER, disconnect, canceledOrderAnswer(CANCELED))
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     const first = press(result, 7)
@@ -1360,14 +1438,14 @@ describe('useCancelOrder', () => {
     await expect(press(result, 8)).resolves.toEqual({ kind: 'notSent' })
 
     await advance(3_000)
-    expect(cancelOrder.mock.calls.map(([, orderId]) => orderId)).toEqual([7, 7])
+    expect(canceledIds()).toEqual([7, 7])
     await expect(first).resolves.toMatchObject({ kind: 'succeeded' })
   })
 
   it.each([
-    ['성공', () => cancelOrder.mockResolvedValue(CANCELED)],
-    ['거절', () => cancelOrder.mockRejectedValue(new OrderError('ORDER_NOT_CANCELLABLE'))],
-    ['결과를 모름', () => cancelOrder.mockRejectedValue(NO_RESPONSE)],
+    ['성공', () => answerCancel()],
+    ['거절', () => rejectCancel('ORDER_NOT_CANCELLABLE')],
+    ['결과를 모름', () => loseCancel()],
   ])('%s으로 끝나면 보낸 회원의 주문만 새로 부르게 한다', async (_, arrange) => {
     arrange()
     const { result, queryClient } = renderHookWithProviders(() => useCancelOrder())
@@ -1383,46 +1461,161 @@ describe('useCancelOrder', () => {
     ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER)],
     ['로그아웃하면', () => signOut()],
   ])('보내는 동안 %s 앞 회원이 보낸 취소라고 건네고 앞 회원의 주문을 새로 부르게 한다', async (_, change) => {
-    const answer = deferred<OrderCancelResult>()
-    cancelOrder.mockReturnValueOnce(answer.promise)
+    const answer = deferred<Answer>()
+    answerWith(CANCEL_ORDER, () => answer.promise)
     const { result, queryClient } = renderHookWithProviders(() => useCancelOrder())
     const keys = invalidatedKeys(queryClient)
 
     const outcome = press(result)
     await advance(0)
     act(change)
-    answer.resolve(CANCELED)
+    answer.resolve(canceledOrderAnswer(CANCELED))
     await advance(0)
 
     await expect(outcome).resolves.toEqual({ kind: 'succeeded', result: CANCELED, bySignedInMember: false })
-    expect(cancelOrder.mock.calls[0][0]).toBe(BUYER)
+    expect(cancelRequests()).toHaveLength(1)
     expect(keys()).toEqual([ordersQueryKey(BUYER)])
   })
 
-  it('오프라인이어도 미루지 않고 바로 보낸다', async () => {
+  it.each([
+    ['다른 회원으로 바뀌면', () => signIn(OTHER_BUYER)],
+    ['로그아웃하면', () => signOut()],
+  ])('다시 보내기를 기다리는 동안 %s 바뀐 회원의 요청으로 보내지 않는다', async (_, change) => {
+    loseCancel()
+    const { result } = renderHookWithProviders(() => useCancelOrder())
+    const outcome = press(result)
+    await advance(0)
+
+    act(change)
+    await advance(60_000)
+
+    expect(cancelRequests()).toHaveLength(1)
+    await expect(outcome).resolves.toEqual({ kind: 'unknown', bySignedInMember: false })
+  })
+
+  it('오프라인이어도 미루지 않고 바로 보내며, 실패하면 네트워크에 연결되기를 기다리지 않고 결과를 모른다고 건넨다', async () => {
     onlineManager.setOnline(false)
-    cancelOrder.mockResolvedValue(CANCELED)
+    loseCancel()
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     const outcome = press(result)
     await advance(0)
+    expect(cancelRequests()).toHaveLength(1)
+    await advance(9_000)
+    await expect(outcome).resolves.toEqual(UNKNOWN)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
-    await expect(outcome).resolves.toMatchObject({ kind: 'succeeded' })
+    act(() => onlineManager.setOnline(true))
+    await advance(60_000)
+    expect(cancelRequests()).toHaveLength(4)
   })
 
   it('다시 보내기를 기다리던 화면이 사라지면 남은 재시도를 보내지 않고 결과를 모른다고 건넨다', async () => {
-    cancelOrder.mockRejectedValue(NO_RESPONSE)
+    loseCancel()
     const { result, unmount } = renderHookWithProviders(() => useCancelOrder())
     const outcome = press(result)
     await advance(0)
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(cancelRequests()).toHaveLength(1)
 
     unmount()
     await advance(60_000)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
-    await expect(outcome).resolves.toEqual({ kind: 'unknown', bySignedInMember: true })
+    expect(cancelRequests()).toHaveLength(1)
+    await expect(outcome).resolves.toEqual(UNKNOWN)
+  })
+
+  it('재발급을 기다리는 동안 화면이 사라지면 재발급이 끝나도 보내지 않고 결과를 모른다고 건넨다', async () => {
+    const release = holdReissue()
+    expireToken()
+    const { result, unmount } = renderHookWithProviders(() => useCancelOrder())
+    const outcome = press(result)
+    await advance(0)
+    expect(reissues()).toHaveLength(1)
+
+    unmount()
+    await release()
+    await advance(60_000)
+
+    expect(cancelRequests()).toHaveLength(0)
+    await expect(outcome).resolves.toEqual(UNKNOWN)
+    expect(recordNames()).toHaveLength(1)
+  })
+
+  describe('누른 지 1분', () => {
+    it('재발급을 기다리는 동안 1분이 지나면 재발급이 끝나도 보내지 않고 결과를 모른다고 건네며, 다시 누르면 같은 키로 보낸다', async () => {
+      const release = holdReissue()
+      answerWith(CANCEL_ORDER, orderErrorAnswer('UNAUTHORIZED'))
+      answerCancel()
+      const { result } = renderHookWithProviders(() => useCancelOrder())
+      const outcome = press(result)
+      await advance(60_000)
+      expect(reissues()).toHaveLength(1)
+
+      await release()
+
+      await expect(outcome).resolves.toEqual(UNKNOWN)
+      await advance(60_000)
+      expect(cancelRequests()).toHaveLength(1)
+      expect(recordNames()).toEqual([`orderCancelKey:7:${cancelKeys()[0]}`])
+
+      press(result)
+      await advance(0)
+
+      expectSameKeys(2)
+    })
+
+    it('재발급이 1분 안에 끝나면 같은 키로 다시 보낸다', async () => {
+      const release = holdReissue()
+      answerWith(CANCEL_ORDER, orderErrorAnswer('UNAUTHORIZED'))
+      answerCancel()
+      const { result } = renderHookWithProviders(() => useCancelOrder())
+      const outcome = press(result)
+      await advance(59_999)
+
+      await release()
+
+      await expect(outcome).resolves.toMatchObject({ kind: 'succeeded' })
+      expectSameKeys(2)
+    })
+
+    /** 취소의 답을 잃은 뒤 탭이 가려지고, 누른 지 `ms`가 지나 돌아온다. */
+    const returnAfter = async (ms: number) => {
+      answerWith(CANCEL_ORDER, disconnect)
+      answerCancel()
+      const { result } = renderHookWithProviders(() => useCancelOrder())
+      const outcome = press(result)
+      await advance(0)
+      act(() => focusManager.setFocused(false))
+      await advance(ms)
+      expect(cancelRequests()).toHaveLength(1)
+      expect(result.current.isSending).toBe(true)
+
+      act(() => focusManager.setFocused(true))
+      await advance(0)
+      return { result, outcome }
+    }
+
+    it('다시 보내기를 기다리는 동안 탭이 가려졌다가 1분이 지나 돌아오면 보내지 않고 결과를 모른다고 건네며, 다시 누르면 같은 키로 보낸다', async () => {
+      const { result, outcome } = await returnAfter(60_000)
+
+      await expect(outcome).resolves.toEqual(UNKNOWN)
+      expect(result.current.isSending).toBe(false)
+      await advance(60_000)
+      expect(cancelRequests()).toHaveLength(1)
+      expect(recordNames()).toEqual([`orderCancelKey:7:${cancelKeys()[0]}`])
+
+      const second = press(result)
+      await advance(0)
+
+      await expect(second).resolves.toMatchObject({ kind: 'succeeded' })
+      expectSameKeys(2)
+    })
+
+    it('다시 보내기를 기다리는 동안 탭이 가려졌다가 1분 안에 돌아오면 같은 키로 이어서 보낸다', async () => {
+      const { outcome } = await returnAfter(59_999)
+
+      await expect(outcome).resolves.toMatchObject({ kind: 'succeeded' })
+      expectSameKeys(2)
+    })
   })
 
   describe('취소 멱등 키 기록', () => {
@@ -1437,22 +1630,22 @@ describe('useCancelOrder', () => {
 
     it('보내기 전에 주문 번호와 보낼 키만 기록한다', async () => {
       let recordedAtSend: string[] = []
-      cancelOrder.mockImplementation(async () => {
+      handleWith(CANCEL_ORDER, async () => {
         recordedAtSend = recordNames()
-        return CANCELED
+        return canceledOrderAnswer(CANCELED)
       })
       const { result } = renderHookWithProviders(() => useCancelOrder())
 
       press(result)
       await advance(0)
 
-      expect(recordedAtSend).toEqual([`orderCancelKey:7:${sentKeys()[0]}`])
+      expect(recordedAtSend).toEqual([`orderCancelKey:7:${cancelKeys()[0]}`])
     })
 
     it.each([
-      ['성공 응답', () => cancelOrder.mockResolvedValue(CANCELED)],
-      ['거절', () => cancelOrder.mockRejectedValue(new OrderError('ORDER_NOT_CANCELLABLE'))],
-      ['운영자 환불의 거절', () => cancelOrder.mockRejectedValue(new OrderError('REFUND_NOT_FOUND'))],
+      ['성공 응답', () => answerCancel()],
+      ['거절', () => rejectCancel('ORDER_NOT_CANCELLABLE')],
+      ['운영자 환불의 거절', () => rejectCancel('REFUND_NOT_FOUND')],
     ])('%s을 받으면 보낸 키의 기록만 지우고 다른 키와 다른 주문의 기록은 남긴다', async (_, arrange) => {
       arrange()
       const { result } = renderHookWithProviders(() => useCancelOrder())
@@ -1462,49 +1655,49 @@ describe('useCancelOrder', () => {
       useCancelKeyStore.getState().saveKey(8, 'other-order-key')
       await advance(0)
 
-      expect(cancelOrder).toHaveBeenCalledTimes(1)
+      expect(cancelRequests()).toHaveLength(1)
       expect(recordNames()).toEqual(['orderCancelKey:7:other-tab-key', 'orderCancelKey:8:other-order-key'])
     })
 
     it.each([
-      ['로그인 필요 응답', () => cancelOrder.mockRejectedValue(new LoginError('unavailable'))],
-      ['INTERNAL_ERROR', () => cancelOrder.mockRejectedValue(new OrderError('INTERNAL_ERROR'))],
-      ['응답 없음', () => cancelOrder.mockRejectedValue(NO_RESPONSE)],
-      ['계약에 없는 code', () => cancelOrder.mockRejectedValue(new OrderError('SOMETHING_NEW'))],
-      ['모양이 어긋난 응답', () => cancelOrder.mockResolvedValue({ ...CANCELED, status: 'REFUNDED' } as never)],
+      ['로그인 필요 응답', () => rejectCancel('UNAUTHORIZED')],
+      ['INTERNAL_ERROR', () => rejectCancel('INTERNAL_ERROR')],
+      ['응답 없음', () => loseCancel()],
+      ['계약에 없는 code', () => rejectCancel('SOMETHING_NEW')],
+      ['모양이 어긋난 응답', () => answerCancel({ ...CANCELED, status: 'REFUNDED' })],
     ])('%s이면 기록을 남겨 새로고침한 뒤에도 같은 키로 보낸다', async (_, arrange) => {
       vi.spyOn(console, 'error').mockImplementation(() => {})
+      alwaysAnswer(REISSUE, loginAnswer(BUYER))
       arrange()
       const first = renderHookWithProviders(() => useCancelOrder())
       press(first.result)
       await advance(9_000)
-      const [firstKey] = sentKeys()
-      expect(recordNames()).toEqual([`orderCancelKey:7:${firstKey}`])
+      const sentBefore = cancelKeys().length
+      expect(recordNames()).toEqual([`orderCancelKey:7:${cancelKeys()[0]}`])
       first.unmount()
 
-      cancelOrder.mockReset()
-      cancelOrder.mockResolvedValue(CANCELED)
+      answerCancel()
       const reloaded = renderHookWithProviders(() => useCancelOrder())
       press(reloaded.result)
       await advance(0)
 
-      expect(sentKeys()).toEqual([firstKey])
+      expectSameKeys(sentBefore + 1)
       expect(recordNames()).toEqual([])
     })
 
-    it.each([
-      ['성공 응답', (answer: ReturnType<typeof settleable>) => answer.resolve(CANCELED)],
-      ['거절', (answer: ReturnType<typeof settleable>) => answer.reject(new OrderError('ORDER_NOT_CANCELLABLE'))],
-    ])('화면이 사라진 뒤 온 %s도 기록을 지운다', async (_, settle) => {
-      const answer = settleable()
-      cancelOrder.mockReturnValueOnce(answer.promise)
+    it.each<[string, Answer]>([
+      ['성공 응답', canceledOrderAnswer(CANCELED)],
+      ['거절', orderErrorAnswer('ORDER_NOT_CANCELLABLE')],
+    ])('화면이 사라진 뒤 온 %s도 기록을 지운다', async (_, late) => {
+      const answer = deferred<Answer>()
+      answerWith(CANCEL_ORDER, () => answer.promise)
       const { result, unmount } = renderHookWithProviders(() => useCancelOrder())
       press(result)
       await advance(0)
       expect(recordNames()).toHaveLength(1)
 
       unmount()
-      settle(answer)
+      answer.resolve(late)
       await advance(0)
 
       expect(recordNames()).toEqual([])
@@ -1515,84 +1708,67 @@ describe('useCancelOrder', () => {
       const read = vi.spyOn(Storage.prototype, 'key').mockImplementation(denied)
       const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied)
       const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(denied)
-      cancelOrder.mockRejectedValue(NO_RESPONSE)
+      loseCancel()
       const { result } = renderHookWithProviders(() => useCancelOrder())
 
       const first = press(result)
       await advance(9_000)
       await expect(first).resolves.toMatchObject({ kind: 'unknown' })
-      expect(sentKeys()[0]).toMatch(UUID)
+      expect(cancelKeys()[0]).toMatch(UUID)
 
-      cancelOrder.mockResolvedValue(CANCELED)
+      answerCancel()
       const second = press(result)
       await advance(0)
 
       await expect(second).resolves.toMatchObject({ kind: 'succeeded' })
-      expect(cancelOrder).toHaveBeenCalledTimes(5)
-      expect(new Set(sentKeys()).size).toBe(1)
+      expectSameKeys(5)
       for (const access of [read, write, remove]) expect(access).toHaveBeenCalled()
     })
 
     it('모양이 어긋난 기록이 있으면 새 키로 보낸다', async () => {
       localStorage.setItem(`orderCancelKey:7:${'k'.repeat(65)}`, '')
-      cancelOrder.mockResolvedValue(CANCELED)
+      answerCancel()
       const { result } = renderHookWithProviders(() => useCancelOrder())
 
       const outcome = press(result)
       await advance(0)
 
       await expect(outcome).resolves.toMatchObject({ kind: 'succeeded' })
-      expect(sentKeys()[0]).toMatch(UUID)
+      expect(cancelKeys()[0]).toMatch(UUID)
     })
 
     it.each([
       ['없어졌어도', () => {}],
       ['다른 탭의 키로 바뀌었어도', () => useCancelKeyStore.getState().saveKey(7, 'other-tab-key')],
     ])('결과를 모르는 사이 기록이 %s 떠 있는 페이지는 자기 키로 다시 보낸다', async (_, change) => {
-      cancelOrder.mockRejectedValue(NO_RESPONSE)
+      loseCancel()
       const { result } = renderHookWithProviders(() => useCancelOrder())
       press(result)
       await advance(9_000)
       localStorage.clear()
-      signIn(BUYER)
+      act(() => signIn(BUYER))
       change()
 
-      cancelOrder.mockResolvedValue(CANCELED)
+      answerCancel()
       press(result)
       await advance(0)
 
-      expect(cancelOrder).toHaveBeenCalledTimes(5)
-      expect(new Set(sentKeys()).size).toBe(1)
+      expectSameKeys(5)
     })
   })
 })
 
-describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
-  type CancelHook = { current: ReturnType<typeof useCancelOrder> }
-
-  const press = (result: CancelHook, orderId: number) => {
-    let outcome!: Promise<CancelOrderOutcome>
-    act(() => {
-      outcome = result.current.cancel(orderId)
-    })
-    return outcome
-  }
+describe('useCancelOrder와 취소를 처리하고 응답만 잃는 서버', () => {
+  /** 한 번 답이 오지 않아 10초를 기다리고 3초 뒤 다시 보낼 때까지 */
+  const UNTIL_RESENT = 13_000
+  /** 네 번 모두 답이 오지 않아 끝날 때까지 */
+  const UNTIL_UNKNOWN = 49_000
 
   const refundsOf = (orderId: number) =>
-    actualOrders.findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds) ?? []
+    findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds) ?? []
 
   /** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만든다. */
-  const addPaidBoots = () => actualOrders.addMockOrder(BUYER, { lines: [[8, 1]], attempts: [{ status: 'SUCCEEDED' }] })
-
-  /** mock은 취소를 처리하고 앞의 `count`번은 응답만 버린다. */
-  const loseResponses = (count: number) => {
-    let lost = 0
-    cancelOrder.mockImplementation(async (...args) => {
-      const result = await actualOrders.cancelMockOrder(...args)
-      if (lost++ < count) throw NO_RESPONSE
-      return result
-    })
-  }
+  const addPaidBoots = () => addMockOrder(BUYER, { lines: [[8, 1]], attempts: [{ status: 'SUCCEEDED' }] })
 
   beforeEach(() => {
     resetMockOrders()
@@ -1601,13 +1777,13 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
 
   it('처음 취소의 응답만 잃으면 다시 보낸 취소가 처음 취소의 결과를 받고 환불이 한 번만 열린다', async () => {
     const { orderId } = addPaidBoots()
-    loseResponses(1)
+    loseCancelAnswers(1)
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     const outcome = press(result, orderId)
-    await advance(3_000)
+    await advance(UNTIL_RESENT)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(2)
+    expect(cancelRequests()).toHaveLength(2)
     await expect(outcome).resolves.toMatchObject({
       kind: 'succeeded',
       result: { orderId, status: 'CANCELED', refundedAmount: 139000, remainingAmount: 0 },
@@ -1617,19 +1793,19 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
 
   it('재시도까지 응답을 잃어 결과를 모르면 다시 누른 취소가 처음 취소의 결과를 받고 환불이 한 번만 열린다', async () => {
     const { orderId } = addPaidBoots()
-    loseResponses(4)
+    loseCancelAnswers(4)
     const { result } = renderHookWithProviders(() => useCancelOrder())
 
     const first = press(result, orderId)
-    await advance(9_000)
-    expect(cancelOrder).toHaveBeenCalledTimes(4)
+    await advance(UNTIL_UNKNOWN)
+    expect(cancelRequests()).toHaveLength(4)
     await expect(first).resolves.toMatchObject({ kind: 'unknown' })
 
     const second = press(result, orderId)
     await advance(0)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(5)
-    expect(new Set(sentKeys()).size).toBe(1)
+    expect(cancelRequests()).toHaveLength(5)
+    expect(new Set(cancelKeys()).size).toBe(1)
     await expect(second).resolves.toMatchObject({
       kind: 'succeeded',
       result: { orderId, status: 'CANCELED', refundedAmount: 139000 },
@@ -1639,10 +1815,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
 
   it('결과를 모른 채 새로고침한 뒤 다시 누르면 같은 키로 보내 처음 취소의 결과를 받고 환불이 한 번만 열린다', async () => {
     const { orderId } = addPaidBoots()
-    loseResponses(4)
+    loseCancelAnswers(4)
     const first = renderHookWithProviders(() => useCancelOrder())
     const lost = press(first.result, orderId)
-    await advance(9_000)
+    await advance(UNTIL_UNKNOWN)
     await expect(lost).resolves.toMatchObject({ kind: 'unknown' })
     first.unmount()
 
@@ -1650,8 +1826,8 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     const outcome = press(reloaded.result, orderId)
     await advance(0)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(5)
-    expect(new Set(sentKeys()).size).toBe(1)
+    expect(cancelRequests()).toHaveLength(5)
+    expect(new Set(cancelKeys()).size).toBe(1)
     await expect(outcome).resolves.toMatchObject({
       kind: 'succeeded',
       result: { orderId, status: 'CANCELED', refundedAmount: 139000 },
@@ -1659,29 +1835,29 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     expect(refundsOf(orderId)).toHaveLength(1)
   })
 
-  it('다시 보내기를 기다리다 다른 화면으로 옮긴 뒤 돌아와 다시 누르면 같은 키로 보내 처음 취소의 결과를 받는다', async () => {
+  it('응답을 기다리다 다른 화면으로 옮긴 뒤 돌아와 다시 누르면 같은 키로 보내 처음 취소의 결과를 받는다', async () => {
     const { orderId } = addPaidBoots()
-    loseResponses(1)
+    loseCancelAnswers(1)
     const first = renderHookWithProviders(() => useCancelOrder())
     press(first.result, orderId)
     await advance(0)
     first.unmount()
-    await advance(9_000)
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    await advance(UNTIL_UNKNOWN)
+    expect(cancelRequests()).toHaveLength(1)
 
     const returned = renderHookWithProviders(() => useCancelOrder(), { queryClient: first.queryClient })
     const outcome = press(returned.result, orderId)
     await advance(0)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(2)
-    expect(new Set(sentKeys()).size).toBe(1)
+    expect(cancelRequests()).toHaveLength(2)
+    expect(new Set(cancelKeys()).size).toBe(1)
     await expect(outcome).resolves.toMatchObject({ kind: 'succeeded', result: { orderId, refundedAmount: 139000 } })
     expect(refundsOf(orderId)).toHaveLength(1)
   })
 
   it('한 탭이 응답을 기다리는 동안 다른 탭에서 취소하면 같은 키로 보내고 두 탭이 같은 환불 금액을 받는다', async () => {
     const { orderId } = addPaidBoots()
-    loseResponses(1)
+    loseCancelAnswers(1)
     const tabA = renderHookWithProviders(() => useCancelOrder())
     const tabB = renderHookWithProviders(() => useCancelOrder())
 
@@ -1689,10 +1865,10 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     await advance(0)
     expect(tabA.result.current.isSending).toBe(true)
     const outcomeB = press(tabB.result, orderId)
-    await advance(3_000)
+    await advance(UNTIL_RESENT)
 
-    expect(cancelOrder).toHaveBeenCalledTimes(3)
-    expect(new Set(sentKeys()).size).toBe(1)
+    expect(cancelRequests()).toHaveLength(3)
+    expect(new Set(cancelKeys()).size).toBe(1)
     await expect(outcomeA).resolves.toMatchObject({ kind: 'succeeded', result: { refundedAmount: 139000 } })
     await expect(outcomeB).resolves.toMatchObject({ kind: 'succeeded', result: { refundedAmount: 139000 } })
     expect(refundsOf(orderId)).toHaveLength(1)
@@ -1700,13 +1876,13 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
 
   it('두 탭이 다른 키로 처음 보내 한쪽이 거부돼도 응답을 잃은 쪽은 새로고침한 뒤 자기 키로 처음 취소의 결과를 받는다', async () => {
     const { orderId } = addPaidBoots()
-    loseResponses(1)
+    loseCancelAnswers(1)
     const tabA = renderHookWithProviders(() => useCancelOrder())
     const tabB = renderHookWithProviders(() => useCancelOrder())
 
     press(tabA.result, orderId)
     await advance(0)
-    const [keyA] = sentKeys()
+    const keyA = cancelKeys()[0] as string
     tabA.unmount()
     // 두 탭이 거의 동시에 눌러 서로의 기록을 못 본 상황이다.
     useCancelKeyStore.getState().clearKey(orderId, keyA)
@@ -1714,7 +1890,7 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     useCancelKeyStore.getState().saveKey(orderId, keyA)
     await advance(0)
 
-    const keyB = sentKeys()[1]
+    const keyB = cancelKeys()[1]
     expect(keyB).not.toBe(keyA)
     await expect(outcomeB).resolves.toMatchObject({ kind: 'rejected', code: 'ORDER_NOT_CANCELLABLE' })
     expect(recordNames()).toEqual([`orderCancelKey:${orderId}:${keyA}`])
@@ -1723,10 +1899,8 @@ describe('useCancelOrder와 응답만 잃는 주문 mock', () => {
     const outcomeA = press(reloadedA.result, orderId)
     await advance(0)
 
-    expect(sentKeys()).toEqual([keyA, keyB, keyA])
+    expect(cancelKeys()).toEqual([keyA, keyB, keyA])
     await expect(outcomeA).resolves.toMatchObject({ kind: 'succeeded', result: { orderId, refundedAmount: 139000 } })
     expect(refundsOf(orderId)).toHaveLength(1)
   })
-
-  const sentKeys = () => cancelOrder.mock.calls.map(([, , key]) => key)
 })

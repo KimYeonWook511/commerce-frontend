@@ -10,9 +10,9 @@ import {
   type OrderSource,
 } from '../api/orders'
 import type { PaymentApproveRequest, PaymentStart, PaymentStartRequest, PaymentStatus } from '../api/payments'
-import { getMockOrderDetail, getMockOrderHistory } from '../mocks/orders'
+import { cancelMockOrder, getMockOrderDetail, getMockOrderHistory } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
-import { handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
+import { NO_ANSWER, handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
 import { orderLineOf } from './products'
 
 export const CREATE_ORDER = { method: 'POST', path: '/orders' }
@@ -27,9 +27,12 @@ export const GET_PAYMENT = /^\/payments\/[^/]+$/
 
 const STATUS_OF_CODE: Record<string, number> = {
   INVALID_REQUEST: 400,
+  CANCEL_ITEMS_INVALID: 400,
   UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
   ORDER_NOT_FOUND: 404,
   PAYMENT_NOT_FOUND: 404,
+  REFUND_NOT_FOUND: 404,
   PAYMENT_PG_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 }
@@ -115,13 +118,27 @@ const answerOfMock = async (request: Promise<unknown>): Promise<Answer> => {
 /** 주문 상세 조회 하나에 mock 주문으로 답한다. */
 export const detailInMock: Handler = ({ url }) => answerOfMock(getMockOrderDetail(memberEmail(), detailIdOf(url)))
 
-/** 취소가 주문 mock을 바꾸는 동안, 취소를 거치는 화면 테스트의 목록과 주문 상세 조회에 mock 주문으로 답한다. */
+/** 취소 하나를 mock 주문에 처리하고 답한다. */
+export const cancelInMock: Handler = ({ url, headers }) =>
+  answerOfMock(cancelMockOrder(memberEmail(), canceledIdOf(url), headers['idempotency-key'] as string))
+
+/** 서버는 취소를 처리했지만 앞의 `count`번은 답이 오지 않는다. */
+export const loseCancelAnswers = (count: number) => {
+  let lost = 0
+  handleWith(CANCEL_ORDER, async (request) => {
+    const answer = await cancelInMock(request)
+    return lost++ < count ? NO_ANSWER : answer
+  })
+}
+
+/** 취소를 거치는 화면 테스트의 목록과 주문 상세 조회, 취소에 mock 주문으로 답한다. */
 export const answerMockOrders = () => {
   handleWith(GET_ORDER_HISTORY, ({ url }) => {
     const cursor = new URLSearchParams(queryOf(url)).get('cursor')
     return answerOfMock(getMockOrderHistory(memberEmail(), cursor === null ? null : Number(cursor)))
   })
   handleWith(GET_ORDER_DETAIL, detailInMock)
+  handleWith(CANCEL_ORDER, cancelInMock)
 }
 
 /** 주문을 만든 때부터 센 결제 기한 */
@@ -421,6 +438,9 @@ export const abandonedIdOf = ({ url }: SentRequest) => Number(/\/orders\/(\d+)\/
 
 /** 보낸 취소 */
 export const cancelRequests = () => requestsTo('POST', /\/orders\/\d+\/cancel$/)
+const canceledIdOf = (url: string) => Number(/\/orders\/(\d+)\/cancel$/.exec(url)?.[1])
+/** 보낸 취소의 주문 번호 */
+export const canceledIds = () => cancelRequests().map(({ url }) => canceledIdOf(url))
 /** 보낸 취소에 실린 취소 멱등 키 */
 export const cancelKeys = () => cancelRequests().map(({ headers }) => headers['idempotency-key'])
 

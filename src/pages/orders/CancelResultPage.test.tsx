@@ -4,7 +4,7 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderCancelResult, type OrderHistoryDetail } from '../../api/orders'
 import { cancelResultPath } from '../../components/order/cancelResult'
-import { cancelMockOrder, resetMockOrders } from '../../mocks/orders'
+import { resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { loggedText, restoreFromCache } from '../../test/app'
@@ -13,6 +13,7 @@ import { answerAsMember, signIn } from '../../test/member'
 import {
   GET_ORDER_DETAIL,
   answerMockOrders,
+  cancelRequests,
   detailIds,
   detailRequests,
   orderDetailAnswer,
@@ -23,19 +24,8 @@ import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
 import OrderDetailPage from './OrderDetailPage'
 
-// 취소는 mock 그대로 돌고, 테스트가 불린 횟수를 본다.
-vi.mock('../../mocks/orders', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/orders')>()
-  return {
-    ...actual,
-    cancelMockOrder: vi.fn(actual.cancelMockOrder),
-  }
-})
-
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
-
-const cancelOrder = vi.mocked(cancelMockOrder)
 
 const BUYER = 'buyer@example.com'
 const VISIT_ID = '3f0c1c52-6f0e-4b0a-9d6e-0f5b1f1c2a34'
@@ -172,7 +162,6 @@ beforeEach(() => {
   localStorage.clear()
   resetMockOrders()
   resetMockProducts()
-  cancelOrder.mockClear()
   signIn(BUYER)
   vi.useFakeTimers()
 })
@@ -196,7 +185,7 @@ describe('방금 취소함', () => {
     expect(screen.getByText(DELAY_NOTICE)).toBeTruthy()
     expect(linkTargets()).toEqual(bothLinks(14))
     expect(detailRequests()).toHaveLength(0)
-    expect(cancelOrder).not.toHaveBeenCalled()
+    expect(cancelRequests()).toHaveLength(0)
   })
 
   it('환불이 완료됐으면 완료로 보이고 늦어질 때의 안내가 없다', async () => {
@@ -246,7 +235,7 @@ describe('다시 엶', () => {
     await renderAt('/orders/14/cancel-result')
 
     expect(detailIds()).toEqual([14])
-    expect(cancelOrder).not.toHaveBeenCalled()
+    expect(cancelRequests()).toHaveLength(0)
     expect(screen.getByText('주문 번호 14')).toBeTruthy()
     expect(valueOf('취소 환불 금액')).toBe('257,000원')
     expect(valueOf('환불 상태')).toBe('환불 진행 중')
@@ -258,8 +247,9 @@ describe('다시 엶', () => {
 
   it('취소한 뒤 새로고침하면 그때의 상태를, 환불이 완료된 뒤 다시 새로고침하면 완료를 보이고 취소는 다시 나가지 않는다', async () => {
     answerMockOrders()
-    const result = await cancelMockOrder(BUYER, 1, 'cancel-key')
-    let app = await renderAt({ pathname: cancelResultPath(1), state: { visitId: VISIT_ID, result } })
+    let app = await renderAt('/orders/1')
+    await click(screen.getByRole('button', { name: '주문 취소' }))
+    await click(screen.getByRole('button', { name: '취소하기' }))
     expect(valueOf('환불 금액')).toBe('29,000원')
     expect(valueOf('환불 상태')).toBe('환불 진행 중')
 
@@ -274,7 +264,7 @@ describe('다시 엶', () => {
     expect(valueOf('취소 환불 금액')).toBe('29,000원')
     expect(valueOf('환불 상태')).toBe('환불 완료')
     expect(screen.queryByText(DELAY_NOTICE)).toBeNull()
-    expect(cancelOrder).toHaveBeenCalledTimes(1)
+    expect(cancelRequests()).toHaveLength(1)
   })
 
   it('새로고침한 뒤 앞서 받은 취소 응답은 조회가 끝나기 전에도, 그 조회가 실패해도 보이지 않는다', async () => {
@@ -352,6 +342,7 @@ describe('다시 엶', () => {
     await release()
     expect(valueOf('취소 환불 금액')).toBe('257,000원')
     expect(valueOf('환불 상태')).toBe('환불 완료')
+    expect(cancelRequests()).toHaveLength(0)
   })
 
   it('브라우저가 되살린 것이 아니라 처음 연 화면이면 한 번만 조회한다', async () => {
@@ -429,7 +420,7 @@ describe('불러오지 못함', () => {
 
     await release()
     expect(valueOf('취소 환불 금액')).toBe('257,000원')
-    expect(cancelOrder).not.toHaveBeenCalled()
+    expect(cancelRequests()).toHaveLength(0)
   })
 })
 
