@@ -12,7 +12,7 @@ export default function Header() {
   const activeCategory = searchParams.get('category') ?? ''
 
   const user = useAuthStore((state) => state.user)
-  const clearAuth = useAuthStore((state) => state.clearAuth)
+  const endLogin = useAuthStore((state) => state.endLogin)
   const cartItemCount = useCartItemCount()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -38,7 +38,7 @@ export default function Header() {
   }
 
   const handleLogout = () => {
-    clearAuth()
+    endLogin()
     setDropdownOpen(false)
   }
 

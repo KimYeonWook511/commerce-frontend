@@ -1,31 +1,31 @@
 import { useLocation, useNavigate } from 'react-router-dom'
+import type { Login } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
 
-function createFakeToken(email: string): string {
-  const payload = btoa(JSON.stringify({ sub: email, role: 'ROLE_USER' }))
-  return `mock.${payload}.mock`
-}
+const mockLoginOf = (email: string): Login => ({
+  accessToken: 'mock-access-token',
+  expiresIn: 1800,
+  member: { memberId: 1, email, role: 'ROLE_USER' },
+})
 
 export function useLogin() {
-  const setTokens = useAuthStore((state) => state.setTokens)
+  const startLogin = useAuthStore((state) => state.startLogin)
   const navigate = useNavigate()
   const location = useLocation()
 
   return (email: string) => {
-    const token = createFakeToken(email)
-    setTokens(token, token)
+    startLogin(mockLoginOf(email))
     const from = (location.state as { from?: string })?.from ?? '/'
     navigate(from, { replace: true })
   }
 }
 
 export function useSignup() {
-  const setTokens = useAuthStore((state) => state.setTokens)
+  const startLogin = useAuthStore((state) => state.startLogin)
   const navigate = useNavigate()
 
   return (email: string) => {
-    const token = createFakeToken(email)
-    setTokens(token, token)
+    startLogin(mockLoginOf(email))
     navigate('/')
   }
 }
