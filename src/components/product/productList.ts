@@ -19,6 +19,15 @@ export interface ProductDetailState {
   listSearch: string
 }
 
+/** 상품 상세에서 돌아갈 목록이다. 방문 기록의 값은 무엇이든 올 수 있어, 쓸 수 없으면 처음 목록이다. */
+export const listPathOf = (state: unknown): string => {
+  const listSearch =
+    typeof state === 'object' && state !== null && 'listSearch' in state ? state.listSearch : undefined
+  return typeof listSearch === 'string' && listSearch.startsWith('?')
+    ? `${PRODUCT_LIST_PATH}${listSearch}`
+    : PRODUCT_LIST_PATH
+}
+
 /** 잘못된 값도 그대로 읽는다. 서버가 거부한다. */
 export const conditionsOf = (searchParams: URLSearchParams): ProductConditions => ({
   keyword: searchParams.get('keyword') ?? undefined,

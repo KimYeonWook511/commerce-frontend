@@ -2,6 +2,7 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isNotFoundResponse } from '../api/errors'
 import {
   ProductQueryError,
+  getProduct,
   getProducts,
   type ProductConditions,
   type ProductQueryFailure,
@@ -48,29 +49,33 @@ export function useProducts(conditions: ProductConditions) {
   }
 }
 
-const productQuery = (productId: number) => ({
-  queryKey: ['product', productId],
-  queryFn: () => getMockProduct(productId),
-})
+const NOT_FOUND: ProductQueryFailure = { kind: 'notFound' }
 
-/** 재고 정보가 없으면 재고 0으로 본다. */
-const looksSoldOut = ({ status, stockQuantity }: Product) => status === 'SOLD_OUT' || (stockQuantity ?? 0) === 0
-
+/** `productId`가 `NaN`이면 보내지 않고 없는 상품으로 본다. */
 export function useProduct(productId: number) {
-  const query = useQuery(productQuery(productId))
+  const queryClient = useQueryClient()
+  const queryKey = ['product', productId]
+  const isProductId = !Number.isNaN(productId)
+  const query = useQuery({ queryKey, ...serverQuery(() => getProduct(productId)), enabled: isProductId })
 
   return {
     ...query,
-    /** 없거나 구매자에게 보이지 않는 상품이다. 그 밖의 실패는 불러오지 못한 것이다. */
-    isNotFound: isNotFoundResponse(query.error),
-    /** 품절로 보이는 상품이다. 아직 받지 못했으면 `false`다. */
-    isSoldOut: query.data !== undefined && looksSoldOut(query.data),
+    /** 다시 조회한 것이 실패하면 앞서 받은 `data`가 있어도 실패다. */
+    failure: isProductId ? query.error && failureOf(query.error) : NOT_FOUND,
+    /** 받은 값을 비우고 불러오는 중부터 다시 조회한다. */
+    reload: () => void queryClient.resetQueries({ queryKey, exact: true }),
   }
 }
 
-/** 여러 상품을 상품마다 `useProduct`와 같은 cache로 조회한다. */
+/** 상품 상세가 받는 서버의 상품과 모양이 달라 cache를 나눈다. */
+const mockProductQuery = (productId: number) => ({
+  queryKey: ['mockProduct', productId],
+  queryFn: () => getMockProduct(productId),
+})
+
+/** 여러 상품을 상품마다 조회한다. */
 export function useProductsByIds(productIds: number[]) {
-  const queries = useQueries({ queries: productIds.map(productQuery) })
+  const queries = useQueries({ queries: productIds.map(mockProductQuery) })
   const loaded = queries.map((query) => query.data)
 
   return {
