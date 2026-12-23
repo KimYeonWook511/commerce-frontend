@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { type OrderCancelResult, type RefundStatus } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
+import { useRestoreCount } from '../../components/layout/useRestoreCount'
 import { parseCancelResultState } from '../../components/order/cancelResult'
 import { REFUND_STATUS_LABELS, formatWon } from '../../components/order/orderHistoryFormat'
 import { orderIdOf } from '../../components/order/orderIdParam'
@@ -129,21 +130,6 @@ function CancelResultContent({ orderId, received }: CancelResultContentProps) {
       />
     </div>
   )
-}
-
-/** 브라우저가 떠 있던 화면을 통째로 되살린 횟수다. */
-function useRestoreCount() {
-  const [count, setCount] = useState(0)
-
-  useEffect(() => {
-    const handlePageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setCount((current) => current + 1)
-    }
-    window.addEventListener('pageshow', handlePageShow)
-    return () => window.removeEventListener('pageshow', handlePageShow)
-  }, [])
-
-  return count
 }
 
 export default function CancelResultPage() {
