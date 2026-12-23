@@ -75,7 +75,7 @@ src/
 3. 결제사가 실패로 돌려보내면 그 주문의 결제 화면이 열린다. 페이지가 넘어가지 않은 채 결제창이 끝나면 열기 전 화면에 남는다([ADR](adr/20261223-pr69-payment-window-by-redirect.md)).
 4. 뒤로 가기로 브라우저가 보관한 화면이 되살아나면 주문서·결제 화면·결제 결과 화면은 `useRestoreCount`로 새로 그려 다시 조회한다.
 
-클라이언트 키는 `VITE_TOSSPAYMENTS_CLIENT_KEY`로 받는다. 비어 있으면 주문도 결제도 보내지 않고 결제를 열 수 없다고 알린다. 운영 빌드는 테스트 키가 있으면 멈춘다([ADR](adr/20261223-pr69-stop-build-on-wrong-payment-key.md)).
+클라이언트 키는 `VITE_TOSSPAYMENTS_CLIENT_KEY`로 받는다. 비어 있으면 주문도 결제도 보내지 않고 결제를 열 수 없다고 알린다. 값이 있는데 운영 키(`live_gck_`)가 아니면 운영 빌드가 멈춘다([ADR](adr/20261223-pr69-stop-build-on-wrong-payment-key.md)).
 
 결제한 상품을 장바구니에서 빼는 것은 서버가 한다. 웹은 결제 완료를 처음 봤을 때 장바구니를 다시 조회하기만 한다.
 
