@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { MalformedResponseError } from '../api/errors'
+import { MalformedResponseError, RequestAbandonedError } from '../api/errors'
 import {
   OrderError,
   classifyOrderError,
@@ -47,14 +47,6 @@ const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
 const signedIn = (email: string | null): string => {
   if (email === null) throw new OrderError('UNAUTHORIZED')
   return email
-}
-
-/** 요청을 기다리던 화면이 사라져 남은 재시도를 보내지 않은 것이다. */
-class RequestAbandonedError extends Error {
-  constructor() {
-    super('요청을 기다리던 화면이 사라졌습니다')
-    this.name = 'RequestAbandonedError'
-  }
 }
 
 /** 주문 hook이 던진 오류를 나눈다. 화면이 `mutateAsync`의 실패를 응답별로 처리할 때 쓴다. */
