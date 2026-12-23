@@ -13,7 +13,7 @@ import {
   removeMockCartItems,
   resetMockCarts,
 } from '../mocks/cart'
-import { addMockOrder, getMockOrderHistory, resetMockOrders } from '../mocks/orders'
+import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { changeMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Handler } from '../test/authServer'
@@ -22,9 +22,14 @@ import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../tes
 import {
   APPROVE_PAYMENT,
   CREATE_ORDER,
+  GET_ORDER_HISTORY,
+  answerOrderHistory,
   approveInServer,
   approveRequests,
+  historyEntryOf,
+  historyQueries,
   orderErrorAnswer,
+  orderHistoryAnswer,
   ordersOf,
   paymentKeyFor,
   paymentRequests,
@@ -551,6 +556,7 @@ describe('주문 내역과 주문 상세 오가기', () => {
   }
 
   it('목록에서 주문 상세를 연 뒤 뒤로 가기·앞으로 가기·새로고침을 하면 로딩이 끝나고 받은 목록이나 주문 상세와 할 수 있는 동작이 보인다', async () => {
+    answerOrderHistory(historyEntryOf(1, { productName: '오버핏 코튼 티셔츠' }))
     let app = renderApp('/orders')
     await advance(0)
     expectOrderList(app)
@@ -601,6 +607,62 @@ describe('주문 내역과 주문 상세 오가기', () => {
 
     expect(pathOf(app)).toBe('/login')
     expect(screen.queryByRole('heading', { name: '주문 상세' })).toBeNull()
+  })
+})
+
+describe('주문 내역을 보다가 로그인이 끝남', () => {
+  const BUYER = 'buyer@example.com'
+  const UNAUTHORIZED = orderErrorAnswer('UNAUTHORIZED')
+  /** 재발급의 거부를 두 번 더 확인할 때까지 */
+  const UNTIL_REJECTED = 2_000
+
+  const rejectReissue = () =>
+    handleWith('/auth/reissue', async () => ({
+      status: 401,
+      body: { code: 'REFRESH_TOKEN_REJECTED', message: '요청 실패', data: null },
+    }))
+
+  it('조회의 재발급이 거부되면 로그인 화면이 보이고, 같은 회원으로 로그인하면 보던 주소로 돌아와 다시 조회한 목록이 보인다', async () => {
+    const app = renderApp('/')
+    await advance(0)
+    rejectReissue()
+    answerWith(GET_ORDER_HISTORY, UNAUTHORIZED)
+    answerOrderHistory(historyEntryOf(5))
+    await act(async () => {
+      await app.router.navigate('/orders?from=menu')
+    })
+    await advance(UNTIL_REJECTED)
+    expect(pathOf(app)).toBe('/login')
+
+    await logIn(BUYER)
+
+    expect(app.router.state.location).toMatchObject({ pathname: '/orders', search: '?from=menu' })
+    expectSettled()
+    expect(screen.getByText('상품 5')).toBeTruthy()
+    expect(historyQueries()).toEqual(['', ''])
+  })
+
+  it('더 보기의 재발급이 거부돼 다시 로그인하면 이어 볼 위치 없이 처음부터 조회하고, 앞서 받은 주문이 이어 붙지 않는다', async () => {
+    answerWith(
+      GET_ORDER_HISTORY,
+      orderHistoryAnswer({ orders: [historyEntryOf(30), historyEntryOf(29)], nextCursor: 29 }),
+      UNAUTHORIZED,
+      orderHistoryAnswer({ orders: [historyEntryOf(31), historyEntryOf(30)], nextCursor: 30 }),
+    )
+    const app = renderApp('/orders')
+    await advance(0)
+    rejectReissue()
+    await click(button('더 보기'))
+    await advance(UNTIL_REJECTED)
+    expect(pathOf(app)).toBe('/login')
+    expect(screen.queryByText('상품 30')).toBeNull()
+
+    await logIn(BUYER)
+
+    expect(pathOf(app)).toBe('/orders')
+    expectSettled()
+    expect(screen.getAllByText(/^상품 \d+$/).map((name) => name.textContent)).toEqual(['상품 31', '상품 30'])
+    expect(historyQueries()).toEqual(['', 'cursor=29', ''])
   })
 })
 
@@ -697,10 +759,9 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
     expect(screen.queryByRole('button', { name: '결제하기' })).toBeNull()
   }
 
-  /** 주문서에서 결제하고, 결제사가 결과를 확정하지 않는다. 주문 내역에도 확인 중인 주문이 있다. */
+  /** 주문서에서 결제하고, 결제사가 결과를 확정하지 않는다. */
   async function payUnsettled() {
     let app = await openCheckout()
-    addMockOrder('buyer@example.com', { lines: [[1, 1]], attempts: [{ status: 'PENDING' }] })
     app = await payInCheckout(app, 'PENDING')
     expectPending(app)
     return { app, resultPath: pathOf(app) }
@@ -898,6 +959,7 @@ describe('장바구니 오가기', () => {
 
   it('장바구니 조회가 계속 실패해도 상품 상세와 주문 내역을 쓸 수 있고, 담으면 응답의 수가 보인다', async () => {
     getCart.mockRejectedValue(new Error('응답을 받지 못했습니다'))
+    answerOrderHistory(historyEntryOf(1))
     const app = renderApp('/orders')
     await advance(9_000)
     expect(cartLabel()).toBe('장바구니')

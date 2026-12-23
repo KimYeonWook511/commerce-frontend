@@ -18,7 +18,6 @@ import { type Payment } from '../api/payments'
 import {
   cancelMockOrder,
   getMockOrderDetail,
-  getMockOrderHistory,
   resetMockOrders,
 } from '../mocks/orders'
 import { resetMockProducts } from '../mocks/products'
@@ -31,6 +30,7 @@ import {
   ABANDON_ORDER,
   APPROVE_PAYMENT,
   CREATE_ORDER,
+  GET_ORDER_HISTORY,
   GET_PAYMENT,
   IN_PROGRESS_ORDER,
   abandonRequests,
@@ -39,9 +39,12 @@ import {
   approveRequests,
   createRequests,
   createdOrderAnswer,
+  historyQueries,
+  historyRequests,
   inProgressOrderAnswer,
   inProgressRequests,
   orderErrorAnswer,
+  orderHistoryAnswer,
   orderKeys,
   paymentAnswer,
 } from '../test/orders'
@@ -62,7 +65,6 @@ import { usePaymentApproval } from './usePayments'
 
 vi.mock('../mocks/orders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../mocks/orders')>()),
-  getMockOrderHistory: vi.fn(),
   getMockOrderDetail: vi.fn(),
   cancelMockOrder: vi.fn(),
 }))
@@ -72,7 +74,6 @@ const actualOrders = await vi.importActual<typeof import('../mocks/orders')>('..
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
-const getOrders = vi.mocked(getMockOrderHistory)
 const getDetail = vi.mocked(getMockOrderDetail)
 const cancelOrder = vi.mocked(cancelMockOrder)
 
@@ -115,7 +116,6 @@ const invalidatedKeys = (queryClient: QueryClient) => {
 }
 beforeEach(() => {
   vi.useFakeTimers()
-  getOrders.mockReset()
   getDetail.mockReset()
   cancelOrder.mockReset()
   localStorage.clear()
@@ -737,9 +737,15 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+/** 목록 조회마다 `page`로 답한다. */
+const answerHistory = (page: unknown) => alwaysAnswer(GET_ORDER_HISTORY, orderHistoryAnswer(page))
+
 describe('useOrderHistory', () => {
-  it('회원이 바뀌면 앞 회원 key의 주문 내역을 읽지 않고 새 회원의 이메일로 다시 조회한다', async () => {
-    getOrders.mockResolvedValue(EMPTY_LIST)
+  it('회원이 바뀌면 앞 회원 key의 주문 내역을 읽지 않고 새 회원의 것으로 다시 조회한다', async () => {
+    const OTHER_LIST: OrderHistoryPage = { orders: [ENTRY], nextCursor: null }
+    handleWith(GET_ORDER_HISTORY, async () =>
+      orderHistoryAnswer(useAuthStore.getState().user?.email === BUYER ? EMPTY_LIST : OTHER_LIST),
+    )
     const { result, queryClient } = renderHookWithProviders(() => useOrderHistory())
     await advance(0)
     expect(result.current.data?.pages).toEqual([EMPTY_LIST])
@@ -748,19 +754,17 @@ describe('useOrderHistory', () => {
     expect(result.current.data).toBeUndefined()
 
     await advance(0)
-    expect(getOrders.mock.calls).toEqual([
-      [BUYER, null],
-      [OTHER_BUYER, null],
-    ])
-    expect(result.current.data?.pages).toEqual([EMPTY_LIST])
+    expect(historyQueries()).toEqual(['', ''])
+    expect(result.current.data?.pages).toEqual([OTHER_LIST])
     expect(queryClient.getQueryData([...ordersQueryKey(BUYER), 'history'])).toBeUndefined()
   })
 
   it('처음 조회에는 이어 볼 위치를 싣지 않고 더 보기에는 앞 응답의 이어 볼 위치만 실으며 개수는 싣지 않는다', async () => {
-    getOrders.mockResolvedValueOnce({ orders: [{ ...ENTRY, orderId: 9 }], nextCursor: 9 }).mockResolvedValue({
-      orders: [ENTRY],
-      nextCursor: null,
-    })
+    answerWith(
+      GET_ORDER_HISTORY,
+      orderHistoryAnswer({ orders: [{ ...ENTRY, orderId: 9 }], nextCursor: 9 }),
+      orderHistoryAnswer({ orders: [ENTRY], nextCursor: null }),
+    )
     const { result } = renderHookWithProviders(() => useOrderHistory())
     await advance(0)
     expect(result.current.hasNextPage).toBe(true)
@@ -770,88 +774,109 @@ describe('useOrderHistory', () => {
     })
     await advance(0)
 
-    expect(getOrders.mock.calls).toEqual([
-      [BUYER, null],
-      [BUYER, 9],
-    ])
+    expect(historyQueries()).toEqual(['', 'cursor=9'])
     expect(result.current.data?.pages.flatMap((page) => page.orders).map((o) => o.orderId)).toEqual([9, 7])
     expect(result.current.hasNextPage).toBe(false)
   })
 
-  it.each([
-    ['응답을 못 받으면', NO_RESPONSE],
-    ['INTERNAL_ERROR면', new OrderError('INTERNAL_ERROR')],
-  ])('%s 3초 간격으로 3번 다시 부르고 그래도 실패하면 실패를 건넨다', async (_, error) => {
-    getOrders.mockRejectedValue(error)
+  it.each<[string, Handler]>([
+    ['응답을 못 받으면', disconnect],
+    ['INTERNAL_ERROR면', async () => orderErrorAnswer('INTERNAL_ERROR')],
+  ])('%s 3초 간격으로 3번 다시 부르고 그래도 실패하면 실패를 건넨다', async (_, fail) => {
+    handleWith(GET_ORDER_HISTORY, fail)
     const { result } = renderHookWithProviders(() => useOrderHistory())
 
     await advance(0)
-    expect(getOrders).toHaveBeenCalledTimes(1)
+    expect(historyRequests()).toHaveLength(1)
     await advance(2_999)
-    expect(getOrders).toHaveBeenCalledTimes(1)
+    expect(historyRequests()).toHaveLength(1)
     await advance(1)
-    expect(getOrders).toHaveBeenCalledTimes(2)
+    expect(historyRequests()).toHaveLength(2)
     await advance(6_000)
-    expect(getOrders).toHaveBeenCalledTimes(4)
+    expect(historyRequests()).toHaveLength(4)
     expect(result.current.isError).toBe(true)
     expect(result.current.rejectedCode).toBeNull()
     expect(result.current.isOther).toBe(false)
 
     await advance(60_000)
-    expect(getOrders).toHaveBeenCalledTimes(4)
+    expect(historyRequests()).toHaveLength(4)
   })
 
   it('오프라인이어도 미루지 않고 바로 부른다', async () => {
     onlineManager.setOnline(false)
-    getOrders.mockResolvedValue(EMPTY_LIST)
+    answerHistory(EMPTY_LIST)
     const { result } = renderHookWithProviders(() => useOrderHistory())
 
     await advance(0)
 
-    expect(getOrders).toHaveBeenCalledTimes(1)
+    expect(historyRequests()).toHaveLength(1)
     expect(result.current.data?.pages).toEqual([EMPTY_LIST])
   })
 
   it('계약의 거절은 다시 부르지 않고 거절 코드를 건넨다', async () => {
-    getOrders.mockRejectedValue(new OrderError('INVALID_REQUEST'))
+    alwaysAnswer(GET_ORDER_HISTORY, orderErrorAnswer('INVALID_REQUEST'))
     const { result } = renderHookWithProviders(() => useOrderHistory())
 
     await advance(60_000)
 
-    expect(getOrders).toHaveBeenCalledTimes(1)
+    expect(historyRequests()).toHaveLength(1)
     expect(result.current.rejectedCode).toBe('INVALID_REQUEST')
     expect(result.current.isOther).toBe(false)
   })
 
-  it.each([
-    ['목록 조회의 계약에 없는 code', () => getOrders.mockRejectedValue(new OrderError('ORDER_NOT_FOUND'))],
-    [
-      '계약에 없는 구분',
-      () => getOrders.mockResolvedValue({ orders: [{ ...ENTRY, historyStatus: 'REFUNDED' }], nextCursor: null } as never),
-    ],
-    [
-      '계약에 없는 환불 상태',
-      () =>
-        getOrders.mockResolvedValue({
-          orders: [{ ...ENTRY, cancelRefund: { amount: 15000, status: 'FAILED' } }],
-          nextCursor: null,
-        } as never),
-    ],
-    ['모양이 어긋난 이어 볼 위치', () => getOrders.mockResolvedValue({ orders: [], nextCursor: 'next' } as never)],
-  ])('%s를 받으면 다시 부르지 않고 그 밖으로 건넨다', async (_, arrange) => {
-    arrange()
+  it('로그인을 확인하지 못해 실패한 조회는 다시 부르지 않는다', async () => {
+    handleWith(REISSUE, disconnect)
+    expireToken()
+    const { result } = renderHookWithProviders(() => useOrderHistory())
+
+    await advance(9_000)
+    expect(result.current.isError).toBe(true)
+    expect(result.current.rejectedCode).toBeNull()
+    expect(result.current.isOther).toBe(false)
+
+    await advance(60_000)
+    expect(reissues()).toHaveLength(4)
+    expect(historyRequests()).toHaveLength(0)
+  })
+
+  it('재발급한 뒤에도 로그인 필요 응답이면 한 번만 더 보내고 실패를 건넨다', async () => {
+    alwaysAnswer(GET_ORDER_HISTORY, orderErrorAnswer('UNAUTHORIZED'))
+    alwaysAnswer(REISSUE, loginAnswer(BUYER))
     const { result } = renderHookWithProviders(() => useOrderHistory())
 
     await advance(60_000)
 
-    expect(getOrders).toHaveBeenCalledTimes(1)
+    expect(historyRequests()).toHaveLength(2)
+    expect(result.current.isError).toBe(true)
+    expect(result.current.rejectedCode).toBeNull()
+    expect(result.current.isOther).toBe(false)
+  })
+
+  it.each<[string, Answer]>([
+    ['목록 조회의 계약에 없는 code', orderErrorAnswer('ORDER_NOT_FOUND')],
+    ['계약에 없는 구분', orderHistoryAnswer({ orders: [{ ...ENTRY, historyStatus: 'REFUNDED' }], nextCursor: null })],
+    [
+      '계약에 없는 환불 상태',
+      orderHistoryAnswer({
+        orders: [{ ...ENTRY, cancelRefund: { amount: 15000, status: 'FAILED' } }],
+        nextCursor: null,
+      }),
+    ],
+    ['모양이 어긋난 이어 볼 위치', orderHistoryAnswer({ orders: [], nextCursor: 'next' })],
+  ])('%s를 받으면 다시 부르지 않고 그 밖으로 건넨다', async (_, answer) => {
+    alwaysAnswer(GET_ORDER_HISTORY, answer)
+    const { result } = renderHookWithProviders(() => useOrderHistory())
+
+    await advance(60_000)
+
+    expect(historyRequests()).toHaveLength(1)
     expect(result.current.isError).toBe(true)
     expect(result.current.isOther).toBe(true)
     expect(result.current.data).toBeUndefined()
   })
 
   it('화면을 다시 열면 앞서 받은 목록이 있어도 새로 조회한다', async () => {
-    getOrders.mockResolvedValue(EMPTY_LIST)
+    answerHistory(EMPTY_LIST)
     const first = renderHookWithProviders(() => useOrderHistory())
     await advance(0)
     first.unmount()
@@ -859,7 +884,7 @@ describe('useOrderHistory', () => {
     renderHookWithProviders(() => useOrderHistory(), { queryClient: first.queryClient })
     await advance(0)
 
-    expect(getOrders).toHaveBeenCalledTimes(2)
+    expect(historyRequests()).toHaveLength(2)
   })
 })
 
@@ -962,13 +987,13 @@ describe('주문 내역 다시 조회', () => {
   const SUCCEEDED_PAYMENT: Payment = { paymentNumber: PAYMENT, status: 'SUCCEEDED' }
 
   it('승인 요청의 응답을 받으면 목록과 주문 상세를 다시 부른다', async () => {
-    getOrders.mockResolvedValue(EMPTY_LIST)
+    answerHistory(EMPTY_LIST)
     getDetail.mockResolvedValue(DETAIL)
     handleWith(APPROVE_PAYMENT, async () => paymentAnswer(SUCCEEDED_PAYMENT))
     handleWith(GET_PAYMENT, async () => paymentAnswer(SUCCEEDED_PAYMENT))
     const { queryClient } = renderHookWithProviders(() => ({ history: useOrderHistory(), detail: useOrderDetail(7) }))
     await advance(0)
-    expect(getOrders).toHaveBeenCalledTimes(1)
+    expect(historyRequests()).toHaveLength(1)
     expect(getDetail).toHaveBeenCalledTimes(1)
 
     usePaymentApprovalStore.getState().markToSend(PAYMENT, 7)
@@ -979,12 +1004,12 @@ describe('주문 내역 다시 조회', () => {
     await advance(0)
 
     expect(approveRequests()).toHaveLength(1)
-    expect(getOrders).toHaveBeenCalledTimes(2)
+    expect(historyRequests()).toHaveLength(2)
     expect(getDetail).toHaveBeenCalledTimes(2)
   })
 
   it('취소의 응답을 받으면 목록과 주문 상세를 다시 부른다', async () => {
-    getOrders.mockResolvedValue(EMPTY_LIST)
+    answerHistory(EMPTY_LIST)
     getDetail.mockResolvedValue(DETAIL)
     cancelOrder.mockResolvedValue(CANCELED)
     const { result } = renderHookWithProviders(() => ({
@@ -1000,7 +1025,7 @@ describe('주문 내역 다시 조회', () => {
     await advance(0)
 
     expect(cancelOrder).toHaveBeenCalledTimes(1)
-    expect(getOrders).toHaveBeenCalledTimes(2)
+    expect(historyRequests()).toHaveLength(2)
     expect(getDetail).toHaveBeenCalledTimes(2)
   })
 })
@@ -1095,7 +1120,8 @@ describe('useCancelOrder', () => {
   )
 
   it('결과를 모르고 끝난 뒤 다시 조회가 실패해 다시 불러와도 다시 누르면 같은 취소 멱등 키로 보낸다', async () => {
-    getOrders.mockResolvedValueOnce(EMPTY_LIST).mockRejectedValue(NO_RESPONSE)
+    answerWith(GET_ORDER_HISTORY, orderHistoryAnswer(EMPTY_LIST))
+    handleWith(GET_ORDER_HISTORY, disconnect)
     cancelOrder.mockRejectedValue(NO_RESPONSE)
     const { result } = renderHookWithProviders(() => ({ history: useOrderHistory(), cancel: useCancelOrder() }))
     await advance(0)
@@ -1111,7 +1137,7 @@ describe('useCancelOrder', () => {
     await advance(9_000)
     expect(result.current.history.isRefetchError).toBe(true)
 
-    getOrders.mockResolvedValue(EMPTY_LIST)
+    answerHistory(EMPTY_LIST)
     act(() => {
       void result.current.history.refetch()
     })

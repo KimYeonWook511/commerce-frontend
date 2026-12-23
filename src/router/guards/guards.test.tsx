@@ -6,6 +6,7 @@ import { getMockOrderHistory, resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import { advance, button, openApp, screenOf } from '../../test/app'
 import { answerAsMember, memberIdOf, signIn, signOut } from '../../test/member'
+import { answerOrderHistory } from '../../test/orders'
 import { answerMockProducts } from '../../test/products'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
@@ -26,6 +27,7 @@ beforeEach(() => {
   resetMockCarts()
   signIn(BUYER)
   answerAsMember()
+  answerOrderHistory()
 })
 
 afterEach(() => {

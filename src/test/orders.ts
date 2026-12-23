@@ -1,5 +1,15 @@
-import type { CreateOrderRequest, CreatedOrder, CreatedOrderStatus, InProgressOrder, OrderSource } from '../api/orders'
+import {
+  OrderError,
+  type CreateOrderRequest,
+  type CreatedOrder,
+  type CreatedOrderStatus,
+  type InProgressOrder,
+  type OrderHistoryEntry,
+  type OrderHistoryStatus,
+  type OrderSource,
+} from '../api/orders'
 import type { PaymentApproveRequest, PaymentStart, PaymentStartRequest, PaymentStatus } from '../api/payments'
+import { getMockOrderHistory } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
 import { orderLineOf } from './products'
@@ -46,6 +56,35 @@ const memberEmail = () => {
   if (!user) throw new Error('로그인하지 않았는데 요청을 보냈습니다')
   return user.email
 }
+
+/** 이 기기의 시간대로 2026.11.18 10:05에 결제한 주문이다. */
+export const historyEntryOf = (orderId: number, change: Partial<OrderHistoryEntry> = {}): OrderHistoryEntry => ({
+  orderId,
+  orderedAt: new Date(2026, 10, 18, 10, 5).toISOString(),
+  totalPrice: 58000,
+  productName: `상품 ${orderId}`,
+  itemCount: 1,
+  historyStatus: 'PAID',
+  cancelRefund: null,
+  rejectedRefund: null,
+  ...change,
+})
+
+/** 주문 내역 목록 조회마다 `orders`가 전부인 목록으로 답한다. */
+export const answerOrderHistory = (...orders: OrderHistoryEntry[]) =>
+  handleWith(GET_ORDER_HISTORY, async () => orderHistoryAnswer({ orders, nextCursor: null }))
+
+/** 취소가 주문 mock을 바꾸는 동안, 취소를 거치는 화면 테스트의 주문 내역 목록 조회에 mock 주문으로 답한다. */
+export const answerMockOrderHistory = () =>
+  handleWith(GET_ORDER_HISTORY, async ({ url }) => {
+    const cursor = new URLSearchParams(queryOf(url)).get('cursor')
+    try {
+      return orderHistoryAnswer(await getMockOrderHistory(memberEmail(), cursor === null ? null : Number(cursor)))
+    } catch (error) {
+      if (error instanceof OrderError) return orderErrorAnswer(error.code)
+      throw error
+    }
+  })
 
 /** 주문을 만든 때부터 센 결제 기한 */
 const PAYMENT_DEADLINE_MS = 3_600_000
@@ -248,11 +287,38 @@ export const approveInServer: Handler = async ({ url, body }) =>
     return paymentAnswer(settle(payment, outcome, order.content.totalPrice))
   })
 
+/** 결제가 확인 중이거나 완료됐거나 받아들여지지 않은 주문만 주문 내역에 보인다. 결제한 주문의 취소는 다루지 않는다. */
+const toHistoryEntry = (order: ServerOrder): OrderHistoryEntry | null => {
+  const status = (['PENDING', 'SUCCEEDED', 'REJECTED'] as const).find((s) => order.payments.some((p) => p.status === s))
+  if (!status) return null
+  const historyStatus: OrderHistoryStatus = status === 'SUCCEEDED' ? 'PAID' : status
+  const { orderId, totalPrice, items } = order.content
+  const refundAmount = order.payments.reduce((sum, payment) => sum + (payment.refundAmount ?? 0), 0)
+  return {
+    orderId,
+    orderedAt: new Date(order.createdAt).toISOString(),
+    totalPrice,
+    productName: items[0].productName,
+    itemCount: items.length,
+    historyStatus,
+    cancelRefund: null,
+    rejectedRefund: refundAmount > 0 ? { amount: refundAmount, status: 'PENDING' } : null,
+  }
+}
+
+/** 늦게 만든 주문부터 한 번에 모두 준다. */
+const historyInServer: Handler = async () => {
+  const email = memberEmail()
+  const entries = orders.filter((order) => order.email === email).map(toHistoryEntry)
+  return orderHistoryAnswer({ orders: entries.filter((entry) => entry !== null).reverse(), nextCursor: null })
+}
+
 /** 주문과 결제 요청에 가짜 서버가 답하게 한다. 앞서 만든 주문과 결제는 없어진다. */
 export const runOrderServer = () => {
   orders = []
   outcomes.clear()
   handleWith(CREATE_ORDER, createInServer)
+  handleWith(GET_ORDER_HISTORY, historyInServer)
   handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(inProgressOrderOf(memberEmail())))
   handleWith(ABANDON_ORDER, abandonInServer)
   handleWith(START_PAYMENT, startInServer)
@@ -269,6 +335,9 @@ export const createRequests = () => requestsTo('POST', /\/orders$/)
 export const orderKeys = () => createRequests().map(({ headers }) => headers['idempotency-key'])
 /** 보낸 주문 내역 목록 조회 */
 export const historyRequests = () => requestsTo('GET', /\/orders(\?.*)?$/)
+const queryOf = (url: string) => url.split('?')[1] ?? ''
+/** 보낸 주문 내역 목록 조회마다 주소의 `?` 뒤. 없으면 빈 문자열이다 */
+export const historyQueries = () => historyRequests().map(({ url }) => queryOf(url))
 /** 보낸 주문 상세 조회 */
 export const detailRequests = () => requestsTo('GET', /\/orders\/\d+$/)
 /** 보낸 진행 중인 주문 조회 */

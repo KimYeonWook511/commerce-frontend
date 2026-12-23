@@ -102,11 +102,11 @@ describe('요청별 오류 코드', () => {
     )
   })
 
-  it('주문 내역 목록은 로그인 필요, 입력 제약 위반, 서버 오류만 계약 오류로 본다', () => {
-    expect([...ORDER_ERROR_CODES.history].sort()).toEqual(['UNAUTHORIZED', 'INVALID_REQUEST', 'INTERNAL_ERROR'].sort())
+  it('주문 내역 목록은 입력 제약 위반과 서버 오류만 주문의 계약 오류로 본다', () => {
+    expect([...ORDER_ERROR_CODES.history].sort()).toEqual(['INVALID_REQUEST', 'INTERNAL_ERROR'].sort())
   })
 
-  it('주문 상세는 목록의 계약 오류와 없는 주문을 계약 오류로 본다', () => {
+  it('주문 상세는 로그인 필요, 입력 제약 위반, 없는 주문, 서버 오류만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.detail].sort()).toEqual(
       ['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'].sort(),
     )
@@ -200,8 +200,11 @@ describe('classifyOrderError', () => {
     expect(classifyOrderError(request, new OrderError('SOMETHING_NEW'))).toEqual({ kind: 'other' })
   })
 
-  it.each(['UNAUTHORIZED', 'INVALID_REQUEST'])('주문 내역 목록이 받은 계약의 %s는 그 code의 거절이다', (code) => {
-    expect(classifyOrderError('history', new OrderError(code))).toEqual({ kind: 'rejected', code })
+  it('주문 내역 목록이 받은 INVALID_REQUEST는 그 code의 거절이다', () => {
+    expect(classifyOrderError('history', new OrderError('INVALID_REQUEST'))).toEqual({
+      kind: 'rejected',
+      code: 'INVALID_REQUEST',
+    })
   })
 
   it.each(['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND'])(
