@@ -25,7 +25,7 @@ import { resetMockProducts } from '../mocks/products'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 import { usePaymentApprovalStore } from '../store/paymentApprovalStore'
-import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../test/authServer'
+import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler, type Path } from '../test/authServer'
 import { loginAnswer, signIn, signOut } from '../test/member'
 import {
   ABANDON_ORDER,
@@ -146,7 +146,7 @@ describe('orderFailureOf', () => {
 const inProgress = (order: unknown) => answerWith(IN_PROGRESS_ORDER, inProgressOrderAnswer(order))
 
 /** `path`로 온 요청마다 `answer`로 답한다. */
-const alwaysAnswer = (path: string | RegExp, answer: Answer) => handleWith(path, async () => answer)
+const alwaysAnswer = (path: Path, answer: Answer) => handleWith(path, async () => answer)
 
 /** access token이 만료돼 다음 요청은 재발급부터 한다. */
 const expireToken = () => act(() => useAuthStore.setState({ accessTokenExpiresAt: Date.now() }))

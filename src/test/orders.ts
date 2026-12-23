@@ -4,7 +4,9 @@ import { useAuthStore } from '../store/authStore'
 import { handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
 import { orderLineOf } from './products'
 
-export const CREATE_ORDER = '/orders'
+export const CREATE_ORDER = { method: 'POST', path: '/orders' }
+export const GET_ORDER_HISTORY = { method: 'GET', path: '/orders' }
+export const GET_ORDER_DETAIL = /^\/orders\/\d+$/
 export const IN_PROGRESS_ORDER = '/orders/in-progress'
 export const ABANDON_ORDER = /^\/orders\/\d+\/abandon$/
 export const START_PAYMENT = '/payments'
@@ -33,6 +35,8 @@ export const createdOrderAnswer = (order: unknown) => success(201, order)
 /** 진행 중인 주문이 없으면 `null`을 준다. */
 export const inProgressOrderAnswer = (order: unknown) => success(200, { order })
 export const abandonedOrderAnswer = (order: unknown) => success(200, order)
+export const orderHistoryAnswer = (page: unknown) => success(200, page)
+export const orderDetailAnswer = (order: unknown) => success(200, order)
 /** 결제 시작, 승인 요청, 결제 상태 조회의 성공 응답이다. */
 export const paymentAnswer = (payment: unknown) => success(200, payment)
 
@@ -263,6 +267,10 @@ const requestsTo = (method: string, path: RegExp) =>
 export const createRequests = () => requestsTo('POST', /\/orders$/)
 /** 보낸 주문 생성에 실린 주문 멱등 키 */
 export const orderKeys = () => createRequests().map(({ headers }) => headers['idempotency-key'])
+/** 보낸 주문 내역 목록 조회 */
+export const historyRequests = () => requestsTo('GET', /\/orders(\?.*)?$/)
+/** 보낸 주문 상세 조회 */
+export const detailRequests = () => requestsTo('GET', /\/orders\/\d+$/)
 /** 보낸 진행 중인 주문 조회 */
 export const inProgressRequests = () => requestsTo('GET', /\/orders\/in-progress$/)
 /** 보낸 기존 주문 포기 */

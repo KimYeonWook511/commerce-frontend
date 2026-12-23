@@ -3,12 +3,22 @@ import { useAuthStore } from '../store/authStore'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
 import { loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
+  GET_ORDER_DETAIL,
+  GET_ORDER_HISTORY,
+  detailRequests,
+  historyRequests,
+  orderDetailAnswer,
+  orderHistoryAnswer,
+} from '../test/orders'
+import {
   ORDER_ERROR_CODES,
   OrderError,
   abandonOrder,
   classifyOrderError,
   createOrder,
   getInProgressOrder,
+  getOrderDetail,
+  getOrderHistory,
   parseAbandonedOrder,
   parseCreatedOrder,
   parseInProgressOrder,
@@ -510,6 +520,7 @@ describe('서버로 보내는 주문 요청', () => {
   }
   const CREATED = { orderId: 7, totalPrice: 45000, status: 'INIT' }
   const ABANDONED = { orderId: 7, status: 'CANCELED' }
+  const HISTORY_PAGE = { orders: [HISTORY_ENTRY], nextCursor: 12 }
 
   type SendOptions = Parameters<typeof abandonOrder>[2]
   const REQUESTS = {
@@ -536,6 +547,22 @@ describe('서버로 보내는 주문 요청', () => {
       data: ABANDONED,
       result: ABANDONED,
       send: (options?: SendOptions): Promise<unknown> => abandonOrder(BUYER_ID, 7, options),
+    },
+    '주문 내역 목록 조회': {
+      method: 'GET',
+      path: '/orders',
+      status: 200,
+      data: HISTORY_PAGE,
+      result: HISTORY_PAGE,
+      send: (): Promise<unknown> => getOrderHistory(BUYER_ID, null),
+    },
+    '주문 상세 조회': {
+      method: 'GET',
+      path: '/orders/12',
+      status: 200,
+      data: HISTORY_DETAIL,
+      result: HISTORY_DETAIL,
+      send: (): Promise<unknown> => getOrderDetail(BUYER_ID, 12),
     },
   }
   type RequestName = keyof typeof REQUESTS
@@ -637,6 +664,64 @@ describe('서버로 보내는 주문 요청', () => {
       expect(request.body).toBeUndefined()
       expect(Object.keys(request.headers)).not.toContain('idempotency-key')
     })
+
+    it('목록의 처음 조회에는 이어 볼 위치가 없고, 다음 조회는 받은 nextCursor를 그대로 싣는다', async () => {
+      const lastPage = { orders: [{ ...HISTORY_ENTRY, orderId: 11 }], nextCursor: null }
+      answerWith(GET_ORDER_HISTORY, orderHistoryAnswer(HISTORY_PAGE), orderHistoryAnswer(lastPage))
+
+      const first = await getOrderHistory(BUYER_ID, null)
+      expect(first).toEqual(HISTORY_PAGE)
+      await expect(getOrderHistory(BUYER_ID, first.nextCursor)).resolves.toEqual(lastPage)
+
+      expect(sentPaths()).toEqual(['/orders', '/orders?cursor=12'])
+      expect(historyRequests()).toHaveLength(2)
+      for (const request of historyRequests()) {
+        expect(request.headers).toMatchObject({ authorization: 'Bearer test-access-token' })
+        expect(request.body).toBeUndefined()
+      }
+    })
+
+    it('이어 볼 위치를 실은 목록 조회는 재발급 뒤에도 같은 위치로 다시 나간다', async () => {
+      answerWith(GET_ORDER_HISTORY, UNAUTHORIZED, orderHistoryAnswer(HISTORY_PAGE))
+      answerWith(REISSUE, REISSUED)
+      await getOrderHistory(BUYER_ID, 12)
+
+      expect(sentPaths()).toEqual(['/orders?cursor=12', REISSUE, '/orders?cursor=12'])
+    })
+
+    it('주문 상세는 주문 번호로 조회해 품목을 받은 순서로 돌려준다', async () => {
+      answerWith(GET_ORDER_DETAIL, orderDetailAnswer(HISTORY_DETAIL))
+
+      await expect(getOrderDetail(BUYER_ID, 12)).resolves.toEqual(HISTORY_DETAIL)
+      expect(sentPaths()).toEqual(['/orders/12'])
+      expect(detailRequests()).toHaveLength(1)
+      expect(detailRequests()[0].headers).toMatchObject({ authorization: 'Bearer test-access-token' })
+      expect(detailRequests()[0].body).toBeUndefined()
+    })
+
+    it('목록과 주문 상세에 결제 번호나 결제 시도가 실려 와도 넘기지 않는다', async () => {
+      const extra = { paymentNumber: 'pay_123456', payments: [{ paymentNumber: 'pay_123456', status: 'PAID' }] }
+      const items = HISTORY_DETAIL.items.map((item) => ({ ...item, ...extra }))
+      answerWith(
+        GET_ORDER_HISTORY,
+        orderHistoryAnswer({ ...HISTORY_PAGE, ...extra, orders: [{ ...HISTORY_ENTRY, ...extra }] }),
+      )
+      answerWith(GET_ORDER_DETAIL, orderDetailAnswer({ ...HISTORY_DETAIL, ...extra, items }))
+
+      await expect(getOrderHistory(BUYER_ID, null)).resolves.toEqual(HISTORY_PAGE)
+      await expect(getOrderDetail(BUYER_ID, 12)).resolves.toEqual(HISTORY_DETAIL)
+    })
+
+    it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+      '주문 번호가 %s이면 주문 상세 조회를 보내지 않고 잘못된 요청의 거절로 끝난다',
+      async (orderId) => {
+        const error = await errorOf(getOrderDetail(BUYER_ID, orderId))
+
+        expect(error).toBeInstanceOf(OrderError)
+        expect(classifyOrderError('detail', error)).toEqual({ kind: 'rejected', code: 'INVALID_REQUEST' })
+        expect(sentRequests()).toHaveLength(0)
+      },
+    )
   })
 
   describe('로그인이 필요하다는 응답', () => {
@@ -768,7 +853,7 @@ describe('서버로 보내는 주문 요청', () => {
       ['code가 없는 500', { status: 500, body: { message: '실패' } }],
       ['code가 빈 문자열인 400', fail(400, '')],
       ['code가 문자열이 아닌 400', fail(400, 400)],
-    ] satisfies [string, Answer][])('%s을 받으면 세 요청 모두 응답을 받지 못한 것이다', async (_, answer) => {
+    ] satisfies [string, Answer][])('%s을 받으면 모든 요청이 응답을 받지 못한 것이다', async (_, answer) => {
       for (const name of REQUEST_NAMES) {
         expect(await errorFrom(name, answer)).toMatchObject({ name: 'NoResponseError' })
       }
@@ -786,6 +871,14 @@ describe('서버로 보내는 주문 요청', () => {
       ['기존 주문 포기', 'abandon', 409, 'ORDER_ALREADY_PAID', { kind: 'rejected', code: 'ORDER_ALREADY_PAID' }],
       ['기존 주문 포기', 'abandon', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
       ['기존 주문 포기', 'abandon', 409, 'SOMETHING_NEW', { kind: 'other' }],
+      ['주문 내역 목록 조회', 'history', 400, 'INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+      ['주문 내역 목록 조회', 'history', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 내역 목록 조회', 'history', 404, 'ORDER_NOT_FOUND', { kind: 'other' }],
+      ['주문 내역 목록 조회', 'history', 400, 'SOMETHING_NEW', { kind: 'other' }],
+      ['주문 상세 조회', 'detail', 400, 'INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+      ['주문 상세 조회', 'detail', 404, 'ORDER_NOT_FOUND', { kind: 'rejected', code: 'ORDER_NOT_FOUND' }],
+      ['주문 상세 조회', 'detail', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 상세 조회', 'detail', 409, 'SOMETHING_NEW', { kind: 'other' }],
     ] as const)('%s(%s)이 %i %s를 받으면 그 code의 오류를 던지고 정한 대로 나눈다', async (name, request, status, code, failure) => {
       const error = await errorFrom(name, fail(status, code))
 
@@ -833,6 +926,10 @@ describe('서버로 보내는 주문 요청', () => {
       ['진행 중인 주문 조회', '수량이 0', inProgress({ items: [{ ...ITEM, quantity: 0 }] })],
       ['기존 주문 포기', '요청한 것과 다른 주문 번호', { ...ABANDONED, orderId: 8 }],
       ['기존 주문 포기', 'CANCELED가 아닌 상태', { ...ABANDONED, status: 'INIT' }],
+      ['주문 내역 목록 조회', '계약에 없는 구분', { ...HISTORY_PAGE, orders: [{ ...HISTORY_ENTRY, historyStatus: 'INIT' }] }],
+      ['주문 내역 목록 조회', '정확히 나타낼 수 없는 이어 볼 위치', { ...HISTORY_PAGE, nextCursor: Number.MAX_SAFE_INTEGER + 1 }],
+      ['주문 상세 조회', '요청한 것과 다른 주문 번호', { ...HISTORY_DETAIL, orderId: 13 }],
+      ['주문 상세 조회', '계약에 없는 환불 상태', { ...HISTORY_DETAIL, cancelRefund: { amount: 15000, status: 'FAILED' } }],
     ] as const)('%s의 응답이 %s이면 받아들이지 않는다', async (name, _, data) => {
       expect(await errorFrom(name, succeed(REQUESTS[name].status, data))).toMatchObject({
         name: 'MalformedResponseError',

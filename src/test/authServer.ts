@@ -23,14 +23,18 @@ export const disconnect: Handler = async () => {
   throw new AxiosError('Network Error', AxiosError.ERR_NETWORK)
 }
 
-/** 번호가 든 경로는 패턴으로 준다. */
-type Path = string | RegExp
+/** 번호가 든 경로는 패턴으로 준다. 경로가 같은 요청이 여럿이면 메서드도 정하고, 정하지 않으면 모든 메서드에 답한다. */
+export type Path = string | RegExp | { method: string; path: string | RegExp }
 
 let sent: SentRequest[] = []
 let answers: { path: Path; answer: Answer | Handler }[] = []
 let handlers: { path: Path; handler: Handler }[] = []
 
-const matches = (path: Path, url: string) => (typeof path === 'string' ? path === url : path.test(url))
+const matches = (path: Path, method: string, url: string): boolean => {
+  if (typeof path === 'string') return path === url
+  if (path instanceof RegExp) return path.test(url)
+  return path.method === method && matches(path.path, method, url)
+}
 
 /** `path`로 온 요청에 준 순서대로 하나씩 답한다. */
 export const answerWith = (path: Path, ...next: (Answer | Handler)[]) => {
@@ -61,8 +65,9 @@ const waitForTimeout = (config: InternalAxiosRequestConfig) =>
   })
 
 const answerTo = (url: string, request: SentRequest) => {
-  const index = answers.findIndex(({ path }) => matches(path, url))
-  if (index === -1) return handlers.find(({ path }) => matches(path, url))?.handler(request)
+  const isAnswered = ({ path }: { path: Path }) => matches(path, request.method, url)
+  const index = answers.findIndex(isAnswered)
+  if (index === -1) return handlers.find(isAnswered)?.handler(request)
   const [{ answer }] = answers.splice(index, 1)
   return typeof answer === 'function' ? answer(request) : answer
 }
