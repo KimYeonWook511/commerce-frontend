@@ -1,0 +1,99 @@
+{
+  "spec": "F07-v7-order-api",
+  "exported_at": "2026-12-23T23:06:18.699276+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-23T21:42:05.332491+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-api",
+          "status": "completed",
+          "summary": "src/api/orders.ts의 createOrder·getInProgressOrder·abandonOrder가 src/api/memberRequest.ts의 requestData(10초 제한, 성공 상태·code 검사, 오류 변환)를 거쳐 서버로 요청하고, requestAsMember는 보내기 직전마다 부르는 isWanted를 받으며, NoResponseError·RequestAbandonedError는 src/api/errors.ts에 있다. hook과 화면은 아직 mock을 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T21:29:02.039412+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "requestData는 axios 오류만 바꿔 던지고, axios 오류가 아닌 것(LoginError, RequestAbandonedError, 예상하지 못한 코드 오류)은 그대로 던진다. '오류' 표에 없는 코드 오류도 orderFailureOf에서는 retryable로 분류된다. 공통 처리를 따른 새 예외는 없어 common-handling-checks.md에 적은 것이 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "order-screens-to-server",
+          "status": "completed",
+          "summary": "주문서와 결제 화면의 주문 생성·진행 중인 주문 조회·포기 hook이 서버를 부르고, 주문서의 mock 설정이 사라지며, 화면 테스트는 src/test/orders.ts의 가짜 서버 도우미(answerMockOrders 등)로 주문 요청에 답한다. 결제와 주문 내역·상세·취소는 아직 mock이다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T21:39:20.099473+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) 규칙 위반: 테스트 변환 명령에 금지된 `git checkout src/pages/orders/OrderSheetPage.test.tsx`를 한 번 넣어 실행했다. 실행 기록에서 그 전에 이 파일을 고친 적이 없고, 처음 읽은 내용이 HEAD와 같음을 대조해 잃은 변경이 없음을 확인했다. 그 밖의 파일과 브랜치에는 영향이 없다. 2) 계약에 없는 code를 받은 OrderError는 메시지에는 받은 값이 없지만 앞 step에서 만든 code 속성에 값이 남아, console에 남긴 오류 객체를 펼치면 code가 보인다. 이 s…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "restored-order-sheet",
+          "status": "completed",
+          "summary": "useRestoreCount를 src/components/layout/useRestoreCount.ts로 옮겨 취소 결과 화면과 주문서가 함께 쓰고, 주문서는 key에 되살아난 횟수를 더해 브라우저가 되살리면 새 주문 멱등 키와 진행 중인 주문 재조회로 새로 시작한다. 되살아남을 흉내 내는 테스트 도우미 restoreFromCache는 src/test/app.tsx에 있다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-23T21:41:59.719287+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "로그인하고 돌아온 주문서·결제 화면의 시나리오는 OrderSheetPage.test.tsx의 ’보낸 요청의 로그인이 이어지지 않음’과 PaymentPage.test.tsx의 ’조회하다 로그인이 이어지지 않음’에 이미 테스트가 있어 새로 더하지 않았다. CancelResultPage.test.tsx는 자체 restoreFromCache를 공용 도우미로 바꿨을 뿐 단언은 그대로다. 공통 처리를 따른 새 예외는 없어 common-handling-checks.md에 적지 않았다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
