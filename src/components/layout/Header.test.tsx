@@ -11,6 +11,7 @@ import { useAuthStore } from '../../store/authStore'
 import { button, fill, openApp, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { LOGOUT_ANSWER, answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
+import { answerMockProducts, answerProductList } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import Header from './Header'
 
@@ -202,6 +203,7 @@ describe('헤더의 로그아웃', () => {
     localStorage.clear()
     signIn(BUYER)
     answerAsMember()
+    answerProductList()
   })
 
   it('로그인이 필요한 화면에서 로그아웃하면 저장한 기록이 없어지고 로그인 화면으로 가며, 다시 로그인할 수 있다', async () => {
@@ -221,6 +223,7 @@ describe('헤더의 로그아웃', () => {
   })
 
   it('상품 화면에서 로그아웃하면 그 화면에 그대로 있다', async () => {
+    answerMockProducts(1)
     const app = await openApp('/products/1')
     await click(button('로그아웃'))
 

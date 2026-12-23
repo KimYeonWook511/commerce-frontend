@@ -16,7 +16,7 @@ import {
   type RefundSummary,
 } from '../api/orders'
 import { type Payment, type PaymentStatus } from '../api/payments'
-import { type MockProduct, changeMockProduct, findMockProduct, onBeforeMockProductRead } from './products'
+import { type MockProduct, changeMockProduct, findMockProduct } from './products'
 
 const PAGE_SIZE = 20
 const MAX_PAGE_SIZE = 50
@@ -309,12 +309,10 @@ export function settleMockOrder(order: MockOrder): void {
   order.stockRestored = true
 }
 
-/** 주문·결제·상품 mock 함수가 불릴 때 먼저 부른다. 서버가 주문 만료를 진행하는 것을 흉내 낸다. */
+/** 주문·결제 mock 함수가 불릴 때 먼저 부른다. 서버가 주문 만료를 진행하는 것을 흉내 낸다. */
 export function settleMockOrders(): void {
   for (const order of allOrders()) settleMockOrder(order)
 }
-
-onBeforeMockProductRead(settleMockOrders)
 
 /** mock 결제창의 주문 만료다. 그 주문의 만료 시점을 지금으로 당긴다. */
 export const expireMockOrder = (order: MockOrder): void => {

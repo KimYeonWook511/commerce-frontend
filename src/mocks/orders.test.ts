@@ -15,6 +15,7 @@ import {
   rejectMockPaymentAttempt,
   resetMockOrders,
   setMockOrderOptions,
+  settleMockOrders,
   subscribeMockOrderOptions,
 } from './orders'
 import {
@@ -26,7 +27,7 @@ import {
   type MockApprovalCaseId,
   type MockPendingOutcome,
 } from './payments'
-import { changeMockProduct, findMockProduct, getMockProduct, getMockProducts, resetMockProducts } from './products'
+import { changeMockProduct, findMockProduct, resetMockProducts } from './products'
 
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
@@ -395,25 +396,17 @@ describe('주문 만료', () => {
     expect(await statusNow()).toBe('INIT')
   })
 
-  it('상품 조회만 불러도 만료된 주문의 재고가 돌아와 있다', async () => {
-    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
-    await placeOrder([[1, 3]])
-
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
-
-    expect((await getMockProduct(1)).stockQuantity).toBe(50)
-  })
-
   it('만료된 주문의 상품마다 주문 수량만큼 재고가 돌아오고, 삭제·판매 중지된 상품도 돌아오며, 다시 조회해도 더 늘지 않는다', async () => {
     await placeOrder([[1, 1], [2, 2]])
     changeMockProduct(1, { status: 'STOPPED' })
     changeMockProduct(2, { deleted: true })
 
     await vi.advanceTimersByTimeAsync(SIXTY_MINUTES)
-    expect(getMockProducts().find((p) => p.productId === 1)?.stockQuantity).toBe(50)
+    settleMockOrders()
+    expect(findMockProduct(1)?.stockQuantity).toBe(50)
     expect(findMockProduct(2)?.stockQuantity).toBe(30)
 
-    getMockProducts()
+    settleMockOrders()
     await getMockInProgressOrder(BUYER)
     await getMockOrderHistory(BUYER)
     expect(findMockProduct(1)?.stockQuantity).toBe(50)
@@ -1121,7 +1114,7 @@ describe('주문 취소', () => {
 
     await cancelMockOrder(BUYER, orderId, key)
     await vi.advanceTimersByTimeAsync(DAY)
-    await getMockProducts()
+    settleMockOrders()
     expect(stocks()).toEqual(INITIAL_STOCKS)
   })
 

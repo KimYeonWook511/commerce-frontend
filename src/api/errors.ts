@@ -7,8 +7,6 @@ export const isClientErrorResponse = (error: unknown): boolean => {
   return status >= 400 && status < 500
 }
 
-export const isNotFoundResponse = (error: unknown): boolean => isAxiosError(error) && error.response?.status === 404
-
 /** 모양이 어긋난 성공 응답이다. 서버가 `code`를 실어 거절한 것과 구분한다. */
 export class MalformedResponseError extends Error {
   constructor() {

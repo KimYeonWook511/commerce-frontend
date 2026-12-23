@@ -11,12 +11,13 @@ React + TypeScript + Vite 기반 SPA.
 src/
 ├── api/              # 도메인별 API 함수
 │   ├── auth.ts       # 가입·로그인·재발급·로그아웃 요청과 응답 검사
+│   ├── products.ts   # 상품 목록·상세 요청과 응답 검사
 │   ├── session.ts    # 재발급. 하나씩 보내기, 다시 보내기
 │   └── client.ts     # 로그인이 필요한 요청(requestAsMember)과 필요 없는 요청(apiClient)
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
 ├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
-├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증 서버)
+├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품 서버)
 ├── components/       # 재사용 가능한 UI 컴포넌트
 ├── pages/            # 라우트 단위 페이지 컴포넌트
 └── router/
@@ -39,6 +40,8 @@ src/
 | access token | Zustand (`authStore.ts`), 메모리에만 둔다 |
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장 |
 | 주문서의 상품·수량·주문 경로와 고른 회원의 회원 번호 | 브라우저 방문 기록의 state. 웹 전용 레이어에서만 읽고 쓴다. 지금 회원이 고른 것이 아니면 없는 것으로 본다([ADR](adr/20261223-pr66-order-items-with-member.md)) |
+| 상품 목록의 검색어·정렬·페이지 | 주소의 `?` 뒤(`keyword`, `sort`, `page`). 잘못된 값도 그대로 서버에 보내고, 거부되면 화면에 알린다 |
+| 상품 상세에서 돌아갈 목록 | 브라우저 방문 기록의 state. 없으면 조건 없는 목록으로 간다 |
 | 로그인한 뒤 돌아갈 화면 | 로그인·가입 화면의 방문 기록의 state |
 | 결과를 모르는 주문 취소의 취소 멱등 키 | Zustand (`cancelKeyStore.ts`), `localStorage`에 키마다 항목 하나로 저장([ADR](adr/20261222-pr65-cancel-key-record-in-local-storage.md)). 취소를 보낸 페이지는 `useCancelOrder`의 ref에도 기억해 먼저 쓴다 |
 | 취소 결과 화면에 넘기는 취소 응답 | 브라우저 방문 기록의 state. 취소 결과 화면이 받은 뒤 방문 기록에서 지우고, 화면을 다시 열면 주문 상세를 조회해 보인다 |
@@ -52,7 +55,7 @@ src/
 
 회원의 것을 조회하는 query key는 앞부분에 회원 이메일을 넣는다. 로그아웃한 뒤 같은 탭에서 다른 회원이 로그인해도 앞 회원의 결과를 읽지 않는다.
 
-조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문·장바구니 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`, `hooks/useCart.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
+조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문·장바구니·상품 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`, `hooks/useCart.ts`, `hooks/useProducts.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
 
 ## 인증 흐름
 

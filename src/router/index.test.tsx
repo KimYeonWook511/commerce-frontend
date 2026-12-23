@@ -12,6 +12,7 @@ import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
+import { answerMockProducts, answerProductList, detailOf, productDetailAnswer } from '../test/products'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
@@ -169,6 +170,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   signIn('buyer@example.com')
   answerAsMember()
+  answerProductList()
+  answerMockProducts(1, 2, 3)
 })
 
 afterEach(() => {
@@ -201,6 +204,21 @@ describe('routes', () => {
 })
 
 describe('상품 상세에서 결제 결과까지 오가기', () => {
+  it('상품 상세에서 주문하기를 누르면 주문서에 서버가 준 같은 상품의 이름과 가격이 보인다', async () => {
+    handleWith('/products/501', async () => productDetailAnswer(detailOf(501, { name: '서버의 상품', price: 12_300 })))
+    const app = renderApp('/products/501')
+    await advance(0)
+
+    await click(button('수량 늘리기'))
+    await click(button('주문하기'))
+
+    expect(pathOf(app)).toBe(SHEET_PATH)
+    expectSettled()
+    expect(screen.getByText('서버의 상품')).toBeTruthy()
+    expect(screen.getByText('12,300원 × 2')).toBeTruthy()
+    expect(screen.getAllByText('24,600원')).toHaveLength(2)
+  })
+
   it('결제창을 띄운 채 뒤로 가기·앞으로 가기·새로고침을 하면 로딩이 끝나고 결제하지 않은 주문을 이어서 하거나 새로 할 수 있다', async () => {
     let app = await openCheckout()
 

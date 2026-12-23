@@ -20,6 +20,7 @@ import {
 } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, signIn, signOut } from '../../test/member'
+import { answerMockProducts, answerProductList } from '../../test/products'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -50,6 +51,8 @@ const signUp = async (email: string) => {
 const values = () => LABELS.map(valueOf)
 const reasons = () => LABELS.map(reasonOf)
 const link = (name: string) => screen.getByRole('link', { name })
+/** 상품의 조회는 뺀다. */
+const posted = () => sentRequests().filter(({ method }) => method === 'POST')
 const user = () => useAuthStore.getState().user
 
 beforeEach(() => {
@@ -60,6 +63,8 @@ beforeEach(() => {
   resetMockCarts()
   signOut()
   answerAsMember()
+  answerProductList()
+  answerMockProducts(2)
 })
 
 afterEach(() => {
@@ -98,7 +103,7 @@ describe('빈칸과 보내는 값', () => {
     await submit(entered)
 
     const [email, password, , username] = entered
-    expect(sentRequests().map(({ body }) => body)).toEqual([{ email, password, username }])
+    expect(posted().map(({ body }) => body)).toEqual([{ email, password, username }])
   })
 
   it('버튼을 연달아 눌러도 요청은 하나이고 답이 올 때까지 버튼이 막힌다', async () => {
@@ -192,7 +197,7 @@ describe('실패', () => {
     expect(alert.textContent).toContain('가입됐는지 확인하지 못했습니다. 로그인해 보고, 안 되면 다시 가입해 주세요.')
     expect(values()).toEqual(FILLED)
     expect(user()).toBeNull()
-    expect(sentRequests()).toHaveLength(1)
+    expect(posted()).toHaveLength(1)
 
     await press(within(alert).getByRole('link', { name: '로그인' }))
     expect(screenOf(app)).toMatchObject({ pathname: '/login', state: { returnTo: PRODUCT } })

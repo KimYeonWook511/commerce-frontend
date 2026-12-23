@@ -9,7 +9,7 @@ import {
   resetMockCarts,
 } from './cart'
 import { createMockOrder, resetMockOrders, setMockOrderOptions } from './orders'
-import { addMockProduct, changeMockProduct, findMockProduct, getMockProduct, resetMockProducts } from './products'
+import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from './products'
 
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
@@ -42,16 +42,16 @@ const linesOf = async (email = BUYER) =>
 const itemOf = async (productId: number) => (await getMockCart(BUYER)).items.find((i) => i.productId === productId)
 
 /** 상품을 더하고 그 번호를 돌려준다. */
-async function addProducts(count: number): Promise<number[]> {
-  const base = await getMockProduct(SHIRT)
+function addProducts(count: number): number[] {
+  const base = findMockProduct(SHIRT)!
   const ids = Array.from({ length: count }, (_, index) => 101 + index)
   for (const productId of ids) addMockProduct({ ...base, productId, name: `상품 ${productId}` })
   return ids
 }
 
 /** 더한 상품으로 1개씩 채우고 채운 상품 번호를 돌려준다. */
-async function fillWithNewProducts(count: number): Promise<number[]> {
-  const ids = await addProducts(count)
+function fillWithNewProducts(count: number): number[] {
+  const ids = addProducts(count)
   fillMockCart(
     BUYER,
     ids.map((productId) => ({ productId, quantity: 1 })),
@@ -166,7 +166,7 @@ describe('담기', () => {
 
 describe('가득 찬 장바구니', () => {
   it('20개가 담겼으면 새 상품은 거부되고 담긴 상품은 수량이 더해진다', async () => {
-    const ids = await fillWithNewProducts(20)
+    const ids = fillWithNewProducts(20)
 
     await expectRejected(() => add(SHIRT, 1), 'CART_FULL')
 
@@ -174,13 +174,13 @@ describe('가득 찬 장바구니', () => {
   })
 
   it('19개가 담겼으면 스무 번째 상품이 담긴다', async () => {
-    await fillWithNewProducts(19)
+    fillWithNewProducts(19)
 
     expect(await add(SHIRT, 1)).toMatchObject({ itemCount: 20 })
   })
 
   it('25개가 담긴 장바구니도 그대로 조회되고, 6개를 지워 19개가 된 뒤에 새 상품이 담긴다', async () => {
-    const ids = await fillWithNewProducts(25)
+    const ids = fillWithNewProducts(25)
     const cart = await getMockCart(BUYER)
     expect(cart.itemCount).toBe(25)
     expect(cart.items).toHaveLength(25)
@@ -251,7 +251,7 @@ describe('조회', () => {
   })
 
   it('여러 번 조회해도 같은 순서로 온다', async () => {
-    await fillWithNewProducts(25)
+    fillWithNewProducts(25)
     const first = await linesOf()
 
     expect(await linesOf()).toEqual(first)
@@ -414,7 +414,7 @@ describe('삭제', () => {
   })
 
   it('25개를 한 번에 모두 지울 수 있다', async () => {
-    const ids = await fillWithNewProducts(25)
+    const ids = fillWithNewProducts(25)
 
     expect(await removeMockCartItems(BUYER, ids)).toEqual({ itemCount: 0 })
 
@@ -448,7 +448,7 @@ describe('기다리지 않고 잇달아 보낸 담기', () => {
   })
 
   it('19개가 담겼을 때 새 상품 둘은 먼저 보낸 것만 담긴다', async () => {
-    await fillWithNewProducts(19)
+    fillWithNewProducts(19)
 
     const first = add(SHIRT, 1)
     const second = add(PANTS, 1)
@@ -461,7 +461,7 @@ describe('기다리지 않고 잇달아 보낸 담기', () => {
 
 describe('거부 이유가 겹칠 때', () => {
   it('가득 찬 장바구니에 품절인 새 상품을 담으면 품절이다', async () => {
-    await fillWithNewProducts(20)
+    fillWithNewProducts(20)
     changeMockProduct(SHIRT, { status: 'SOLD_OUT' })
 
     await expectRejected(() => add(SHIRT, 1), 'CART_PRODUCT_SOLD_OUT')

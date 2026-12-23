@@ -6,6 +6,7 @@ import { getMockOrderHistory, resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import { advance, button, openApp, screenOf } from '../../test/app'
 import { answerAsMember, memberIdOf, signIn, signOut } from '../../test/member'
+import { answerMockProducts } from '../../test/products'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -45,6 +46,7 @@ describe('로그인이 끝남', () => {
   })
 
   it('상품 화면이면 로그인하지 않은 상태로 그대로 보인다', async () => {
+    answerMockProducts(1)
     const app = await openApp('/products/1')
     await change(signOut)
 

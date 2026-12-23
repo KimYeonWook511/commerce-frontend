@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useLogout } from '../../hooks/useAuth'
 import { useCartItemCount } from '../../hooks/useCart'
@@ -9,13 +9,8 @@ import { CART_PATH } from '../cart/paths'
 
 const CART_AUTH_STATE = authScreenStateFrom({ pathname: CART_PATH, search: '', hash: '', state: null })
 
-const CATEGORIES = ['상의', '하의', '아우터', '가방', '신발'] as const
-
 export default function Header() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const activeCategory = searchParams.get('category') ?? ''
-
   const authScreenState = useAuthScreenState()
   const user = useAuthStore((state) => state.user)
   const { logout, isLoggingOut } = useLogout()
@@ -34,16 +29,6 @@ export default function Header() {
     return () => document.removeEventListener('mousedown', handleClick)
   }, [])
 
-  const handleCategoryClick = (category: string) => {
-    const params = new URLSearchParams(searchParams)
-    if (category === activeCategory) {
-      params.delete('category')
-    } else {
-      params.set('category', category)
-    }
-    navigate(`/?${params.toString()}`)
-  }
-
   const handleLogout = () => {
     // 화면을 옮겨 헤더가 새로 그려져도 알리도록 mutate의 callback이 아니라 promise로 받는다.
     void logout().then((result) => {
@@ -58,23 +43,6 @@ export default function Header() {
         <Link to="/" className="font-bold tracking-widest text-sm shrink-0">
           NOEY
         </Link>
-
-        {/* GNB 카테고리 — 데스크톱 */}
-        <nav className="hidden md:flex items-center gap-1 flex-1">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => handleCategoryClick(cat)}
-              className={`px-3 py-1.5 text-sm rounded-(--radius-sm) transition-colors cursor-pointer ${
-                activeCategory === cat
-                  ? 'font-semibold text-(--color-primary)'
-                  : 'text-(--color-muted) hover:text-(--color-primary)'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </nav>
 
         <div className="ml-auto flex items-center gap-3">
           {/* 장바구니 */}

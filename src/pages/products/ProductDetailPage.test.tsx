@@ -1,6 +1,5 @@
-import { act, fireEvent, screen } from '@testing-library/react'
-import { focusManager, notifyManager } from '@tanstack/react-query'
-import { AxiosError, AxiosHeaders } from 'axios'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { focusManager, notifyManager, onlineManager } from '@tanstack/react-query'
 import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,18 +13,21 @@ import {
   resetMockCarts,
 } from '../../mocks/cart'
 import { createMockOrder } from '../../mocks/orders'
-import { addMockProduct, changeMockProduct, findMockProduct, getMockProduct, getMockProducts, resetMockProducts } from '../../mocks/products'
-import { createQueryClient } from '../../queryClient'
-import { memberIdOf, signIn, signOut } from '../../test/member'
+import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
+import { advance, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
+import {
+  PRODUCT_NOT_FOUND,
+  answerMockProducts,
+  answerProductList,
+  detailOf,
+  productDetailAnswer,
+} from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
 import ErrorPage from '../ErrorPage'
 import ProductDetailPage from './ProductDetailPage'
-
-vi.mock('../../mocks/products', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/products')>()
-  return { ...actual, getMockProduct: vi.fn(actual.getMockProduct) }
-})
 
 vi.mock('../../mocks/orders', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../mocks/orders')>()
@@ -42,36 +44,43 @@ vi.mock('../../mocks/cart', async (importOriginal) => {
   }
 })
 
-vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { warning: vi.fn(), error: vi.fn() } }))
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
-const getProduct = vi.mocked(getMockProduct)
+const DETAIL = '/products/1'
+const NOT_FOUND = '상품을 찾을 수 없습니다.'
+const FAILED = '상품을 불러오지 못했습니다.'
+/** 처음 부른 뒤 3번 다시 부를 때까지 */
+const UNTIL_GIVEN_UP = 9_000
 
-const config = { headers: new AxiosHeaders() }
-const serverError = () =>
-  new AxiosError('Request failed with status code 500', AxiosError.ERR_BAD_RESPONSE, config, undefined, {
-    status: 500,
-    statusText: 'Internal Server Error',
-    data: { code: 'INTERNAL_ERROR', message: '', data: null },
-    headers: {},
-    config,
-  })
-const noResponse = () => new AxiosError('Network Error', AxiosError.ERR_NETWORK, config)
-const notFound = () =>
-  new AxiosError('Request failed with status code 404', AxiosError.ERR_BAD_REQUEST, config, undefined, {
-    status: 404,
-    statusText: 'Not Found',
-    data: { code: 'PRODUCT_NOT_FOUND', message: '', data: null },
-    headers: {},
-    config,
-  })
+const fail = (status: number, code: string): Answer => ({ status, body: { code, message: '실패', data: null } })
+const SERVER_ERROR = fail(500, 'INTERNAL_ERROR')
+const OUTSIDE_CONTRACT = productDetailAnswer({ ...detailOf(1), price: 0 })
 
-const advance = (ms: number) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(ms)
+const detailRequests = () => sentRequests().filter(({ url }) => /\/products\/[^/]+$/.test(url))
+const isLoading = () => screen.queryByRole('status', { name: '불러오는 중' }) !== null
+const listLink = () => screen.getByRole('link', { name: '← 목록으로' })
+const buttonOf = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+
+/** 다음 상세 조회의 답을 붙잡는다. 놓을 때 답을 정한다. */
+const holdDetail = () => {
+  let release!: (answer: Answer) => void
+  handleWith(DETAIL, () => new Promise((resolve) => (release = resolve)))
+  return async (answer: Answer) => {
+    release(answer)
+    await advance(0)
+  }
+}
+
+const returnToTab = async () => {
+  act(() => {
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
   })
+  await advance(0)
+}
 
 const renderPage = (productId: string) =>
   renderWithProviders(<ProductDetailPage />, {
@@ -92,7 +101,7 @@ const quantity = () => screen.getByRole('button', { name: '수량 늘리기' }).
 
 beforeEach(() => {
   vi.useFakeTimers()
-  getProduct.mockReset()
+  localStorage.clear()
   vi.mocked(createMockOrder).mockReset()
   vi.mocked(getMockCart).mockReset()
   vi.mocked(addMockCartItem).mockReset()
@@ -101,94 +110,111 @@ beforeEach(() => {
   resetMockProducts()
   resetMockCarts()
   signIn('buyer@example.com')
+  answerAsMember()
+  answerProductList()
+  answerMockProducts(1, 2)
 })
 
 afterEach(() => {
   focusManager.setFocused(undefined)
+  onlineManager.setOnline(true)
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
 describe('ProductDetailPage', () => {
-  it.each(['999', 'abc'])('없는 상품(%s)이면 다시 부르지 않고 찾을 수 없다는 안내와 목록 링크를 보인다', async (productId) => {
+  it('없는 상품이면 다시 부르지 않고 찾을 수 없다는 안내와 목록 링크를 보인다', async () => {
+    handleWith('/products/999', async () => PRODUCT_NOT_FOUND)
+    renderPage('999')
+
+    await advance(10_000)
+
+    expect(detailRequests()).toHaveLength(1)
+    expect(screen.getByText(NOT_FOUND)).toBeTruthy()
+    expect(listLink().getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('button', { name: '다시 불러오기' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '주문하기' })).toBeNull()
+  })
+
+  it.each(['abc', '0', '1e2', '-1', '1.5'])('주소의 상품 번호가 %s이면 묻지 않고 찾을 수 없다고 보인다', async (productId) => {
     renderPage(productId)
 
     await advance(10_000)
 
-    expect(getProduct).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('상품을 찾을 수 없습니다.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: '← 목록으로' }).getAttribute('href')).toBe('/')
-    expect(screen.queryByRole('button', { name: '주문하기' })).toBeNull()
+    expect(detailRequests()).toHaveLength(0)
+    expect(screen.getByText(NOT_FOUND)).toBeTruthy()
+    expect(listLink().getAttribute('href')).toBe('/')
+    expect(isLoading()).toBe(false)
   })
 
-  it.each([
-    ['응답을 받지 못했', noResponse],
-    ['5xx를 받았', serverError],
-  ])('조회가 %s으면 3초 간격으로 3번 다시 부르고 그래도 실패하면 불러오지 못했다고 보인다', async (_, fail) => {
-    getProduct.mockRejectedValue(fail())
+  it.each<[string, Answer, boolean]>([
+    ['서버 오류를 받으면', SERVER_ERROR, true],
+    ['오프라인에서 실패하면', SERVER_ERROR, false],
+    ['본문 없는 404를 받으면', { status: 404 }, true],
+    ['본문 없는 429를 받으면', { status: 429 }, true],
+  ])('%s 3초 간격으로 3번 다시 부른 뒤 알리고, 다시 불러오기를 누르면 불러오는 중부터 새로 조회한다', async (_, answer, isOnline) => {
+    onlineManager.setOnline(isOnline)
+    handleWith(DETAIL, async () => answer)
     renderPage('1')
 
     await advance(0)
-    expect(getProduct).toHaveBeenCalledTimes(1)
+    expect(detailRequests()).toHaveLength(1)
     await advance(2_999)
-    expect(getProduct).toHaveBeenCalledTimes(1)
+    expect(detailRequests()).toHaveLength(1)
     await advance(1)
-    expect(getProduct).toHaveBeenCalledTimes(2)
-    await advance(3_000)
-    expect(screen.queryByText('상품을 불러오지 못했습니다.')).toBeNull()
+    expect(detailRequests()).toHaveLength(2)
+    await advance(5_999)
+    expect(isLoading()).toBe(true)
+    expect(screen.queryByText(FAILED)).toBeNull()
 
-    await advance(3_000)
-    expect(getProduct).toHaveBeenCalledTimes(4)
-    expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: '← 목록으로' }).getAttribute('href')).toBe('/')
+    await advance(1)
+    expect(detailRequests()).toHaveLength(4)
+    expect(screen.getByText(FAILED)).toBeTruthy()
+    expect(listLink().getAttribute('href')).toBe('/')
     expect(screen.queryByRole('button', { name: '주문하기' })).toBeNull()
-
     await advance(60_000)
-    expect(getProduct).toHaveBeenCalledTimes(4)
+    expect(detailRequests()).toHaveLength(4)
+
+    const release = holdDetail()
+    await click('다시 불러오기')
+    await advance(0)
+    expect(detailRequests()).toHaveLength(5)
+    expect(isLoading()).toBe(true)
+    expect(screen.queryByText(FAILED)).toBeNull()
+
+    await release(productDetailAnswer(detailOf(1)))
+    expect(screen.getByRole('heading', { name: '상품 1' })).toBeTruthy()
   })
 
-  it.each([401, 403, 429])('%i 응답은 다시 부르지 않고 불러오지 못했다고 보인다', async (status) => {
-    getProduct.mockRejectedValue(
-      new AxiosError(`Request failed with status code ${status}`, AxiosError.ERR_BAD_REQUEST, config, undefined, {
-        status,
-        statusText: '',
-        data: null,
-        headers: {},
-        config,
-      }),
-    )
+  it.each<[string, Answer, string, number]>([
+    ['찾을 수 없다는 답을 받으면 찾을 수 없다고', PRODUCT_NOT_FOUND, NOT_FOUND, 2],
+    ['끝내 실패하면 불러오지 못했다고', SERVER_ERROR, FAILED, 5],
+  ])('탭으로 돌아와 다시 조회하는 동안 보던 상품이 남고, %s 보인다', async (_, answer, message, count) => {
     renderPage('1')
+    await advance(0)
+    const release = holdDetail()
+    await returnToTab()
+    expect(detailRequests()).toHaveLength(2)
+    expect(isLoading()).toBe(false)
+    expect(buttonOf('주문하기').disabled).toBe(false)
 
-    await advance(10_000)
+    handleWith(DETAIL, async () => answer)
+    await release(answer)
+    await advance(UNTIL_GIVEN_UP)
 
-    expect(getProduct).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
-  })
-
-  it.each([
-    ['404를 받으면 찾을 수 없다고', notFound, '상품을 찾을 수 없습니다.'],
-    ['응답을 받지 못하면 불러오지 못했다고', noResponse, '상품을 불러오지 못했습니다.'],
-  ])('앞서 받은 상품이 있어도 다시 조회가 %s 보인다', async (_, fail, message) => {
-    getProduct.mockRejectedValue(fail())
-    const queryClient = createQueryClient()
-    queryClient.setQueryData(['product', 1], getMockProducts()[0], { updatedAt: 0 })
-    renderWithProviders(<ProductDetailPage />, { route: '/products/1', path: '/products/:productId', queryClient })
-    expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
-
-    await advance(10_000)
-
+    expect(detailRequests()).toHaveLength(count)
     expect(screen.getByText(message)).toBeTruthy()
     expect(screen.queryByRole('button', { name: '주문하기' })).toBeNull()
   })
 
   it('다시 부른 조회가 답을 받으면 상품을 보인다', async () => {
-    getProduct.mockRejectedValueOnce(noResponse())
+    answerWith(DETAIL, SERVER_ERROR)
     renderPage('1')
 
     await advance(60_000)
 
-    expect(getProduct).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('button', { name: '주문하기' })).toBeTruthy()
+    expect(detailRequests()).toHaveLength(2)
+    expect(buttonOf('주문하기').disabled).toBe(false)
   })
 
   it('주문하기는 주문을 만들지 않고 고른 상품·수량과 주문 경로 DIRECT, 회원 번호를 state에 담아 주문서를 연다', async () => {
@@ -225,9 +251,9 @@ describe('ProductDetailPage', () => {
   it.each([
     ['재고가 99보다 적으면 재고', 50, 50],
     ['재고가 99보다 많으면 99', 150, 99],
-    ['재고 정보가 없으면 99', undefined, 99],
+    ['재고가 0이어도 품절로 보이지 않으면 1', 0, 1],
   ])('수량은 1에서 %s까지 고른다', async (_, stockQuantity, max) => {
-    changeMockProduct(1, { stockQuantity })
+    handleWith(DETAIL, async () => productDetailAnswer(detailOf(1, { stockQuantity })))
     renderPage('1')
     await advance(0)
 
@@ -239,15 +265,165 @@ describe('ProductDetailPage', () => {
   })
 })
 
-describe('고른 수량과 다시 조회한 재고', () => {
-  const returnToTab = async () => {
-    act(() => {
-      focusManager.setFocused(false)
-      focusManager.setFocused(true)
-    })
-    await advance(0)
+describe('서버가 준 상품', () => {
+  const answerDetail = (change: Parameters<typeof detailOf>[1]) =>
+    handleWith(DETAIL, async () => productDetailAnswer(detailOf(1, change)))
+
+  it('설명은 줄바꿈과 이어진 공백, 태그까지 적은 글자 그대로 보인다', async () => {
+    const description = '첫 줄\n  둘째   줄\n<script>alert(1)</script><b>굵게</b>'
+    answerDetail({ description })
+    const { container } = await openApp(DETAIL)
+
+    const shown = screen.getByText(/첫 줄/)
+    expect(shown.textContent).toBe(description)
+    expect(shown.children).toHaveLength(0)
+    expect(shown.className).toContain('whitespace-pre-wrap')
+    expect(container.querySelector('script')).toBeNull()
+  })
+
+  it('설명이 없으면 그 자리를 두지 않는다', async () => {
+    answerDetail({ description: null })
+    const { container } = await openApp(DETAIL)
+
+    expect(screen.getByRole('heading', { name: '상품 1' })).toBeTruthy()
+    expect(container.querySelector('.whitespace-pre-wrap')).toBeNull()
+  })
+
+  it('품절로 보이면 재고가 있어도 품절 표시가 있고, 수량·주문하기·담기를 눌러도 아무 일이 없으며, 재고 수량은 보이지 않는다', async () => {
+    answerDetail({ soldOut: true, stockQuantity: 37 })
+    const app = await openApp(DETAIL)
+
+    const heading = screen.getByRole('heading', { name: '상품 1' })
+    expect(within(heading.parentElement!).getByText('품절')).toBeTruthy()
+    for (const name of ['수량 줄이기', '수량 늘리기', '주문하기', '품절']) {
+      expect(buttonOf(name).disabled).toBe(true)
+      await pressElement(buttonOf(name))
+    }
+    expect(quantity()).toBe('1')
+    expect(screenOf(app).pathname).toBe(DETAIL)
+    expect(addMockCartItem).not.toHaveBeenCalled()
+    expect(screen.queryByText(/37/)).toBeNull()
+  })
+
+  it('품절로 보이지 않으면 재고가 0이어도 주문하고 담을 수 있다', async () => {
+    answerDetail({ soldOut: false, stockQuantity: 0 })
+    await openApp(DETAIL)
+
+    expect(screen.queryByText('품절')).toBeNull()
+    expect(buttonOf('주문하기').disabled).toBe(false)
+    expect(buttonOf('장바구니 담기').disabled).toBe(false)
+  })
+
+  it.each([
+    ['없어도', null],
+    ['불러오지 못해도', 'https://example.com/1.jpg'],
+  ])('사진이 %s 빈 사진 표시가 보이고 담고 주문할 수 있다', async (_, imageUrl) => {
+    answerDetail({ imageUrl })
+    const app = await openApp(DETAIL)
+    if (imageUrl) fireEvent.error(screen.getByRole('img', { name: '상품 1' }))
+
+    expect(screen.getByText('사진 없음')).toBeTruthy()
+    expect(screen.getByText('1,000원')).toBeTruthy()
+    await pressElement(buttonOf('장바구니 담기'))
+    expect(addMockCartItem).toHaveBeenCalledTimes(1)
+    await pressElement(buttonOf('주문하기'))
+    expect(screenOf(app).pathname).toBe('/order-sheet')
+  })
+
+  it.each<[string, () => Promise<Answer>]>([
+    ['늦어도', async () => NO_ANSWER],
+    ['실패해도', async () => fail(503, 'LOGIN_UNAVAILABLE')],
+  ])('로그인 확인이 %s 토큰과 쿠키 없이 조회해 상품을 보인다', async (_, reissue) => {
+    handleWith('/auth/reissue', reissue)
+    await openApp(DETAIL)
+
+    expect(buttonOf('주문하기').disabled).toBe(false)
+    const [request] = detailRequests()
+    expect(request.withCredentials).toBe(false)
+    expect(Object.keys(request.headers)).not.toContain('authorization')
+  })
+
+  it.each<[string, Answer]>([
+    ['값이 어긋난 상품', OUTSIDE_CONTRACT],
+    ['다른 번호의 상품', productDetailAnswer(detailOf(2))],
+    ['계약에 없는 code', fail(400, 'INVALID_REQUEST')],
+  ])('계약 밖의 응답(%s)이면 다시 부르지 않고 오류 화면을 보이며 console에 남긴다', async (_, answer) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(DETAIL, async () => answer)
+    await openApp(DETAIL)
+    await advance(60_000)
+
+    expect(detailRequests()).toHaveLength(1)
+    expect(screen.getByText('문제가 생겼습니다')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '홈으로 가기' })).toBeTruthy()
+    expect(logged.mock.calls[0][0]).toContain('ProductQueryError')
+  })
+})
+
+describe('돌아갈 목록', () => {
+  const LIST_SEARCH = '?keyword=%EC%85%94%EC%B8%A0&sort=PRICE_ASC&page=2'
+  const expectList = (app: App) => expect(screenOf(app)).toMatchObject({ pathname: '/', search: LIST_SEARCH })
+
+  const openFromList = async () => {
+    const app = await openApp(`/${LIST_SEARCH}`)
+    await pressElement(screen.getByRole('link', { name: /상품 1/ }))
+    expect(screenOf(app).pathname).toBe(DETAIL)
+    return app
   }
 
+  it('목록으로나 뒤로 가기를 누르면 보던 조건의 목록으로 간다', async () => {
+    const app = await openFromList()
+    await pressElement(listLink())
+    expectList(app)
+
+    await goBack(app)
+    expect(screenOf(app).pathname).toBe(DETAIL)
+    await goBack(app)
+    expectList(app)
+  })
+
+  it('새로고침하거나 로그인하고 돌아온 뒤에도 보던 조건의 목록으로 간다', async () => {
+    signOut()
+    const app = await refresh(await openFromList())
+    expect(listLink().getAttribute('href')).toBe(`/${LIST_SEARCH}`)
+
+    await pressElement(buttonOf('주문하기'))
+    expect(screenOf(app).pathname).toBe('/login')
+    answerWith('/auth/login', loginAnswer('buyer@example.com'))
+    fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'buyer@example.com' } })
+    fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
+    await pressElement(buttonOf('로그인'))
+    expect(screenOf(app).pathname).toBe(DETAIL)
+
+    await pressElement(listLink())
+    expectList(app)
+  })
+
+  it.each<[string, Answer]>([
+    ['찾을 수 없음', PRODUCT_NOT_FOUND],
+    ['불러오지 못함', SERVER_ERROR],
+  ])('상품을 보이지 못해도(%s) 보던 조건의 목록으로 간다', async (_, answer) => {
+    handleWith(DETAIL, async () => answer)
+    const app = await openFromList()
+    await advance(UNTIL_GIVEN_UP)
+
+    await pressElement(listLink())
+    expectList(app)
+  })
+
+  it.each([
+    ['없음', null],
+    ['조건이 없는 목록', { listSearch: '' }],
+    ['문자열이 아님', { listSearch: 1 }],
+    ['?로 시작하지 않음', { listSearch: '/example.com' }],
+  ])('돌아갈 목록이 %s이면 처음 목록으로 간다', async (_, state) => {
+    await openApp({ pathname: DETAIL, state })
+
+    expect(listLink().getAttribute('href')).toBe('/')
+  })
+})
+
+describe('고른 수량과 다시 조회한 재고', () => {
   it('재고가 고른 수량보다 적어지면 그 수량으로 줄고, 줄인 수량에서 이어 고르며, 재고가 다시 늘어도 돌아가지 않는다', async () => {
     const { router } = renderPage('1')
     await advance(0)
@@ -419,18 +595,6 @@ describe('장바구니 담기', () => {
     expect(alertText()).toContain(ADDED)
   })
 
-  it.each([
-    ['재고 수량이 0', { stockQuantity: 0 }],
-    ['재고는 남았지만 판매 상태가 품절', { status: 'SOLD_OUT' }],
-  ])('%s이면 담기 버튼에 품절이라고 보이고 눌리지 않으며 주문하기는 그대로다', async (_, change) => {
-    changeMockProduct(1, change)
-    await renderRoutes()
-
-    expect(addButton().textContent).toBe('품절')
-    expect(addButton().disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '주문하기' }).disabled).toBe(false)
-  })
-
   it('재고가 5면 5까지, 200이면 99까지 골라 담는다', async () => {
     changeMockProduct(1, { stockQuantity: 5 })
     changeMockProduct(2, { stockQuantity: 200 })
@@ -557,19 +721,92 @@ describe('장바구니 담기', () => {
       let fail!: (error: unknown) => void
       addItem.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
       await press()
-      getProduct.mockRejectedValue(noResponse())
-      act(() => {
-        focusManager.setFocused(false)
-        focusManager.setFocused(true)
-      })
-      await advance(9_000)
-      expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
+      handleWith(DETAIL, async () => SERVER_ERROR)
+      await returnToTab()
+      await advance(UNTIL_GIVEN_UP)
+      expect(screen.getByText(FAILED)).toBeTruthy()
 
       fail(LOST())
       await advance(0)
 
       expect(pathOf(rendered)).toBe('/cart')
       expect(toast.warning).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('상품을 다시 조회한 것이 실패함', () => {
+    const FAILURES: [string, Answer, string][] = [
+      ['불러오지 못함', SERVER_ERROR, FAILED],
+      ['찾을 수 없음', PRODUCT_NOT_FOUND, NOT_FOUND],
+      ['계약 밖의 응답', OUTSIDE_CONTRACT, FAILED],
+    ]
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    const failRefetch = async (answer: Answer) => {
+      handleWith(DETAIL, async () => answer)
+      await returnToTab()
+      await advance(UNTIL_GIVEN_UP)
+    }
+
+    it.each(FAILURES)('담기의 안내가 떠 있으면 안내를 남기고 실패를 함께 알린다 (%s)', async (_, answer, message) => {
+      await renderRoutes()
+      await press()
+      await failRefetch(answer)
+
+      expect(screen.getByText(message)).toBeTruthy()
+      expect(alertText()).toContain(ADDED)
+      expect(cartLink()).toBeTruthy()
+      expect(listLink()).toBeTruthy()
+    })
+
+    it.each(FAILURES)('담기의 답을 기다리고 있었으면 답이 온 뒤 결과를 보인다 (%s)', async (_, answer, message) => {
+      await renderRoutes()
+      const release = holdNext(addItem)
+      await press()
+      await failRefetch(answer)
+      expect(screen.getByText(message)).toBeTruthy()
+      expect(alertText()).toBeNull()
+
+      await release()
+      expect(screen.getByText(message)).toBeTruthy()
+      expect(alertText()).toContain(ADDED)
+      expect(addItem).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([FAILURES[0], FAILURES[2]])('다시 불러오는 동안과 다시 받은 뒤에도 담기의 안내가 남는다 (%s)', async (_, answer) => {
+      await renderRoutes()
+      await press()
+      await failRefetch(answer)
+
+      const release = holdDetail()
+      await click('다시 불러오기')
+      await advance(0)
+      expect(isLoading()).toBe(true)
+      expect(alertText()).toContain(ADDED)
+
+      await release(productDetailAnswer(detailOf(1)))
+      expect(isLoading()).toBe(false)
+      expect(buttonOf('주문하기').disabled).toBe(false)
+      expect(alertText()).toContain(ADDED)
+    })
+
+    it('다시 불러오는 동안 온 담기의 답도 보인다', async () => {
+      await renderRoutes()
+      const release = holdNext(addItem)
+      await press()
+      await failRefetch(SERVER_ERROR)
+      holdDetail()
+      await click('다시 불러오기')
+      await advance(0)
+      expect(isLoading()).toBe(true)
+      expect(alertText()).toBeNull()
+
+      await release()
+      expect(isLoading()).toBe(true)
+      expect(alertText()).toContain(ADDED)
     })
   })
 

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { focusManager, notifyManager, type QueryClient } from '@tanstack/react-query'
+import { focusManager, notifyManager, onlineManager, type QueryClient } from '@tanstack/react-query'
 import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type CreatedOrder, type InProgressOrder } from '../../api/orders'
@@ -13,9 +13,11 @@ import {
   resetMockOrders,
 } from '../../mocks/orders'
 import { startMockPayment } from '../../mocks/payments'
-import { changeMockProduct, findMockProduct, getMockProduct, resetMockProducts } from '../../mocks/products'
+import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
+import { handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { memberIdOf, signIn, signOut } from '../../test/member'
+import { PRODUCT_NOT_FOUND, answerMockProducts, detailOf, productDetailAnswer } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import PaymentPage from '../payments/PaymentPage'
@@ -39,11 +41,6 @@ vi.mock('../../mocks/payments', async (importOriginal) => {
   return { ...actual, startMockPayment: vi.fn(actual.startMockPayment) }
 })
 
-vi.mock('../../mocks/products', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/products')>()
-  return { ...actual, getMockProduct: vi.fn(actual.getMockProduct) }
-})
-
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
@@ -51,13 +48,16 @@ const createOrder = vi.mocked(createMockOrder)
 const getInProgressOrder = vi.mocked(getMockInProgressOrder)
 const abandonOrder = vi.mocked(abandonMockOrder)
 const startPayment = vi.mocked(startMockPayment)
-const getProduct = vi.mocked(getMockProduct)
 
 const BUYER = 'buyer@example.com'
 const BUYER_ID = memberIdOf(BUYER)
 const SHEET_PATH = '/order-sheet'
 /** 오버핏 코튼 티셔츠, 29,000원, 재고 50 */
 const SHEET = { items: [{ productId: 1, quantity: 2 }], orderSource: 'DIRECT', memberId: BUYER_ID }
+const PRODUCT = '/products/1'
+const SERVER_ERROR: Answer = { status: 500, body: { code: 'INTERNAL_ERROR', message: '실패', data: null } }
+/** 계약의 가격은 양의 정수다. */
+const MALFORMED = productDetailAnswer(detailOf(1, { price: 0 }))
 const LOST = () => new Error('응답을 받지 못했습니다')
 
 const advance = (ms: number) =>
@@ -132,6 +132,58 @@ const selectMock = (label: '결제 기한' | '주문 결과', value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } })
   })
 
+const LOAD_FAILED = '상품을 불러오지 못했습니다.'
+const PRODUCT_NOT_FOUND_TEXT = '상품을 찾을 수 없습니다.'
+
+/** 상품 조회가 실패하는 모든 방법과 그때의 안내다. */
+const PRODUCT_FAILURES: [string, Answer, string][] = [
+  ['서버 오류로', SERVER_ERROR, LOAD_FAILED],
+  ['없는 상품이라', PRODUCT_NOT_FOUND, PRODUCT_NOT_FOUND_TEXT],
+  ['계약 밖의 응답이라', MALFORMED, LOAD_FAILED],
+]
+
+/** 탭을 떠났다가 돌아온다. */
+const returnToTab = async () => {
+  act(() => {
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+  })
+  await advance(0)
+}
+
+/** 탭으로 돌아와 다시 하는 상품 조회가, 다시 부르기까지 모두 `answer`를 받는다. */
+const refetchProductWith = async (answer: Answer) => {
+  const before = sentRequests().length
+  handleWith(PRODUCT, async () => answer)
+  await returnToTab()
+  await advance(9_000)
+  expect(sentRequests().length).toBeGreaterThan(before)
+}
+
+/** 다음 상품 조회부터 돌려준 함수로 답할 때까지 기다리게 한다. */
+const holdProduct = () => {
+  let release!: (answer: Answer) => void
+  handleWith(PRODUCT, () => new Promise((resolve) => (release = resolve)))
+  return async (answer: Answer) => {
+    release(answer)
+    await advance(0)
+  }
+}
+
+const shirtOf = (price: number) => productDetailAnswer(detailOf(1, { name: '오버핏 코튼 티셔츠', price }))
+
+const reloadButton = () => screen.queryByRole('button', { name: '다시 불러오기' })
+
+const clickReload = async () => {
+  await act(() => {
+    fireEvent.click(reloadButton()!)
+  })
+  await advance(0)
+}
+
+const spinner = () => screen.queryByRole('status', { name: '불러오는 중' })
+const errorPage = () => screen.queryByText('문제가 생겼습니다')
+
 const alertBox = () => screen.getByRole('alert')
 
 /** 주문 생성에 실린 주문 멱등 키 */
@@ -155,11 +207,14 @@ beforeEach(() => {
   resetMockProducts()
   vi.useFakeTimers()
   localStorage.clear()
-  for (const mock of [createOrder, getInProgressOrder, abandonOrder, startPayment, getProduct]) mock.mockReset()
+  for (const mock of [createOrder, getInProgressOrder, abandonOrder, startPayment]) mock.mockReset()
   signIn(BUYER)
+  answerMockProducts(1)
 })
 
 afterEach(() => {
+  focusManager.setFocused(undefined)
+  onlineManager.setOnline(true)
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -217,10 +272,11 @@ describe('주문서를 엶', () => {
 
     expect(router.state.location.pathname).toBe('/login')
     expect(getInProgressOrder).not.toHaveBeenCalled()
-    expect(getProduct).not.toHaveBeenCalled()
+    expect(sentRequests()).toHaveLength(0)
   })
 
   it('없는 상품이면 찾을 수 없다는 안내와 상품 목록 링크가 보이고 결제하기가 없다', async () => {
+    answerMockProducts(999)
     await renderSheet({ items: [{ productId: 999, quantity: 1 }], orderSource: 'DIRECT', memberId: BUYER_ID })
     await advance(10_000)
 
@@ -229,20 +285,33 @@ describe('주문서를 엶', () => {
     expect(payButton()).toBeNull()
   })
 
-  it('상품 조회가 3초 간격으로 3번 다시 불러도 실패하면 불러오지 못했다는 안내가 보이고 결제하기가 없다', async () => {
-    getProduct.mockRejectedValue(LOST())
+  it.each([true, false])('상품 조회가 3초 간격으로 3번 다시 불러도 실패하면 불러오지 못했다는 안내가 보이고 결제하기가 없다 (온라인: %s)', async (isOnline) => {
+    onlineManager.setOnline(isOnline)
+    handleWith(PRODUCT, async () => SERVER_ERROR)
     await renderSheet()
-    expect(getProduct).toHaveBeenCalledTimes(1)
+    expect(sentRequests()).toHaveLength(1)
 
     await advance(6_000)
     expect(screen.queryByText('상품을 불러오지 못했습니다.')).toBeNull()
     expect(payButton()).toBeNull()
 
     await advance(3_000)
-    expect(getProduct).toHaveBeenCalledTimes(4)
+    expect(sentRequests()).toHaveLength(4)
     expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
     expect(screen.getByRole('link', { name: '상품 목록' }).getAttribute('href')).toBe('/')
     expect(payButton()).toBeNull()
+  })
+
+  it('상품 조회가 계약 밖의 응답을 받으면 다시 부르지 않고 오류 화면이 보이며 console에 남는다', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(PRODUCT, async () => MALFORMED)
+    await renderSheet()
+    await advance(60_000)
+
+    expect(sentRequests()).toHaveLength(1)
+    expect(errorPage()).toBeTruthy()
+    expect(screen.getByRole('link', { name: '홈으로 가기' }).getAttribute('href')).toBe('/')
+    expect(consoleError).toHaveBeenCalled()
   })
 
   it('진행 중인 주문 조회가 끝나기 전에는 결제하기가 없고, 실패해도 다시 부르지 않고 주문서를 연다', async () => {
@@ -300,26 +369,6 @@ describe('결제하기', () => {
     expect(router.state.location.pathname).toMatch(new RegExp(`^/orders/${created.orderId}/payments/`))
     expect(router.state.location.state).toEqual({ reorder: SHEET })
     expect(new URLSearchParams(router.state.location.search).get('amount')).toBe('58000')
-  })
-
-  it('결제창이 떠 있는 동안 다시 부른 상품 조회가 실패해도 결제창이 남고, 결제창을 닫으면 불러오지 못했다는 안내가 보인다', async () => {
-    await renderSheet()
-    await clickPay()
-    getProduct.mockRejectedValue(LOST())
-
-    act(() => {
-      focusManager.setFocused(false)
-      focusManager.setFocused(true)
-    })
-    await advance(10_000)
-
-    expect(getProduct.mock.calls.length).toBeGreaterThan(1)
-    expect(checkout()).toBeTruthy()
-    expect(screen.queryByText('상품을 불러오지 못했습니다.')).toBeNull()
-
-    await choose('닫기')
-    expect(screen.getByText('상품을 불러오지 못했습니다.')).toBeTruthy()
-    focusManager.setFocused(undefined)
   })
 
   it('결제창을 닫으면 안내 없이 주문서이고, 다시 누르면 같은 주문 멱등 키로 같은 주문을 결제하며 재고는 한 번만 준다', async () => {
@@ -963,6 +1012,295 @@ describe('진행 중인 주문 안내', () => {
     expect(unpaidNotice()).toBeNull()
     expect(screen.queryByText('와이드 데님 팬츠')).toBeNull()
     expect(screen.getByText('주문할 상품이 없습니다.')).toBeTruthy()
+  })
+})
+
+describe('결제하는 동안 상품 조회가 실패함', () => {
+  const expectSheetKept = () => {
+    expect(screen.getByText('29,000원 × 2')).toBeTruthy()
+    expect(screen.queryByText(LOAD_FAILED)).toBeNull()
+    expect(screen.queryByText(PRODUCT_NOT_FOUND_TEXT)).toBeNull()
+    expect(errorPage()).toBeNull()
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it.each(PRODUCT_FAILURES)('주문 생성의 답을 기다리는 동안 %s 실패해도 주문서가 그대로이고 답이 오면 결제창이 열린다', async (_, answer) => {
+    const real = createOrder.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    createOrder.mockImplementationOnce(async (...args) => {
+      await held
+      return real(...args)
+    })
+    await renderSheet()
+    await clickPay()
+
+    await refetchProductWith(answer)
+    expectSheetKept()
+
+    release()
+    await advance(0)
+    expect(checkout()).toBeTruthy()
+    expectSheetKept()
+  })
+
+  it.each(PRODUCT_FAILURES)('결제 시작의 답을 기다리는 동안 %s 실패해도 주문서가 그대로이고 답이 오면 결제창이 열린다', async (_, answer) => {
+    const real = startPayment.getMockImplementation()!
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    startPayment.mockImplementationOnce(async (...args) => {
+      await held
+      return real(...args)
+    })
+    await renderSheet()
+    await clickPay()
+
+    await refetchProductWith(answer)
+    expectSheetKept()
+
+    release()
+    await advance(0)
+    expect(checkout()).toBeTruthy()
+    expectSheetKept()
+  })
+
+  it.each(PRODUCT_FAILURES)('결제창이 떠 있는 동안 %s 실패해도 결제창이 남고 인증을 마치면 결제 결과 화면으로 간다', async (_, answer) => {
+    const { router } = await renderSheet()
+    await clickPay()
+
+    await refetchProductWith(answer)
+    expect(within(checkout()!).getByText('58,000원')).toBeTruthy()
+    expectSheetKept()
+
+    await choose('완료')
+    expect(router.state.location.pathname).toMatch(/^\/orders\/\d+\/payments\//)
+    expect(screen.getByText('결제 결과 화면')).toBeTruthy()
+  })
+
+  it.each(PRODUCT_FAILURES)('결제 시작의 답을 기다리는 동안 %s 실패해도 이미 확인 중인 결제라는 답이 오면 결제 결과 화면으로 간다', async (_, answer) => {
+    let release!: (started: PaymentStart) => void
+    startPayment.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)))
+    const { router } = await renderSheet()
+    await clickPay()
+    await refetchProductWith(answer)
+
+    release({ paymentNumber: 'pay_x', status: 'PENDING', amount: 58000 })
+    await advance(0)
+
+    expect(router.state.location.pathname).toMatch(/\/payments\/pay_x$/)
+    expect(screen.getByText('결제 결과 화면')).toBeTruthy()
+  })
+
+  it.each([
+    ['서버 오류로', SERVER_ERROR, LOAD_FAILED],
+    ['없는 상품이라', PRODUCT_NOT_FOUND, PRODUCT_NOT_FOUND_TEXT],
+    ['계약 밖의 응답이라', MALFORMED, '문제가 생겼습니다'],
+  ])('%s 실패한 뒤 결제창을 닫으면 보일 안내가 없어 상품 조회의 실패만 보인다', async (_, answer, text) => {
+    await renderSheet()
+    await clickPay()
+    await refetchProductWith(answer)
+
+    await choose('닫기')
+
+    expect(screen.getByText(text)).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(reloadButton()).toBeNull()
+    expect(payButton()).toBeNull()
+  })
+})
+
+describe('주문이나 결제의 안내가 떠 있을 때 상품 조회가 실패함', () => {
+  /** 주문 생성을 3번 다시 보내도 답을 받지 못한다. */
+  const loseOrder = async () => {
+    for (let i = 0; i < 4; i++) createOrder.mockRejectedValueOnce(LOST())
+    await clickPay()
+    await advance(9_000)
+    expect(alertBox().textContent).toContain('주문했는지 확인하지 못했습니다.')
+  }
+
+  const expectFailureWithNotice = (notice: string, text: string) => {
+    expect(alertBox().textContent).toContain(notice)
+    expect(screen.getByText(text)).toBeTruthy()
+    expect(reloadButton()).toHaveProperty('disabled', false)
+    expect(screen.getByRole('link', { name: '상품 목록' }).getAttribute('href')).toBe('/')
+    expect(payButton()).toBeNull()
+    expect(errorPage()).toBeNull()
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it.each(PRODUCT_FAILURES)('주문했는지 모른다는 안내에서 %s 실패해도 안내가 남고, 다시 불러와 합계가 그대로면 같은 주문 멱등 키로 보낸다', async (_, answer, text) => {
+    await renderSheet()
+    await loseOrder()
+
+    await refetchProductWith(answer)
+    expectFailureWithNotice('주문했는지 확인하지 못했습니다.', text)
+    expect(within(alertBox()).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
+
+    const release = holdProduct()
+    await clickReload()
+    expect(reloadButton()).toHaveProperty('disabled', true)
+    expect(alertBox().textContent).toContain('주문했는지 확인하지 못했습니다.')
+    expect(payButton()).toBeNull()
+
+    await release(shirtOf(29_000))
+    expect(alertBox().textContent).toContain('주문했는지 확인하지 못했습니다.')
+    expect(reloadButton()).toBeNull()
+
+    await clickPay()
+    expect(orderKeyOf(4)).toBe(orderKeyOf(0))
+    expect(checkout()).toBeTruthy()
+  })
+
+  it('다시 불러와 합계가 바뀌었으면 바뀐 합계와 새 주문 멱등 키로 보낸다', async () => {
+    await renderSheet()
+    await loseOrder()
+    await refetchProductWith(SERVER_ERROR)
+
+    handleWith(PRODUCT, async () => shirtOf(30_000))
+    await clickReload()
+    expect(screen.getByText('30,000원 × 2')).toBeTruthy()
+
+    await clickPay()
+    expect(createOrder.mock.calls[4][1].expectedAmount).toBe(60_000)
+    expect(orderKeyOf(4)).not.toBe(orderKeyOf(0))
+  })
+
+  it('다시 불러오기가 또 실패하면 안내와 다시 불러오기가 그대로 남는다', async () => {
+    await renderSheet()
+    await loseOrder()
+    await refetchProductWith(SERVER_ERROR)
+
+    await clickReload()
+    await advance(9_000)
+
+    expectFailureWithNotice('주문했는지 확인하지 못했습니다.', LOAD_FAILED)
+  })
+
+  it.each(PRODUCT_FAILURES)('결제를 시작했는지 모른다는 안내에서 %s 실패해도 안내와 주문 내역 링크가 남는다', async (_, answer, text) => {
+    for (let i = 0; i < 4; i++) startPayment.mockRejectedValueOnce(LOST())
+    await renderSheet()
+    await clickPay()
+    await advance(9_000)
+
+    await refetchProductWith(answer)
+
+    expectFailureWithNotice('결제를 시작했는지 확인하지 못했습니다.', text)
+    expect(within(alertBox()).getByRole('link', { name: '주문 내역' }).getAttribute('href')).toBe('/orders')
+  })
+
+  it.each(PRODUCT_FAILURES)('결제창이 떠 있는 동안 %s 실패한 뒤 인증에 실패하면 그 안내가 함께 보인다', async (_, answer, text) => {
+    await renderSheet()
+    await clickPay()
+    await refetchProductWith(answer)
+
+    await choose('인증 실패')
+
+    expectFailureWithNotice('결제 인증에 실패했습니다.', text)
+  })
+
+  it.each(PRODUCT_FAILURES)('금액이 바뀌었다는 거부 뒤 바뀐 가격의 조회가 %s 실패해도 그 안내가 남고 결제하기가 없다', async (_, answer, text) => {
+    createOrder.mockRejectedValueOnce(new OrderError('ORDER_AMOUNT_CHANGED'))
+    await renderSheet()
+    handleWith(PRODUCT, async () => answer)
+
+    await clickPay()
+    await advance(9_000)
+
+    expectFailureWithNotice('상품 금액이 바뀌었습니다.', text)
+  })
+})
+
+describe('상품을 받지 못한 채 안내가 생김', () => {
+  const NOTICE = '이미 결제된 주문입니다. 새로 주문할 수 있습니다.'
+
+  const expectLoadingWithNotice = () => {
+    expect(alertBox().textContent).toBe(NOTICE)
+    expect(spinner()).toBeTruthy()
+    expect(reloadButton()).toBeNull()
+    expect(payButton()).toBeNull()
+  }
+
+  /** 새로 하기가 거부돼 안내가 뜬다. */
+  const openWithNotice = async () => {
+    abandonThenReject('ORDER_ALREADY_PAID')
+    await placeEarlierOrder()
+    await renderSheet()
+    await clickRestart()
+  }
+
+  it('첫 조회의 답이 오지 않았으면 안내와 불러오는 중이 함께 보이고, 답이 오면 안내와 결제하기가 보인다', async () => {
+    const release = holdProduct()
+    await openWithNotice()
+    expectLoadingWithNotice()
+
+    await release(shirtOf(29_000))
+
+    expect(alertBox().textContent).toBe(NOTICE)
+    expect(spinner()).toBeNull()
+    expect(payButton()).toBeTruthy()
+  })
+
+  it.each(PRODUCT_FAILURES)('첫 조회가 %s 실패한 뒤 다시 불러오기를 누르면 안내와 불러오는 중이 함께 보인다', async (_, answer, text) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(PRODUCT, async () => answer)
+    await openWithNotice()
+    await advance(9_000)
+    expect(alertBox().textContent).toBe(NOTICE)
+    expect(screen.getByText(text)).toBeTruthy()
+
+    const release = holdProduct()
+    await clickReload()
+    expectLoadingWithNotice()
+
+    await release(shirtOf(29_000))
+    expect(alertBox().textContent).toBe(NOTICE)
+    expect(payButton()).toBeTruthy()
+  })
+})
+
+describe('진행 중인 주문 안내가 떠 있을 때 상품 조회가 계약 밖의 응답을 받음', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    handleWith(PRODUCT, async () => MALFORMED)
+  })
+
+  it('이어서 하기로 그 주문의 결제 화면에 갈 수 있다', async () => {
+    const { orderId } = await placeEarlierOrder()
+    const { router } = await renderSheet()
+    expect(unpaidNotice()).toBeTruthy()
+
+    await act(() => {
+      fireEvent.click(continueLink()!)
+    })
+    await advance(0)
+
+    expect(router.state.location.pathname).toBe(`/orders/${orderId}/payment`)
+    expect(screen.getByText('와이드 데님 팬츠')).toBeTruthy()
+  })
+
+  it('새로 하기를 처리하는 동안에도 안내가 남고, 끝나면 상품을 다시 받아 새로 주문할 수 있다', async () => {
+    abandonOrder.mockRejectedValueOnce(LOST())
+    const { orderId } = await placeEarlierOrder()
+    await renderSheet()
+
+    await clickRestart()
+    await returnToTab()
+    expect(errorPage()).toBeNull()
+    expect(unpaidNotice()).toBeTruthy()
+
+    handleWith(PRODUCT, async () => shirtOf(29_000))
+    await advance(3_000)
+
+    expect(statusOf(orderId)).toBe('CANCELED')
+    expect(unpaidNotice()).toBeNull()
+    await clickPay()
+    expect(checkout()).toBeTruthy()
   })
 })
 
