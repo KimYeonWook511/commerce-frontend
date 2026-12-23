@@ -1,16 +1,16 @@
 import {
-  OrderError,
   type CreateOrderRequest,
   type CreatedOrder,
   type CreatedOrderStatus,
   type InProgressOrder,
+  type OrderCancelResult,
   type OrderHistoryDetail,
   type OrderHistoryEntry,
   type OrderHistoryStatus,
   type OrderSource,
+  type RefundSummary,
 } from '../api/orders'
 import type { PaymentApproveRequest, PaymentStart, PaymentStartRequest, PaymentStatus } from '../api/payments'
-import { cancelMockOrder, getMockOrderDetail, getMockOrderHistory } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { NO_ANSWER, handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
 import { orderLineOf } from './products'
@@ -105,42 +105,6 @@ export const answerOrderDetail = (...orders: OrderHistoryDetail[]) => {
   })
 }
 
-/** mock이 거절하면 그 `code`의 오류 응답이다. */
-const answerOfMock = async (request: Promise<unknown>): Promise<Answer> => {
-  try {
-    return success(200, await request)
-  } catch (error) {
-    if (error instanceof OrderError) return orderErrorAnswer(error.code)
-    throw error
-  }
-}
-
-/** 주문 상세 조회 하나에 mock 주문으로 답한다. */
-export const detailInMock: Handler = ({ url }) => answerOfMock(getMockOrderDetail(memberEmail(), detailIdOf(url)))
-
-/** 취소 하나를 mock 주문에 처리하고 답한다. */
-export const cancelInMock: Handler = ({ url, headers }) =>
-  answerOfMock(cancelMockOrder(memberEmail(), canceledIdOf(url), headers['idempotency-key'] as string))
-
-/** 서버는 취소를 처리했지만 앞의 `count`번은 답이 오지 않는다. */
-export const loseCancelAnswers = (count: number) => {
-  let lost = 0
-  handleWith(CANCEL_ORDER, async (request) => {
-    const answer = await cancelInMock(request)
-    return lost++ < count ? NO_ANSWER : answer
-  })
-}
-
-/** 취소를 거치는 화면 테스트의 목록과 주문 상세 조회, 취소에 mock 주문으로 답한다. */
-export const answerMockOrders = () => {
-  handleWith(GET_ORDER_HISTORY, ({ url }) => {
-    const cursor = new URLSearchParams(queryOf(url)).get('cursor')
-    return answerOfMock(getMockOrderHistory(memberEmail(), cursor === null ? null : Number(cursor)))
-  })
-  handleWith(GET_ORDER_DETAIL, detailInMock)
-  handleWith(CANCEL_ORDER, cancelInMock)
-}
-
 /** 주문을 만든 때부터 센 결제 기한 */
 const PAYMENT_DEADLINE_MS = 3_600_000
 const SETTLE_MS = 10_000
@@ -153,12 +117,19 @@ interface ServerPayment {
   refundAmount?: number
 }
 
+interface ServerCancelRefund extends RefundSummary {
+  /** 요청으로 취소했을 때만 있다 */
+  cancelIdempotencyKey?: string
+}
+
 interface ServerOrder {
   email: string
   /** 요청으로 만든 주문에만 있다 */
   idempotencyKey?: string
   createdAt: number
   canceled: boolean
+  /** 취소로 연 환불. 연 순서 */
+  cancelRefunds: ServerCancelRefund[]
   /** 진행 중인 주문으로 답할 내용 */
   content: InProgressOrder
   /** 시작한 순서 */
@@ -210,6 +181,7 @@ const addOrder = (email: string, items: CreateOrderRequest['items'], orderSource
     idempotencyKey,
     createdAt: Date.now(),
     canceled: false,
+    cancelRefunds: [],
     content: {
       orderId: 101 + orders.length,
       totalPrice: lines.reduce((sum, { unitPrice, quantity }) => sum + unitPrice * quantity, 0),
@@ -249,9 +221,31 @@ export const placeOrder = (email: string, items: CreateOrderRequest['items'], or
 /** 화면을 거치지 않고 그 주문의 결제를 시작한다. */
 export const startPaymentOf = (orderId: number) => addPayment(orderOf(orderId))
 
+/** 화면을 거치지 않고 회원의 결제 완료인 주문을 만든다. */
+export const placePaidOrder = (email: string, items: CreateOrderRequest['items']) => {
+  const order = addOrder(email, items, 'DIRECT')
+  addPayment(order)
+  order.payments[0].status = 'SUCCEEDED'
+  return toCreatedOrder(order)
+}
+
+/** 결제 완료인 주문이면 주문 금액의 환불을 연다. */
+const cancelOrder = (order: ServerOrder, cancelIdempotencyKey?: string) => {
+  if (statusOf(order) === 'PAID') {
+    order.cancelRefunds.push({ amount: order.content.totalPrice, status: 'PENDING', cancelIdempotencyKey })
+  }
+  order.canceled = true
+}
+
 /** 화면을 거치지 않고 그 주문을 취소한다. */
-export const cancelPlacedOrder = (orderId: number) => {
-  orderOf(orderId).canceled = true
+export const cancelPlacedOrder = (orderId: number) => cancelOrder(orderOf(orderId))
+
+/** 그 주문의 취소로 연 환불 */
+export const cancelRefundsOf = (orderId: number): readonly RefundSummary[] => orderOf(orderId).cancelRefunds
+
+/** 그 주문의 취소 환불을 완료로 바꾼다. */
+export const completeCancelRefundOf = (orderId: number) => {
+  for (const refund of orderOf(orderId).cancelRefunds) refund.status = 'SUCCEEDED'
 }
 
 /** 회원이 만든 모든 주문. 만든 순서 */
@@ -350,11 +344,12 @@ const historyStatusOf = ({ canceled, payments }: ServerOrder): OrderHistoryStatu
   return has('REJECTED') ? 'REJECTED' : null
 }
 
-/** 환불은 모두 환불 진행 중이다. */
+/** 불성립 환불은 모두 환불 진행 중이다. */
 const toHistoryEntry = (order: ServerOrder): OrderHistoryEntry | null => {
   const historyStatus = historyStatusOf(order)
   if (!historyStatus) return null
   const { orderId, totalPrice, items } = order.content
+  const [cancelRefund] = order.cancelRefunds
   const rejectedAmount = order.payments.reduce((sum, payment) => sum + (payment.refundAmount ?? 0), 0)
   return {
     orderId,
@@ -363,7 +358,7 @@ const toHistoryEntry = (order: ServerOrder): OrderHistoryEntry | null => {
     productName: items[0].productName,
     itemCount: items.length,
     historyStatus,
-    cancelRefund: historyStatus === 'CANCELED' ? { amount: totalPrice, status: 'PENDING' } : null,
+    cancelRefund: cancelRefund ? { amount: cancelRefund.amount, status: cancelRefund.status } : null,
     rejectedRefund: rejectedAmount > 0 ? { amount: rejectedAmount, status: 'PENDING' } : null,
   }
 }
@@ -390,11 +385,42 @@ const historyInServer: Handler = async () => {
 }
 
 /** 남의 주문과 주문 내역에 보이지 않는 주문은 없는 주문과 같다. */
-const detailInServer: Handler = async ({ url }) => {
+export const detailInServer: Handler = async ({ url }) => {
   const email = memberEmail()
   const order = orders.find((o) => o.email === email && o.content.orderId === detailIdOf(url))
   const detail = order ? toHistoryDetail(order) : null
   return detail ? orderDetailAnswer(detail) : orderErrorAnswer('ORDER_NOT_FOUND')
+}
+
+/** 같은 취소 멱등 키면 새로 취소하지 않고 처음 취소의 환불 금액과 지금 환불 상태를 돌려준다. */
+export const cancelInServer: Handler = async ({ url, headers }) => {
+  const email = memberEmail()
+  const cancelIdempotencyKey = headers['idempotency-key'] as string
+  const order = orders.find((o) => o.email === email && o.content.orderId === canceledIdOf(url))
+  if (!order) return orderErrorAnswer('ORDER_NOT_FOUND')
+  const findRefund = () => order.cancelRefunds.find((refund) => refund.cancelIdempotencyKey === cancelIdempotencyKey)
+  if (!findRefund()) {
+    if (historyStatusOf(order) !== 'PAID') return orderErrorAnswer('ORDER_NOT_CANCELLABLE')
+    cancelOrder(order, cancelIdempotencyKey)
+  }
+  const { amount, status } = findRefund()!
+  const result: OrderCancelResult = {
+    orderId: order.content.orderId,
+    status: 'CANCELED',
+    refundStatus: status,
+    refundedAmount: amount,
+    remainingAmount: 0,
+  }
+  return canceledOrderAnswer(result)
+}
+
+/** 서버는 취소를 처리했지만 앞의 `count`번은 답이 오지 않는다. */
+export const loseCancelAnswers = (count: number) => {
+  let lost = 0
+  handleWith(CANCEL_ORDER, async (request) => {
+    const answer = await cancelInServer(request)
+    return lost++ < count ? NO_ANSWER : answer
+  })
 }
 
 /** 주문과 결제 요청에 가짜 서버가 답하게 한다. 앞서 만든 주문과 결제는 없어진다. */
@@ -404,6 +430,7 @@ export const runOrderServer = () => {
   handleWith(CREATE_ORDER, createInServer)
   handleWith(GET_ORDER_HISTORY, historyInServer)
   handleWith(GET_ORDER_DETAIL, detailInServer)
+  handleWith(CANCEL_ORDER, cancelInServer)
   handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(inProgressOrderOf(memberEmail())))
   handleWith(ABANDON_ORDER, abandonInServer)
   handleWith(START_PAYMENT, startInServer)

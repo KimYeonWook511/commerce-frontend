@@ -4,11 +4,6 @@ import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderHistoryEntry, type OrderHistoryPage } from '../../api/orders'
-import {
-  addMockOrder,
-  findMockOrder,
-  resetMockOrders,
-} from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
@@ -18,9 +13,10 @@ import { answerAsMember, signIn, signOut } from '../../test/member'
 import {
   CANCEL_ORDER,
   GET_ORDER_HISTORY,
-  answerMockOrders,
-  cancelInMock,
+  cancelInServer,
   cancelKeys,
+  cancelPlacedOrder,
+  cancelRefundsOf,
   cancelRequests,
   canceledIds,
   historyEntryOf,
@@ -29,6 +25,8 @@ import {
   loseCancelAnswers,
   orderErrorAnswer,
   orderHistoryAnswer,
+  placePaidOrder,
+  runOrderServer,
 } from '../../test/orders'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
@@ -85,7 +83,7 @@ function holdCancelResponse() {
   let release!: () => void
   const released = new Promise<void>((resolve) => (release = resolve))
   answerWith(CANCEL_ORDER, async (request) => {
-    const answer = await cancelInMock(request)
+    const answer = await cancelInServer(request)
     await released
     return answer
   })
@@ -155,11 +153,10 @@ const click = (element: HTMLElement) =>
   })
 
 /** 결제한 레더 첼시 부츠 1개, 139,000원의 주문을 만든다. */
-const addPaidBoots = () => addMockOrder(BUYER, { lines: [[8, 1]], attempts: [{ status: 'SUCCEEDED' }] })
+const addPaidBoots = () => placePaidOrder(BUYER, [{ productId: 8, quantity: 1 }])
 
 beforeEach(() => {
   localStorage.clear()
-  resetMockOrders()
   resetMockProducts()
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()
@@ -613,7 +610,9 @@ describe('로그인을 이어 가지 못함', () => {
 describe('목록에서 취소', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    answerMockOrders()
+    runOrderServer()
+    cancelPlacedOrder(placePaidOrder(BUYER, [{ productId: 5, quantity: 2 }]).orderId)
+    for (const productId of [1, 2, 3]) placePaidOrder(BUYER, [{ productId, quantity: 1 }])
   })
 
   it('결제 완료 주문을 취소하면 목록에 전부 취소로 보인다', async () => {
@@ -646,7 +645,7 @@ describe('주문 취소', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    answerMockOrders()
+    runOrderServer()
   })
 
   it('결제한 주문을 취소하면 그 주문의 취소 결과 화면에 승인 금액 전부의 환불 금액과 환불 상태, 두 링크가 보인다', async () => {
@@ -848,7 +847,7 @@ describe('주문 취소', () => {
     expect(cancelRequests()).toHaveLength(5)
     expect(new Set(cancelKeys()).size).toBe(1)
     expect(valueOf('환불 금액')).toBe('139,000원')
-    expect(findMockOrder(BUYER, orderId)?.attempts.flatMap((attempt) => attempt.refunds)).toHaveLength(1)
+    expect(cancelRefundsOf(orderId)).toHaveLength(1)
   })
 
   it.each([

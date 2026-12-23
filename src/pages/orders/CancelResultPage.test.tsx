@@ -4,7 +4,6 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderCancelResult, type OrderHistoryDetail } from '../../api/orders'
 import { cancelResultPath } from '../../components/order/cancelResult'
-import { resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { loggedText, restoreFromCache } from '../../test/app'
@@ -12,12 +11,14 @@ import { answerWith, disconnect, handleWith, sentRequests, type Answer, type Han
 import { answerAsMember, signIn } from '../../test/member'
 import {
   GET_ORDER_DETAIL,
-  answerMockOrders,
   cancelRequests,
+  completeCancelRefundOf,
   detailIds,
   detailRequests,
   orderDetailAnswer,
   orderErrorAnswer,
+  placePaidOrder,
+  runOrderServer,
 } from '../../test/orders'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
@@ -69,7 +70,7 @@ async function renderAt(route: InitialEntry, queryClient?: QueryClient) {
 
 type Rendered = Awaited<ReturnType<typeof renderAt>>
 
-/** 새로고침은 같은 주소와 방문 기록의 state로 새 cache에서 다시 그린다. mock은 테스트 안에서 그대로 남는다. */
+/** 새로고침은 같은 주소와 방문 기록의 state로 새 cache에서 다시 그린다. 가짜 서버의 주문은 테스트 안에서 그대로 남는다. */
 async function refresh({ router, unmount }: Rendered) {
   const { location } = router.state
   unmount()
@@ -160,7 +161,6 @@ const expectNoRefund = () => {
 
 beforeEach(() => {
   localStorage.clear()
-  resetMockOrders()
   resetMockProducts()
   signIn(BUYER)
   vi.useFakeTimers()
@@ -246,8 +246,9 @@ describe('다시 엶', () => {
   })
 
   it('취소한 뒤 새로고침하면 그때의 상태를, 환불이 완료된 뒤 다시 새로고침하면 완료를 보이고 취소는 다시 나가지 않는다', async () => {
-    answerMockOrders()
-    let app = await renderAt('/orders/1')
+    runOrderServer()
+    const { orderId } = placePaidOrder(BUYER, [{ productId: 1, quantity: 1 }])
+    let app = await renderAt(`/orders/${orderId}`)
     await click(screen.getByRole('button', { name: '주문 취소' }))
     await click(screen.getByRole('button', { name: '취소하기' }))
     expect(valueOf('환불 금액')).toBe('29,000원')
@@ -257,6 +258,7 @@ describe('다시 엶', () => {
     expect(valueOf('취소 환불 금액')).toBe('29,000원')
     expect(valueOf('환불 상태')).toBe('환불 진행 중')
 
+    completeCancelRefundOf(orderId)
     await advance(10_000)
     expect(valueOf('환불 상태')).toBe('환불 진행 중')
 
