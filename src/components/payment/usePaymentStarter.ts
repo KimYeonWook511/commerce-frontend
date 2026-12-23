@@ -29,9 +29,26 @@ const INVALID_NOTICE: ActionNotice = { message: '요청을 처리할 수 없습�
 const UNKNOWN_NOTICE: ActionNotice = { message: '결제를 시작했는지 확인하지 못했습니다.', link: ORDERS_LINK }
 const AUTH_FAILED_NOTICE: ActionNotice = { message: '결제 인증에 실패했습니다. 다시 결제해 주세요.' }
 
+/** 결제사가 받는 상품 이름의 최대 길이 */
+const ORDER_NAME_MAX_LENGTH = 100
+
+/** 이모지처럼 `length`가 2 이상인 글자를 중간에서 자르지 않고 줄인다. */
+function truncate(text: string, maxLength: number) {
+  if (text.length <= maxLength) return text
+  let result = ''
+  for (const { segment } of new Intl.Segmenter('ko').segment(text)) {
+    if (result.length + segment.length > maxLength) break
+    result += segment
+  }
+  return result
+}
+
 /** 결제창에 보일 상품 이름이다. */
 export const orderNameOf = (productNames: string[]) =>
-  productNames.length > 1 ? `${productNames[0]} 외 ${productNames.length - 1}건` : (productNames[0] ?? '')
+  truncate(
+    productNames.length > 1 ? `${productNames[0]} 외 ${productNames.length - 1}건` : (productNames[0] ?? ''),
+    ORDER_NAME_MAX_LENGTH,
+  )
 
 export interface PaymentTarget {
   orderId: number
