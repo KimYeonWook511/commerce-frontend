@@ -20,6 +20,7 @@ export const GET_ORDER_HISTORY = { method: 'GET', path: '/orders' }
 export const GET_ORDER_DETAIL = /^\/orders\/\d+$/
 export const IN_PROGRESS_ORDER = '/orders/in-progress'
 export const ABANDON_ORDER = /^\/orders\/\d+\/abandon$/
+export const CANCEL_ORDER = /^\/orders\/\d+\/cancel$/
 export const START_PAYMENT = '/payments'
 export const APPROVE_PAYMENT = /^\/payments\/[^/]+\/approve$/
 export const GET_PAYMENT = /^\/payments\/[^/]+$/
@@ -48,6 +49,7 @@ export const inProgressOrderAnswer = (order: unknown) => success(200, { order })
 export const abandonedOrderAnswer = (order: unknown) => success(200, order)
 export const orderHistoryAnswer = (page: unknown) => success(200, page)
 export const orderDetailAnswer = (order: unknown) => success(200, order)
+export const canceledOrderAnswer = (result: unknown) => success(200, result)
 /** 결제 시작, 승인 요청, 결제 상태 조회의 성공 응답이다. */
 export const paymentAnswer = (payment: unknown) => success(200, payment)
 
@@ -231,7 +233,7 @@ export const placeOrder = (email: string, items: CreateOrderRequest['items'], or
 export const startPaymentOf = (orderId: number) => addPayment(orderOf(orderId))
 
 /** 화면을 거치지 않고 그 주문을 취소한다. */
-export const cancelOrder = (orderId: number) => {
+export const cancelPlacedOrder = (orderId: number) => {
   orderOf(orderId).canceled = true
 }
 
@@ -264,7 +266,7 @@ export const createInServer: Handler = async ({ body, headers }) => {
 
 export const abandonInServer: Handler = async (request) => {
   const orderId = abandonedIdOf(request)
-  cancelOrder(orderId)
+  cancelPlacedOrder(orderId)
   return abandonedOrderAnswer({ orderId, status: 'CANCELED' })
 }
 
@@ -416,6 +418,11 @@ export const abandonRequests = () => requestsTo('POST', /\/orders\/\d+\/abandon$
 
 /** 보낸 기존 주문 포기의 주문 번호 */
 export const abandonedIdOf = ({ url }: SentRequest) => Number(/\/orders\/(\d+)\/abandon$/.exec(url)?.[1])
+
+/** 보낸 취소 */
+export const cancelRequests = () => requestsTo('POST', /\/orders\/\d+\/cancel$/)
+/** 보낸 취소에 실린 취소 멱등 키 */
+export const cancelKeys = () => cancelRequests().map(({ headers }) => headers['idempotency-key'])
 
 /** 보낸 결제 시작 */
 export const startRequests = () => requestsTo('POST', /\/payments$/)

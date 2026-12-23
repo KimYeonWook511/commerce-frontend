@@ -3,8 +3,12 @@ import { useAuthStore } from '../store/authStore'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
 import { loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
+  CANCEL_ORDER,
   GET_ORDER_DETAIL,
   GET_ORDER_HISTORY,
+  cancelKeys,
+  cancelRequests,
+  canceledOrderAnswer,
   detailRequests,
   historyRequests,
   orderDetailAnswer,
@@ -14,6 +18,7 @@ import {
   ORDER_ERROR_CODES,
   OrderError,
   abandonOrder,
+  cancelOrder,
   classifyOrderError,
   createOrder,
   getInProgressOrder,
@@ -500,6 +505,7 @@ describe('서버로 보내는 주문 요청', () => {
   const OTHER = 'other@example.com'
   const BUYER_ID = memberIdOf(BUYER)
   const ORDER_KEY = 'order-key-1'
+  const CANCEL_KEY = 'cancel-key-1'
   const REISSUE = '/auth/reissue'
   const CREATE_BODY: CreateOrderRequest = {
     items: [
@@ -554,6 +560,14 @@ describe('서버로 보내는 주문 요청', () => {
       data: HISTORY_DETAIL,
       result: HISTORY_DETAIL,
       send: (): Promise<unknown> => getOrderDetail(BUYER_ID, 12),
+    },
+    '주문 취소': {
+      method: 'POST',
+      path: '/orders/12/cancel',
+      status: 200,
+      data: CANCEL_RESULT,
+      result: CANCEL_RESULT,
+      send: (options?: SendOptions): Promise<unknown> => cancelOrder(BUYER_ID, 12, CANCEL_KEY, options),
     },
   }
   type RequestName = keyof typeof REQUESTS
@@ -703,6 +717,23 @@ describe('서버로 보내는 주문 요청', () => {
       await expect(getOrderDetail(BUYER_ID, 12)).resolves.toEqual(HISTORY_DETAIL)
     })
 
+    it.each([
+      ['전부 취소되고 환불이 진행 중인', CANCEL_RESULT],
+      [
+        '더 취소할 금액이 남고 환불이 완료된',
+        { ...CANCEL_RESULT, status: 'PAID', refundStatus: 'SUCCEEDED', remainingAmount: 15000 },
+      ],
+    ])('취소는 본문 없이 취소 멱등 키를 싣고, %s 결과의 계약 항목만 돌려준다', async (_, result) => {
+      answerWith(CANCEL_ORDER, canceledOrderAnswer({ ...result, extra: '모르는 값' }))
+
+      await expect(cancelOrder(BUYER_ID, 12, CANCEL_KEY)).resolves.toEqual(result)
+      expect(sentPaths()).toEqual(['/orders/12/cancel'])
+      expect(cancelRequests()).toHaveLength(1)
+      expect(cancelRequests()[0].headers).toMatchObject({ authorization: 'Bearer test-access-token' })
+      expect(cancelRequests()[0].body).toBeUndefined()
+      expect(cancelKeys()).toEqual([CANCEL_KEY])
+    })
+
     it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
       '주문 번호가 %s이면 주문 상세 조회를 보내지 않고 잘못된 요청의 거절로 끝난다',
       async (orderId) => {
@@ -738,6 +769,15 @@ describe('서버로 보내는 주문 요청', () => {
       const resent = sentRequests()[2]
       expect(resent.body).toEqual(CREATE_BODY)
       expect(resent.headers['idempotency-key']).toBe(ORDER_KEY)
+    })
+
+    it('다시 나간 취소도 본문 없이 처음과 같은 취소 멱등 키를 싣는다', async () => {
+      answerWith(CANCEL_ORDER, UNAUTHORIZED, canceledOrderAnswer(CANCEL_RESULT))
+      answerWith(REISSUE, REISSUED)
+      await cancelOrder(BUYER_ID, 12, CANCEL_KEY)
+
+      expect(cancelKeys()).toEqual([CANCEL_KEY, CANCEL_KEY])
+      expect(cancelRequests().map(({ body }) => body)).toEqual([undefined, undefined])
     })
 
     it.each(REQUEST_NAMES)('%s은 다시 보낸 것도 거부되면 더 보내지 않고 로그인을 확인하지 못한 것으로 끝난다', async (name) => {
@@ -792,7 +832,7 @@ describe('서버로 보내는 주문 요청', () => {
       expect(sentPaths()).toEqual([REQUESTS[name].path, REISSUE])
     })
 
-    const SCREEN_REQUESTS = ['주문 생성', '기존 주문 포기'] as const
+    const SCREEN_REQUESTS = ['주문 생성', '기존 주문 포기', '주문 취소'] as const
 
     /** 재발급의 답이 오는 동안 화면이 사라진다. */
     const leaveDuringReissue = () => {
@@ -870,6 +910,18 @@ describe('서버로 보내는 주문 요청', () => {
       ['주문 상세 조회', 'detail', 404, 'ORDER_NOT_FOUND', { kind: 'rejected', code: 'ORDER_NOT_FOUND' }],
       ['주문 상세 조회', 'detail', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
       ['주문 상세 조회', 'detail', 409, 'SOMETHING_NEW', { kind: 'other' }],
+      ['주문 취소', 'cancel', 403, 'FORBIDDEN', { kind: 'rejected', code: 'FORBIDDEN' }],
+      ['주문 취소', 'cancel', 400, 'INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+      ['주문 취소', 'cancel', 404, 'ORDER_NOT_FOUND', { kind: 'rejected', code: 'ORDER_NOT_FOUND' }],
+      ['주문 취소', 'cancel', 409, 'CANCEL_IDEMPOTENCY_KEY_CONFLICT', { kind: 'rejected', code: 'CANCEL_IDEMPOTENCY_KEY_CONFLICT' }],
+      ['주문 취소', 'cancel', 409, 'ORDER_NOT_CANCELLABLE', { kind: 'rejected', code: 'ORDER_NOT_CANCELLABLE' }],
+      ['주문 취소', 'cancel', 400, 'CANCEL_ITEMS_INVALID', { kind: 'rejected', code: 'CANCEL_ITEMS_INVALID' }],
+      ['주문 취소', 'cancel', 409, 'CANCEL_QUANTITY_EXCEEDED', { kind: 'rejected', code: 'CANCEL_QUANTITY_EXCEEDED' }],
+      ['주문 취소', 'cancel', 404, 'REFUND_NOT_FOUND', { kind: 'rejected', code: 'REFUND_NOT_FOUND' }],
+      ['주문 취소', 'cancel', 409, 'REFUND_NOT_RETRYABLE', { kind: 'rejected', code: 'REFUND_NOT_RETRYABLE' }],
+      ['주문 취소', 'cancel', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 취소', 'cancel', 409, 'ORDER_ALREADY_PAID', { kind: 'other' }],
+      ['주문 취소', 'cancel', 400, 'SOMETHING_NEW', { kind: 'other' }],
     ] as const)('%s(%s)이 %i %s를 받으면 그 code의 오류를 던지고 정한 대로 나눈다', async (name, request, status, code, failure) => {
       const error = await errorFrom(name, fail(status, code))
 
@@ -921,6 +973,13 @@ describe('서버로 보내는 주문 요청', () => {
       ['주문 내역 목록 조회', '정확히 나타낼 수 없는 이어 볼 위치', { ...HISTORY_PAGE, nextCursor: Number.MAX_SAFE_INTEGER + 1 }],
       ['주문 상세 조회', '요청한 것과 다른 주문 번호', { ...HISTORY_DETAIL, orderId: 13 }],
       ['주문 상세 조회', '계약에 없는 환불 상태', { ...HISTORY_DETAIL, cancelRefund: { amount: 15000, status: 'FAILED' } }],
+      ['주문 취소', '요청한 것과 다른 주문 번호', { ...CANCEL_RESULT, orderId: 13 }],
+      ['주문 취소', '계약에 없는 주문 상태', { ...CANCEL_RESULT, status: 'REFUNDED' }],
+      ['주문 취소', '계약에 없는 환불 상태', { ...CANCEL_RESULT, refundStatus: 'FAILED' }],
+      ['주문 취소', '환불 금액이 0', { ...CANCEL_RESULT, refundedAmount: 0 }],
+      ['주문 취소', '환불 금액이 문자열', { ...CANCEL_RESULT, refundedAmount: '30000' }],
+      ['주문 취소', '더 취소할 수 있는 금액이 음수', { ...CANCEL_RESULT, remainingAmount: -1 }],
+      ['주문 취소', '더 취소할 수 있는 금액이 정수가 아님', { ...CANCEL_RESULT, remainingAmount: 0.5 }],
     ] as const)('%s의 응답이 %s이면 받아들이지 않는다', async (name, _, data) => {
       expect(await errorFrom(name, succeed(REQUESTS[name].status, data))).toMatchObject({
         name: 'MalformedResponseError',
@@ -935,12 +994,12 @@ describe('서버로 보내는 주문 요청', () => {
       ['계약에 없는 code', [fail(400, 'SOMETHING_NEW', { email: BUYER })]],
       ['code가 없는 오류 응답', [{ status: 502, body: 'secret-body' }]],
       ['모양이 어긋난 성공 응답', [succeed(200, { orderId: 'secret-id', status: 'secret-status' })]],
-    ] satisfies [string, Answer[]][])('%s의 오류에 토큰·이메일·받은 값이 없고 원래 오류도 달지 않는다', async (_, answers) => {
+    ] satisfies [string, Answer[]][])('%s의 오류에 토큰·이메일·멱등 키·받은 값이 없고 원래 오류도 달지 않는다', async (_, answers) => {
       for (const name of REQUEST_NAMES) {
         answerWith(REISSUE, REISSUED)
         const error = await errorFrom(name, ...answers)
 
-        expect(ownValues(error)).not.toMatch(/access-token|Bearer|buyer@example\.com|secret/)
+        expect(ownValues(error)).not.toMatch(/access-token|Bearer|buyer@example\.com|order-key|cancel-key|secret/)
         expect(error.cause).toBeUndefined()
       }
     })
