@@ -42,6 +42,9 @@ const clientKey = () => (import.meta.env.VITE_TOSSPAYMENTS_CLIENT_KEY as string 
 
 export const hasTossClientKey = () => clientKey() !== ''
 
+/** SDK가 카드사·간편결제 인증창을 띄우는 요소. SDK 문서에 없는 이름이다. */
+const AUTH_WINDOW_ID = '__tosspayments_payment-gateway_dimmer__'
+
 /** 없어지기를 기다려야 하는 앞 결제창들 */
 const removals = new Set<Promise<void>>()
 
@@ -107,6 +110,8 @@ export function openTossPaymentWindow(request: PaymentWindowRequest, listener: P
     if (ended) return
     end()
     trackRemoval(removeWindow())
+    // SDK의 `destroy`는 결제창만 없애고 그 위에 뜬 인증창은 남긴다.
+    document.getElementById(AUTH_WINDOW_ID)?.remove()
   }
 
   const requestPayment = async (widgets: TossPaymentsWidgets) => {

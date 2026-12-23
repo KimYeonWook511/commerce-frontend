@@ -248,6 +248,19 @@ describe('부르는 쪽이 닫는다', () => {
     expect(onClosed).not.toHaveBeenCalled()
   })
 
+  it('결제창 위에 뜬 카드사 인증창도 없앤다', async () => {
+    const { close, onClosed } = await openWith(fakeWindow('결제창'))
+    const authWindow = document.createElement('div')
+    authWindow.id = '__tosspayments_payment-gateway_dimmer__'
+    document.body.append(authWindow)
+
+    close()
+    await flush()
+
+    expect(authWindow.isConnected).toBe(false)
+    expect(onClosed).not.toHaveBeenCalled()
+  })
+
   it('SDK를 불러오는 중이었으면 결제창을 그리지 않는다', async () => {
     const { close, onOpened, onClosed } = open()
 
