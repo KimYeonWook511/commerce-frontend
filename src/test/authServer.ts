@@ -18,10 +18,16 @@ export interface SentRequest {
 
 let sent: SentRequest[] = []
 let answers = new Map<string, Answer[]>()
+let handlers = new Map<string, () => Promise<Answer>>()
 
 /** `path`로 온 요청에 준 순서대로 하나씩 답한다. */
 export const answerWith = (path: string, ...next: Answer[]) => {
   answers.set(path, [...(answers.get(path) ?? []), ...next])
+}
+
+/** `answerWith`로 정한 답이 없을 때 `path`로 온 요청마다 `handler`가 답한다. */
+export const handleWith = (path: string, handler: () => Promise<Answer>) => {
+  handlers.set(path, handler)
 }
 
 export const sentRequests = (): readonly SentRequest[] => sent
@@ -29,6 +35,7 @@ export const sentRequests = (): readonly SentRequest[] => sent
 export const resetAuthServer = () => {
   sent = []
   answers = new Map()
+  handlers = new Map()
 }
 
 const waitForTimeout = (config: InternalAxiosRequestConfig) =>
@@ -50,7 +57,7 @@ const fakeAdapter: AxiosAdapter = async (config) => {
     withCredentials: config.withCredentials === true,
   })
 
-  const answer = answers.get(config.url ?? '')?.shift()
+  const answer = answers.get(config.url ?? '')?.shift() ?? (await handlers.get(config.url ?? '')?.())
   if (answer === undefined) throw new Error(`답을 정하지 않은 요청입니다: ${config.url}`)
   if (answer === NO_ANSWER) return waitForTimeout(config)
 
