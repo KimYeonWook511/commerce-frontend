@@ -254,15 +254,6 @@ describe('결과 안내', () => {
     expect(showResult).not.toHaveBeenCalled()
   })
 
-  it('로그인 필요 응답은 toast로 알리지 않는다', async () => {
-    renderControl(resolved(rejected('UNAUTHORIZED')))
-
-    await openAndConfirm()
-
-    expect(toast.error).not.toHaveBeenCalled()
-    expect(toast.warning).not.toHaveBeenCalled()
-  })
-
   it.each([
     ['받아들여진 취소', succeeded('SUCCEEDED', false)],
     ['거절된 취소', { kind: 'rejected', code: 'ORDER_NOT_CANCELLABLE', bySignedInMember: false } as const],

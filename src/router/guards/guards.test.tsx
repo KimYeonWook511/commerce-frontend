@@ -2,11 +2,10 @@ import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetMockCarts } from '../../mocks/cart'
-import { getMockOrderHistory, resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import { advance, button, openApp, screenOf } from '../../test/app'
 import { answerAsMember, memberIdOf, signIn, signOut } from '../../test/member'
-import { answerOrderHistory } from '../../test/orders'
+import { answerOrderDetail, answerOrderHistory, historyDetailOf } from '../../test/orders'
 import { answerMockProducts } from '../../test/products'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
@@ -23,7 +22,6 @@ const change = async (login: () => void) => {
 beforeEach(() => {
   vi.useFakeTimers()
   resetMockProducts()
-  resetMockOrders()
   resetMockCarts()
   signIn(BUYER)
   answerAsMember()
@@ -71,8 +69,7 @@ it.each(['/orders', '/admin/products'])('로그인하지 않고 %s를 열면 회
 })
 
 it('취소 응답으로 열린 취소 결과를 보는 동안 다른 회원으로 바뀌면 앞 회원의 환불 금액이 보이지 않는다', async () => {
-  // 주문 번호는 주문 mock을 먼저 부른 회원부터 매겨진다. 3번이 앞 회원의 주문이 되게 한다.
-  await getMockOrderHistory(BUYER)
+  answerOrderDetail(historyDetailOf(3, { cancelRefund: { amount: 69000, status: 'SUCCEEDED' } }))
   const app = await openApp({
     pathname: '/orders/3/cancel-result',
     state: {

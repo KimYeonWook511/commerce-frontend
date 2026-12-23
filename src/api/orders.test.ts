@@ -73,7 +73,6 @@ describe('요청별 오류 코드', () => {
   it('주문 생성은 계약 오류 표에서 주문 생성에 오는 코드만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.create].sort()).toEqual(
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'ORDER_IDEMPOTENCY_KEY_CONFLICT',
         'ORDER_IN_PROGRESS',
@@ -85,14 +84,13 @@ describe('요청별 오류 코드', () => {
     )
   })
 
-  it('진행 중인 주문 조회는 로그인 필요와 서버 오류만 계약 오류로 본다', () => {
-    expect([...ORDER_ERROR_CODES.inProgress].sort()).toEqual(['UNAUTHORIZED', 'INTERNAL_ERROR'].sort())
+  it('진행 중인 주문 조회는 서버 오류만 주문의 계약 오류로 본다', () => {
+    expect([...ORDER_ERROR_CODES.inProgress]).toEqual(['INTERNAL_ERROR'])
   })
 
   it('기존 주문 포기는 계약 오류 표에서 기존 주문 포기에 오는 코드만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.abandon].sort()).toEqual(
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'ORDER_NOT_FOUND',
         'ORDER_ALREADY_PAID',
@@ -106,16 +104,15 @@ describe('요청별 오류 코드', () => {
     expect([...ORDER_ERROR_CODES.history].sort()).toEqual(['INVALID_REQUEST', 'INTERNAL_ERROR'].sort())
   })
 
-  it('주문 상세는 로그인 필요, 입력 제약 위반, 없는 주문, 서버 오류만 계약 오류로 본다', () => {
+  it('주문 상세는 입력 제약 위반, 없는 주문, 서버 오류만 주문의 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.detail].sort()).toEqual(
-      ['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'].sort(),
+      ['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'].sort(),
     )
   })
 
   it('취소는 취소 계약 오류 표의 코드만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.cancel].sort()).toEqual(
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'ORDER_NOT_FOUND',
         'CANCEL_IDEMPOTENCY_KEY_CONFLICT',
@@ -154,7 +151,6 @@ describe('classifyOrderError', () => {
   })
 
   it.each([
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'ORDER_IDEMPOTENCY_KEY_CONFLICT',
     'ORDER_IN_PROGRESS',
@@ -165,14 +161,7 @@ describe('classifyOrderError', () => {
     expect(classifyOrderError('create', new OrderError(code))).toEqual({ kind: 'rejected', code })
   })
 
-  it('진행 중인 주문 조회가 받은 UNAUTHORIZED는 거절이다', () => {
-    expect(classifyOrderError('inProgress', new OrderError('UNAUTHORIZED'))).toEqual({
-      kind: 'rejected',
-      code: 'UNAUTHORIZED',
-    })
-  })
-
-  it.each(['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'ORDER_ALREADY_PAID', 'PAYMENT_RESULT_PENDING'])(
+  it.each(['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'ORDER_ALREADY_PAID', 'PAYMENT_RESULT_PENDING'])(
     '기존 주문 포기가 받은 계약의 %s는 그 code의 거절이다',
     (code) => {
       expect(classifyOrderError('abandon', new OrderError(code))).toEqual({ kind: 'rejected', code })
@@ -207,7 +196,7 @@ describe('classifyOrderError', () => {
     })
   })
 
-  it.each(['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND'])(
+  it.each(['INVALID_REQUEST', 'ORDER_NOT_FOUND'])(
     '주문 상세가 받은 계약의 %s는 그 code의 거절이다',
     (code) => {
       expect(classifyOrderError('detail', new OrderError(code))).toEqual({ kind: 'rejected', code })
@@ -217,7 +206,6 @@ describe('classifyOrderError', () => {
 
 describe('toCancelFailure', () => {
   it.each([
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'ORDER_NOT_FOUND',
     'CANCEL_IDEMPOTENCY_KEY_CONFLICT',

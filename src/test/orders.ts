@@ -4,12 +4,13 @@ import {
   type CreatedOrder,
   type CreatedOrderStatus,
   type InProgressOrder,
+  type OrderHistoryDetail,
   type OrderHistoryEntry,
   type OrderHistoryStatus,
   type OrderSource,
 } from '../api/orders'
 import type { PaymentApproveRequest, PaymentStart, PaymentStartRequest, PaymentStatus } from '../api/payments'
-import { getMockOrderHistory } from '../mocks/orders'
+import { getMockOrderDetail, getMockOrderHistory } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
 import { orderLineOf } from './products'
@@ -74,17 +75,52 @@ export const historyEntryOf = (orderId: number, change: Partial<OrderHistoryEntr
 export const answerOrderHistory = (...orders: OrderHistoryEntry[]) =>
   handleWith(GET_ORDER_HISTORY, async () => orderHistoryAnswer({ orders, nextCursor: null }))
 
-/** 취소가 주문 mock을 바꾸는 동안, 취소를 거치는 화면 테스트의 주문 내역 목록 조회에 mock 주문으로 답한다. */
-export const answerMockOrderHistory = () =>
-  handleWith(GET_ORDER_HISTORY, async ({ url }) => {
-    const cursor = new URLSearchParams(queryOf(url)).get('cursor')
-    try {
-      return orderHistoryAnswer(await getMockOrderHistory(memberEmail(), cursor === null ? null : Number(cursor)))
-    } catch (error) {
-      if (error instanceof OrderError) return orderErrorAnswer(error.code)
-      throw error
-    }
+/** 품목이 하나인 주문 상세다. */
+export const historyDetailOf = (orderId: number, change: Partial<OrderHistoryDetail> = {}): OrderHistoryDetail => ({
+  ...historyEntryOf(orderId),
+  items: [
+    {
+      orderItemId: 1,
+      productId: 1,
+      productName: `상품 ${orderId}`,
+      unitPrice: 58000,
+      quantity: 1,
+      cancelledQuantity: 0,
+    },
+  ],
+  ...change,
+})
+
+/** 지금 로그인한 회원의 주문이 `orders`일 때의 주문 상세 조회에 답한다. 남의 주문은 없는 주문과 같다. */
+export const answerOrderDetail = (...orders: OrderHistoryDetail[]) => {
+  const owner = memberEmail()
+  handleWith(GET_ORDER_DETAIL, async ({ url }) => {
+    const order = memberEmail() === owner && orders.find(({ orderId }) => orderId === detailIdOf(url))
+    return order ? orderDetailAnswer(order) : orderErrorAnswer('ORDER_NOT_FOUND')
   })
+}
+
+/** mock이 거절하면 그 `code`의 오류 응답이다. */
+const answerOfMock = async (request: Promise<unknown>): Promise<Answer> => {
+  try {
+    return success(200, await request)
+  } catch (error) {
+    if (error instanceof OrderError) return orderErrorAnswer(error.code)
+    throw error
+  }
+}
+
+/** 주문 상세 조회 하나에 mock 주문으로 답한다. */
+export const detailInMock: Handler = ({ url }) => answerOfMock(getMockOrderDetail(memberEmail(), detailIdOf(url)))
+
+/** 취소가 주문 mock을 바꾸는 동안, 취소를 거치는 화면 테스트의 목록과 주문 상세 조회에 mock 주문으로 답한다. */
+export const answerMockOrders = () => {
+  handleWith(GET_ORDER_HISTORY, ({ url }) => {
+    const cursor = new URLSearchParams(queryOf(url)).get('cursor')
+    return answerOfMock(getMockOrderHistory(memberEmail(), cursor === null ? null : Number(cursor)))
+  })
+  handleWith(GET_ORDER_DETAIL, detailInMock)
+}
 
 /** 주문을 만든 때부터 센 결제 기한 */
 const PAYMENT_DEADLINE_MS = 3_600_000
@@ -340,6 +376,9 @@ const queryOf = (url: string) => url.split('?')[1] ?? ''
 export const historyQueries = () => historyRequests().map(({ url }) => queryOf(url))
 /** 보낸 주문 상세 조회 */
 export const detailRequests = () => requestsTo('GET', /\/orders\/\d+$/)
+const detailIdOf = (url: string) => Number(/\/orders\/(\d+)$/.exec(url)?.[1])
+/** 보낸 주문 상세 조회의 주문 번호 */
+export const detailIds = () => detailRequests().map(({ url }) => detailIdOf(url))
 /** 보낸 진행 중인 주문 조회 */
 export const inProgressRequests = () => requestsTo('GET', /\/orders\/in-progress$/)
 /** 보낸 기존 주문 포기 */

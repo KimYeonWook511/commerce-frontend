@@ -3,6 +3,7 @@ import { notifyManager } from '@tanstack/react-query'
 import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LoginError } from '../../api/client'
 import { OrderError, type OrderHistoryEntry, type OrderHistoryPage } from '../../api/orders'
 import {
   addMockOrder,
@@ -14,10 +15,11 @@ import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
+import { loggedText } from '../../test/app'
 import { answerAsMember, signIn, signOut } from '../../test/member'
 import {
   GET_ORDER_HISTORY,
-  answerMockOrderHistory,
+  answerMockOrders,
   historyEntryOf,
   historyQueries,
   historyRequests,
@@ -121,13 +123,6 @@ const answerHistory = (body: unknown) => handleWith(GET_ORDER_HISTORY, async () 
 const answerHistoryOnce = (body: unknown) => answerWith(GET_ORDER_HISTORY, orderHistoryAnswer(body))
 const loseHistory = () => handleWith(GET_ORDER_HISTORY, disconnect)
 const rejectHistory = (code: string) => handleWith(GET_ORDER_HISTORY, async () => orderErrorAnswer(code))
-
-/** console에 남긴 것 전부. 오류는 눈에 보이지 않는 항목까지 펼친다. */
-const loggedText = (logged: unknown[][]) =>
-  logged
-    .flat()
-    .map((value) => (value instanceof Error ? `${value.stack} ${JSON.stringify({ ...value })}` : String(value)))
-    .join('\n')
 
 /** 네 구분과 두 환불을 모두 담은 한 쪽이다. */
 const ALL_STATUSES = page([
@@ -628,7 +623,7 @@ describe('로그인을 이어 가지 못함', () => {
 describe('목록에서 취소', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    answerMockOrderHistory()
+    answerMockOrders()
   })
 
   it('결제 완료 주문을 취소하면 목록에 전부 취소로 보인다', async () => {
@@ -663,7 +658,7 @@ describe('주문 취소', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
-    answerMockOrderHistory()
+    answerMockOrders()
   })
 
   it('결제한 주문을 취소하면 그 주문의 취소 결과 화면에 승인 금액 전부의 환불 금액과 환불 상태, 두 링크가 보인다', async () => {
@@ -911,16 +906,20 @@ describe('주문 취소', () => {
     expect(new Set(sentKeys()).size).toBe(2)
   })
 
-  it('취소가 로그인 필요 응답을 받으면 toast 없이 오류 화면으로 넘긴다', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+  it('취소가 로그인 필요 응답을 받으면 저절로 다시 보내지 않고 결과를 모른다고 알리며 오류 화면으로 가지 않는다', async () => {
     answerHistory(ALL_STATUSES)
-    cancelOrder.mockRejectedValue(new OrderError('UNAUTHORIZED'))
-    await renderOrders()
+    cancelOrder.mockRejectedValue(new LoginError('unavailable'))
+    const { router } = await renderOrders()
 
     await confirmCancel(cardOf('결제 완료 상품'))
 
-    expect(screen.getByText('문제가 생겼습니다')).toBeTruthy()
+    expect(vi.mocked(toast.warning).mock.calls.map(([message]) => message)).toEqual([UNKNOWN_TEXT])
+    expect(toastActionOf(toast.warning).label).toBe('주문 내역')
     expect(toast.error).not.toHaveBeenCalled()
+    expect(router.state.location.pathname).toBe('/orders')
+    expect(screen.queryByText('문제가 생겼습니다')).toBeNull()
+    await advance(60_000)
+    expect(cancelOrder).toHaveBeenCalledTimes(1)
   })
 
   it.each([
