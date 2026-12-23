@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrderError, type CreateOrderRequest, type OrderItem } from '../api/orders'
 import {
-  MOCK_ORDER_OUTCOMES,
-  MOCK_PAYMENT_DEADLINES,
   MOCK_REFUND_MS,
   abandonMockOrder,
   cancelMockOrder,
@@ -11,12 +9,9 @@ import {
   getMockInProgressOrder,
   getMockOrderDetail,
   getMockOrderHistory,
-  getMockOrderOptions,
   rejectMockPaymentAttempt,
   resetMockOrders,
-  setMockOrderOptions,
   settleMockOrders,
-  subscribeMockOrderOptions,
 } from './orders'
 import {
   MOCK_PENDING_MS,
@@ -99,16 +94,15 @@ describe('주문 생성', () => {
     expect(await getMockInProgressOrder(BUYER)).toMatchObject({ orderSource: 'CART' })
   })
 
-  it('만들 때 고른 mock 결제 기한과 밀리초 단위의 만든 시각을 주문에 적는다', async () => {
+  it('60분 결제 기한과 밀리초 단위의 만든 시각을 주문에 적는다', async () => {
     vi.setSystemTime(new Date(2026, 11, 15, 10, 0, 0, 123))
-    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
 
     const { orderId } = await createMockOrder(BUYER, bodyOf([[1, 1]]), newKey())
 
     expect(findMockOrder(BUYER, orderId)).toMatchObject({
       memberEmail: BUYER,
       createdAt: new Date(2026, 11, 15, 10, 0, 0, 123).getTime(),
-      paymentDeadlineMs: 60_000,
+      paymentDeadlineMs: 3_600_000,
     })
   })
 })
@@ -301,65 +295,6 @@ describe('진행 중인 주문', () => {
   })
 })
 
-describe('mock 주문 결과', () => {
-  it('처음은 결제 기한 60분, 주문 결과 정상이고, 고르면 구독한 쪽에 알린다', () => {
-    expect(MOCK_PAYMENT_DEADLINES.map((d) => [d.id, d.ms])).toEqual([
-      ['ONE_MINUTE', 60_000],
-      ['SIXTY_MINUTES', 3_600_000],
-    ])
-    expect(MOCK_ORDER_OUTCOMES.map((o) => o.id)).toEqual(['NORMAL', 'NOT_ORDERABLE', 'OUT_OF_STOCK', 'AMOUNT_CHANGED'])
-    expect(getMockOrderOptions()).toEqual({ paymentDeadline: 'SIXTY_MINUTES', orderOutcome: 'NORMAL' })
-
-    const listener = vi.fn()
-    const unsubscribe = subscribeMockOrderOptions(listener)
-    const before = getMockOrderOptions()
-    setMockOrderOptions({ orderOutcome: 'OUT_OF_STOCK' })
-    expect(listener).toHaveBeenCalledTimes(1)
-    expect(getMockOrderOptions()).not.toBe(before)
-    expect(getMockOrderOptions()).toEqual({ paymentDeadline: 'SIXTY_MINUTES', orderOutcome: 'OUT_OF_STOCK' })
-
-    unsubscribe()
-    setMockOrderOptions({ orderOutcome: 'NORMAL' })
-    expect(listener).toHaveBeenCalledTimes(1)
-  })
-
-  it.each([
-    ['NOT_ORDERABLE', 'ORDER_PRODUCT_NOT_ORDERABLE', { status: 'STOPPED', price: 29000 }],
-    ['OUT_OF_STOCK', 'ORDER_OUT_OF_STOCK', { status: 'SOLD_OUT', price: 29000 }],
-    ['AMOUNT_CHANGED', 'ORDER_AMOUNT_CHANGED', { status: 'ON_SALE', price: 30000 }],
-  ] as const)('%s를 고르면 첫 상품만 바뀌어 %s를 받고 재고 수량은 그대로다', async (outcome, code, changed) => {
-    setMockOrderOptions({ orderOutcome: outcome })
-
-    expect(await codeOf(createMockOrder(BUYER, bodyOf([[1, 1], [2, 1]]), newKey()))).toBe(code)
-
-    expect(findMockProduct(1)).toMatchObject({ ...changed, stockQuantity: 50 })
-    expect(findMockProduct(2)).toMatchObject({ status: 'ON_SALE', price: 89000, stockQuantity: 30 })
-  })
-
-  it('입력 제약을 어긴 요청, 같은 키로 다시 온 요청, 진행 중인 주문이 있다는 거부를 받을 요청에서는 상품을 바꾸지 않는다', async () => {
-    const key = newKey()
-    const first = await createMockOrder(BUYER, bodyOf([[1, 1]]), key)
-    setMockOrderOptions({ orderOutcome: 'AMOUNT_CHANGED' })
-
-    expect(await codeOf(createMockOrder(BUYER, bodyOf([[1, 0]]), newKey()))).toBe('INVALID_REQUEST')
-    expect(await createMockOrder(BUYER, bodyOf([[1, 1]]), key)).toEqual(first)
-    expect(await codeOf(createMockOrder(BUYER, bodyOf([[1, 1]]), newKey()))).toBe('ORDER_IN_PROGRESS')
-
-    expect(findMockProduct(1)).toMatchObject({ status: 'ON_SALE', price: 29000 })
-  })
-
-  it('가격 바뀜 뒤 정상을 고르고 바뀐 금액으로 보내면 주문된다', async () => {
-    setMockOrderOptions({ orderOutcome: 'AMOUNT_CHANGED' })
-    expect(await codeOf(createMockOrder(BUYER, bodyOf([[1, 1]], { expectedAmount: 29000 }), newKey()))).toBe(
-      'ORDER_AMOUNT_CHANGED',
-    )
-
-    setMockOrderOptions({ orderOutcome: 'NORMAL' })
-
-    expect(await createMockOrder(BUYER, bodyOf([[1, 1]]), newKey())).toMatchObject({ totalPrice: 30000, status: 'INIT' })
-  })
-})
-
 const ONE_MINUTE = 60_000
 const SIXTY_MINUTES = 3_600_000
 
@@ -372,11 +307,10 @@ async function placeOrder(lines: [productId: number, quantity: number][], email 
 }
 
 describe('주문 만료', () => {
-  it('1분 기한은 59초에 진행 중이고 61초에 취소이며 진행 중인 주문 조회에서 빠지고 재고가 돌아온다', async () => {
-    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
+  it('기한 1초 전에 진행 중이고 1초 뒤에 취소이며 진행 중인 주문 조회에서 빠지고 재고가 돌아온다', async () => {
     const { orderId, statusNow } = await placeOrder([[1, 2]])
 
-    await vi.advanceTimersByTimeAsync(59_000)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES - 1_000)
     expect(await getMockInProgressOrder(BUYER)).toMatchObject({ orderId })
     expect(await statusNow()).toBe('INIT')
     expect(findMockProduct(1)?.stockQuantity).toBe(48)
@@ -387,7 +321,7 @@ describe('주문 만료', () => {
     expect(findMockProduct(1)?.stockQuantity).toBe(50)
   })
 
-  it('60분 기한은 1분이 지나도 진행 중이다', async () => {
+  it('1분이 지나도 진행 중이다', async () => {
     const { orderId, statusNow } = await placeOrder([[1, 1]])
 
     await vi.advanceTimersByTimeAsync(ONE_MINUTE + 1_000)
@@ -696,10 +630,9 @@ describe('주문 내역 구분', () => {
   })
 
   it('확인 중 시도가 있으면 만료 시점이 지나도 확인 중이다', async () => {
-    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { orderId } = await createMockOrder(BUYER, bodyOf([[1, 1]]), newKey())
     const start = await startMockPayment(BUYER, { orderId, provider: 'TOSSPAYMENTS' }, newKey())
-    await vi.advanceTimersByTimeAsync(55_000)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES - 5_000)
     await approveMockPayment(BUYER, start.paymentNumber, { paymentKey: createMockPaymentKey('PENDING'), amount: start.amount })
 
     await vi.advanceTimersByTimeAsync(6_000)

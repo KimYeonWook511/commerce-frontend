@@ -4,7 +4,7 @@ import { parsePath, type InitialEntry, type RouteObject } from 'react-router-dom
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { PaymentError, type Payment, type PaymentStart } from '../../api/payments'
-import { createMockOrder, getMockInProgressOrder, resetMockOrders } from '../../mocks/orders'
+import { createMockOrder, resetMockOrders } from '../../mocks/orders'
 import {
   MOCK_FAILURE_REASON,
   approveMockPayment,
@@ -17,7 +17,9 @@ import {
 import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { routes } from '../../router'
+import { disconnect, handleWith } from '../../test/authServer'
 import { answerAsMember, memberIdOf, signIn } from '../../test/member'
+import { IN_PROGRESS_ORDER, answerMockOrders, createRequests, inProgressOrderAnswer } from '../../test/orders'
 import { renderWithProviders } from '../../test/render'
 import PaymentPage from './PaymentPage'
 import PaymentResultPage from './PaymentResultPage'
@@ -38,23 +40,12 @@ vi.mock('../../mocks/payments', async (importOriginal) => {
   }
 })
 
-vi.mock('../../mocks/orders', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/orders')>()
-  return {
-    ...actual,
-    getMockInProgressOrder: vi.fn(actual.getMockInProgressOrder),
-    createMockOrder: vi.fn(actual.createMockOrder),
-  }
-})
-
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
 const startPayment = vi.mocked(startMockPayment)
 const approve = vi.mocked(approveMockPayment)
 const getPayment = vi.mocked(getMockPayment)
-const getInProgressOrder = vi.mocked(getMockInProgressOrder)
-const createOrder = vi.mocked(createMockOrder)
 
 const STORAGE_KEY = 'paymentApprovalRecords'
 const BUYER = 'buyer@example.com'
@@ -147,9 +138,12 @@ const restoreWrites = () => {
   setItemSpy = undefined
 }
 
+const answerInProgress = (order: InProgressOrder | null) =>
+  handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(order))
+
 /** 주문과 결제를 정해 둔 응답이 아니라 mock 그대로 돌린다. */
 const runMocksAsIs = () => {
-  getInProgressOrder.mockReset()
+  answerMockOrders()
   startPayment.mockReset()
 }
 
@@ -229,8 +223,8 @@ beforeEach(() => {
   resetMockProducts()
   vi.useFakeTimers()
   localStorage.clear()
-  for (const mock of [startPayment, approve, getPayment, getInProgressOrder]) mock.mockReset()
-  getInProgressOrder.mockResolvedValue(ORDER)
+  for (const mock of [startPayment, approve, getPayment]) mock.mockReset()
+  answerInProgress(ORDER)
   startPayment.mockResolvedValue(NEXT_START)
   signIn(BUYER)
 })
@@ -942,7 +936,7 @@ describe('결과별 화면', () => {
   it('다시 결제할 수 있는 결과 화면에서 진행 중인 주문 조회에 그 주문이 없으면 결과와 안내, 주문 내역과 상품 목록 링크를 보이고 다시 결제하기가 없다', async () => {
     getPayment.mockResolvedValue(FAILED)
     for (const inProgress of [null, { ...ORDER, orderId: 8 }]) {
-      getInProgressOrder.mockResolvedValue(inProgress)
+      answerInProgress(inProgress)
       const { unmount } = renderResult()
       await advance(0)
       expect(shown(TEXT.failedWithoutReason)).toBe(true)
@@ -1001,7 +995,7 @@ describe('결과별 화면', () => {
 
   it('다시 결제하는 부분의 주문 조회가 실패하면 결과와 주문을 불러오지 못했다는 안내를 보이고 다시 결제하기가 없다', async () => {
     getPayment.mockResolvedValue(FAILED)
-    getInProgressOrder.mockRejectedValue(LOST())
+    handleWith(IN_PROGRESS_ORDER, disconnect)
     renderResult()
     await advance(9_000)
 
@@ -1329,7 +1323,7 @@ describe('다시 주문하기', () => {
 
   it('다시 결제하는 부분이 결제할 수 없는 주문이라는 거부를 받으면 그 주문의 상품·수량·주문 경로로 채운 다시 주문하기가 보인다', async () => {
     getPayment.mockResolvedValue(FAILED)
-    getInProgressOrder.mockResolvedValue({ ...ORDER, orderSource: 'CART' })
+    answerInProgress({ ...ORDER, orderSource: 'CART' })
     startPayment.mockRejectedValueOnce(new PaymentError('ORDER_NOT_PAYABLE'))
     const { router } = renderResult()
     await advance(0)
@@ -1363,7 +1357,6 @@ describe('진행 중인 주문의 주문 금액', () => {
   it('주문 뒤 상품 가격이 바뀌어도 결제 결과 화면에서 다시 결제하면 진행 중인 주문의 주문 금액이 보이고, 결제창 금액도 같으며 주문 생성은 나가지 않는다', async () => {
     runMocksAsIs()
     const { withKey } = await startRealPayment()
-    createOrder.mockClear()
     changeMockProduct(1, { price: 30000 })
     renderResult({ route: withKey('FAILED_WITHOUT_REASON') })
     await advance(0)
@@ -1376,7 +1369,7 @@ describe('진행 중인 주문의 주문 금액', () => {
     await click(repayButton())
     await advance(0)
     expect(within(checkout()!).getByText('29,000원')).toBeTruthy()
-    expect(createOrder).not.toHaveBeenCalled()
+    expect(createRequests()).toHaveLength(0)
   })
 })
 

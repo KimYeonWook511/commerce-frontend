@@ -8,10 +8,11 @@ import { useProduct } from '../hooks/useProducts'
 import { addMockCartItem, fillMockCart, getMockCart, resetMockCarts } from '../mocks/cart'
 import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
-import { findMockProduct, resetMockProducts } from '../mocks/products'
+import { changeMockProduct, findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith } from '../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
+import { answerMockOrders } from '../test/orders'
 import { answerMockProducts, answerProductList, detailOf, productDetailAnswer } from '../test/products'
 import { routes } from '.'
 
@@ -49,6 +50,8 @@ const addItem = vi.mocked(addMockCartItem)
 
 const SHEET_PATH = '/order-sheet'
 const DETAIL_PATH = '/products/1'
+/** 60분 결제 기한이 지날 때까지 */
+const PAST_DEADLINE = 3_601_000
 const RESULT_PATH = /^\/orders\/\d+\/payments\/[^/]+$/
 
 /** `entries`는 방문 기록이고 마지막 것을 연다. */
@@ -147,16 +150,11 @@ const expectSucceeded = (app: Rendered) => {
 }
 
 /** 상품 상세에서 수량 1로 주문서를 열고 결제하기를 눌러 결제창을 띄운다. */
-async function openCheckout(deadline?: '1분') {
+async function openCheckout() {
   const app = renderApp(DETAIL_PATH)
   await advance(0)
   await click(button('주문하기'))
   expectOrderSheet(app)
-  if (deadline) {
-    await act(() => {
-      fireEvent.change(screen.getByLabelText('결제 기한'), { target: { value: 'ONE_MINUTE' } })
-    })
-  }
   await click(button('결제하기'))
   expect(checkout()).toBeTruthy()
   return app
@@ -172,6 +170,7 @@ beforeEach(() => {
   answerAsMember()
   answerProductList()
   answerMockProducts(1, 2, 3)
+  answerMockOrders()
 })
 
 afterEach(() => {
@@ -313,11 +312,11 @@ describe('상품 상세에서 결제 결과까지 오가기', () => {
     expectUnpaidOrderNotice(app)
   })
 
-  it('결제 기한 1분이 지나 결제할 수 없게 된 뒤 뒤로 가기는 새로 주문할 주문서, 앞으로 가기·새로고침은 다시 주문하기를 보인다', async () => {
-    let app = await openCheckout('1분')
+  it('결제 기한이 지나 결제할 수 없게 된 뒤 뒤로 가기는 새로 주문할 주문서, 앞으로 가기·새로고침은 다시 주문하기를 보인다', async () => {
+    let app = await openCheckout()
     expect(findMockProduct(1)?.stockQuantity).toBe(49)
 
-    await advance(61_000)
+    await advance(PAST_DEADLINE)
     await choose('완료')
     expect(pathOf(app)).toMatch(RESULT_PATH)
     expectSettled()
@@ -1097,11 +1096,8 @@ describe('장바구니 오가기', () => {
       [
         '결제 화면',
         async (app) => {
-          await act(() => {
-            fireEvent.change(screen.getByLabelText('결제 기한'), { target: { value: 'ONE_MINUTE' } })
-          })
           await continueOrder(app)
-          await advance(61_000)
+          await advance(PAST_DEADLINE)
           await click(button('결제하기'))
           expect(pathOf(app)).toMatch(PAYMENT_PATH)
         },
@@ -1385,15 +1381,13 @@ describe('장바구니 오가기', () => {
     const alertLinks = () => within(screen.getByRole('alert')).getAllByRole('link')
 
     it.each([
-      { outcome: 'NOT_ORDERABLE', rejection: '살 수 없는 상품', reason: '판매 종료' },
-      { outcome: 'OUT_OF_STOCK', rejection: '재고 부족', reason: '품절' },
+      { status: 'STOPPED' as const, rejection: '살 수 없는 상품', reason: '판매 종료' },
+      { status: 'SOLD_OUT' as const, rejection: '재고 부족', reason: '품절' },
     ])(
       '주문이 $rejection 때문에 거부되면 장바구니에서 연 주문서는 장바구니 링크를 보이고, 돌아간 장바구니에 그 상품이 $reason로 보인다',
-      async ({ outcome, reason }) => {
+      async ({ status, reason }) => {
         const app = await openSheet('CART')
-        await act(() => {
-          fireEvent.change(screen.getByLabelText('주문 결과'), { target: { value: outcome } })
-        })
+        changeMockProduct(1, { status })
         await click(button('결제하기'))
         expect(alertLinks().map((shown) => shown.textContent)).toEqual(['장바구니'])
 
@@ -1408,13 +1402,11 @@ describe('장바구니 오가기', () => {
       },
     )
 
-    it.each(['NOT_ORDERABLE', 'OUT_OF_STOCK'])(
-      '상품 상세에서 연 주문서의 주문이 %s로 거부되면 상품 목록 링크를 보이고 누르면 상품 목록으로 간다',
-      async (outcome) => {
+    it.each(['STOPPED', 'SOLD_OUT'] as const)(
+      '상품 상세에서 연 주문서의 주문이 상품 상태 %s로 거부되면 상품 목록 링크를 보이고 누르면 상품 목록으로 간다',
+      async (status) => {
         const app = await openSheet('DIRECT')
-        await act(() => {
-          fireEvent.change(screen.getByLabelText('주문 결과'), { target: { value: outcome } })
-        })
+        changeMockProduct(1, { status })
         await click(button('결제하기'))
         expect(alertLinks().map((shown) => shown.textContent)).toEqual(['상품 목록'])
 

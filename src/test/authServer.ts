@@ -16,28 +16,38 @@ export interface SentRequest {
   withCredentials: boolean
 }
 
-type Handler = (request: SentRequest) => Promise<Answer>
+export type Handler = (request: SentRequest) => Promise<Answer>
 
-let sent: SentRequest[] = []
-let answers = new Map<string, Answer[]>()
-let handlers = new Map<string, Handler>()
-
-/** `path`로 온 요청에 준 순서대로 하나씩 답한다. */
-export const answerWith = (path: string, ...next: Answer[]) => {
-  answers.set(path, [...(answers.get(path) ?? []), ...next])
+/** 답하지 않고 연결이 바로 끊긴다. */
+export const disconnect: Handler = async () => {
+  throw new AxiosError('Network Error', AxiosError.ERR_NETWORK)
 }
 
-/** `answerWith`로 정한 답이 없을 때 `path`로 온 요청마다 `handler`가 답한다. */
-export const handleWith = (path: string, handler: Handler) => {
-  handlers.set(path, handler)
+/** 번호가 든 경로는 패턴으로 준다. */
+type Path = string | RegExp
+
+let sent: SentRequest[] = []
+let answers: { path: Path; answer: Answer | Handler }[] = []
+let handlers: { path: Path; handler: Handler }[] = []
+
+const matches = (path: Path, url: string) => (typeof path === 'string' ? path === url : path.test(url))
+
+/** `path`로 온 요청에 준 순서대로 하나씩 답한다. */
+export const answerWith = (path: Path, ...next: (Answer | Handler)[]) => {
+  answers.push(...next.map((answer) => ({ path, answer })))
+}
+
+/** `answerWith`로 정한 답이 없을 때 `path`로 온 요청마다 `handler`가 답한다. 나중에 정한 것이 앞선다. */
+export const handleWith = (path: Path, handler: Handler) => {
+  handlers.unshift({ path, handler })
 }
 
 export const sentRequests = (): readonly SentRequest[] => sent
 
 export const resetAuthServer = () => {
   sent = []
-  answers = new Map()
-  handlers = new Map()
+  answers = []
+  handlers = []
 }
 
 const waitForTimeout = (config: InternalAxiosRequestConfig) =>
@@ -50,6 +60,13 @@ const waitForTimeout = (config: InternalAxiosRequestConfig) =>
     )
   })
 
+const answerTo = (url: string, request: SentRequest) => {
+  const index = answers.findIndex(({ path }) => matches(path, url))
+  if (index === -1) return handlers.find(({ path }) => matches(path, url))?.handler(request)
+  const [{ answer }] = answers.splice(index, 1)
+  return typeof answer === 'function' ? answer(request) : answer
+}
+
 const fakeAdapter: AxiosAdapter = async (config) => {
   const request: SentRequest = {
     method: (config.method ?? 'get').toUpperCase(),
@@ -60,7 +77,7 @@ const fakeAdapter: AxiosAdapter = async (config) => {
   }
   sent.push(request)
 
-  const answer = answers.get(config.url ?? '')?.shift() ?? (await handlers.get(config.url ?? '')?.(request))
+  const answer = await answerTo(config.url ?? '', request)
   if (answer === undefined) throw new Error(`답을 정하지 않은 요청입니다: ${config.url}`)
   if (answer === NO_ANSWER) return waitForTimeout(config)
 

@@ -472,6 +472,7 @@ describe('주문 내역', () => {
 })
 
 const ONE_MINUTE = 60_000
+const SIXTY_MINUTES = 60 * ONE_MINUTE
 const OTHER_BUYER = 'other@example.com'
 
 const stockOf = (productId: number) => products.findMockProduct(productId)?.stockQuantity
@@ -518,11 +519,10 @@ describe('주문 뒤 상품이 바뀌어도', () => {
 })
 
 describe('결제 기한', () => {
-  it('1분 기한은 59초에 결제 시작이 되고 61초에 결제할 수 없는 주문이라는 거부를 받는다', async () => {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
+  it('기한 1초 전에 결제 시작이 되고 1초 뒤에 결제할 수 없는 주문이라는 거부를 받는다', async () => {
     const { orderId } = await placeOrder()
 
-    await vi.advanceTimersByTimeAsync(59_000)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES - 1_000)
     expect(await startFor(orderId)).toMatchObject({ status: 'READY' })
 
     await vi.advanceTimersByTimeAsync(2_000)
@@ -531,7 +531,7 @@ describe('결제 기한', () => {
     expect(stockOf(1)).toBe(50)
   })
 
-  it('60분 기한은 1분이 지나도 결제 시작이 된다', async () => {
+  it('1분이 지나도 결제 시작이 된다', async () => {
     const { orderId } = await placeOrder()
 
     await vi.advanceTimersByTimeAsync(ONE_MINUTE + 1_000)
@@ -540,38 +540,35 @@ describe('결제 기한', () => {
   })
 
   it('결제 시작을 여러 번 보내도 주문을 만든 때부터 센 기한이 지나면 결제할 수 없고 주문은 취소다', async () => {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { orderId, statusNow } = await placeOrder()
 
     for (let i = 0; i < 3; i++) {
-      await vi.advanceTimersByTimeAsync(19_000)
+      await vi.advanceTimersByTimeAsync(19 * ONE_MINUTE)
       await startFor(orderId)
     }
-    await vi.advanceTimersByTimeAsync(3_000)
+    await vi.advanceTimersByTimeAsync(3 * ONE_MINUTE)
 
     await expectCode(startFor(orderId), 'ORDER_NOT_PAYABLE')
     expect(await statusNow()).toBe('CANCELED')
   })
 
   it('기한 직전에 보낸 승인 요청은 완료되고 그 뒤 재고가 돌아오지 않는다', async () => {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { orderId, statusNow } = await placeOrder()
     const start = await startFor(orderId)
 
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE - 1)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES - 1)
     expect(await approveAs(BUYER, start.paymentNumber, start.amount, 'SUCCEEDED')).toMatchObject({ status: 'SUCCEEDED' })
 
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES)
     expect(await statusNow()).toBe('PAID')
     expect(stockOf(1)).toBe(48)
   })
 
   it('기한이 지난 뒤 보낸 승인 요청은 결제할 수 없는 주문이라는 거부이고 완료인 시도 없이 재고가 돌아온다', async () => {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { orderId, statusNow } = await placeOrder()
     const start = await startFor(orderId)
 
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES)
     await expectCode(approveAs(BUYER, start.paymentNumber, start.amount, 'SUCCEEDED'), 'ORDER_NOT_PAYABLE')
 
     expect(await payments.getMockPayment(BUYER, start.paymentNumber)).toMatchObject({ status: 'EXPIRED' })
@@ -580,12 +577,11 @@ describe('결제 기한', () => {
   })
 
   it('받아들이지 않음인 시도만 있는 주문도 기한이 지나면 취소이고 재고가 돌아온다', async () => {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { orderId, statusNow } = await placeOrder()
     const start = await startFor(orderId)
     await approveAs(BUYER, start.paymentNumber, start.amount, 'REJECTED')
 
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES)
 
     expect(await statusNow()).toBe('CANCELED')
     expect(stockOf(1)).toBe(50)
@@ -593,12 +589,11 @@ describe('결제 기한', () => {
 })
 
 describe('확인 중인 결제가 있는 주문의 기한', () => {
-  /** 기한 55초에 확인 중이 되어 61초에는 아직 확인 중이고 65초에 확정된다. */
+  /** 기한 5초 전에 확인 중이 되어 기한 1초 뒤에는 아직 확인 중이고 5초 뒤에 확정된다. */
   async function pendingPastDeadline(outcome: MockPendingOutcome) {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const order = await placeOrder()
     const start = await startFor(order.orderId)
-    await vi.advanceTimersByTimeAsync(55_000)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES - 5_000)
     const paymentKey = payments.createMockPaymentKey('PENDING', outcome)
     await payments.approveMockPayment(BUYER, start.paymentNumber, { paymentKey, amount: start.amount })
     await vi.advanceTimersByTimeAsync(6_000)
@@ -657,9 +652,9 @@ describe('확인 중인 결제가 있는 주문의 기한', () => {
 })
 
 describe('확인 중을 확정되지 않음으로 고른 결제', () => {
-  const TWO_HOURS = 2 * 60 * ONE_MINUTE
+  const TWO_HOURS = 2 * SIXTY_MINUTES
 
-  /** 기본 60분 기한의 주문에 확정되지 않는 확인 중을 만들고 기한을 넘겨 2시간을 흘린다. */
+  /** 주문에 확정되지 않는 확인 중을 만들고 기한을 넘겨 2시간을 흘린다. */
   async function unsettledForTwoHours() {
     const order = await placeOrder()
     const start = await startFor(order.orderId)
@@ -701,7 +696,6 @@ describe('확인 중을 확정되지 않음으로 고른 결제', () => {
 
 describe('결제 대기인 시도의 주문 만료', () => {
   it('만료 시점이 지나면 결제 시작이나 승인 요청 없이도 결제 상태 조회가 중단을 돌려준다', async () => {
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { orderId } = await placeOrder()
     const start = await startFor(orderId)
     expect(await payments.getMockPayment(BUYER, start.paymentNumber)).toEqual({
@@ -709,7 +703,7 @@ describe('결제 대기인 시도의 주문 만료', () => {
       status: 'READY',
     })
 
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES)
 
     expect(await payments.getMockPayment(BUYER, start.paymentNumber)).toEqual({
       paymentNumber: start.paymentNumber,
@@ -1039,10 +1033,9 @@ describe('주문·결제와 장바구니', () => {
 
   it('결제하지 않은 주문이 만료되면 그대로다', async () => {
     fillCart([[SHIRT, 3]])
-    orders.setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     const { paymentNumber } = await startLines([[SHIRT, 2]])
 
-    await vi.advanceTimersByTimeAsync(ONE_MINUTE)
+    await vi.advanceTimersByTimeAsync(SIXTY_MINUTES)
 
     expect(await statusOf(paymentNumber)).toBe('EXPIRED')
     expect(await cartOf()).toEqual([[SHIRT, 3]])

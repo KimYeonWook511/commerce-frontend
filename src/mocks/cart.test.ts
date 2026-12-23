@@ -8,7 +8,7 @@ import {
   removeMockCartItems,
   resetMockCarts,
 } from './cart'
-import { createMockOrder, resetMockOrders, setMockOrderOptions } from './orders'
+import { createMockOrder, resetMockOrders } from './orders'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from './products'
 
 const BUYER = 'buyer@example.com'
@@ -301,7 +301,6 @@ describe('조회', () => {
   it('만료된 주문이 잡고 있던 재고를 돌려준 뒤의 값으로 보고, 그 상품을 담을 수 있다', async () => {
     changeMockProduct(SHIRT, { stockQuantity: 2 })
     await add(SHIRT, 1)
-    setMockOrderOptions({ paymentDeadline: 'ONE_MINUTE' })
     await createMockOrder(
       OTHER_BUYER,
       { items: [{ productId: SHIRT, quantity: 2 }], expectedAmount: 58000, orderSource: 'DIRECT' },
@@ -309,7 +308,7 @@ describe('조회', () => {
     )
     expect(await itemOf(SHIRT)).toMatchObject({ availability: 'SOLD_OUT' })
 
-    vi.advanceTimersByTime(60_000)
+    vi.advanceTimersByTime(3_600_000)
 
     expect(await add(SHIRT, 1)).toMatchObject({ quantity: 2 })
     expect(await itemOf(SHIRT)).toMatchObject({ availability: 'AVAILABLE' })
