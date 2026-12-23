@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { OrderError, type InProgressOrder, type OrderSource } from '../../api/orders'
 import { CART_PATH } from '../../components/cart/paths'
 import PageLayout from '../../components/layout/PageLayout'
+import { useRestoreCount } from '../../components/layout/useRestoreCount'
 import InProgressNotice from '../../components/order/InProgressNotice'
 import { parseOrderSheetState, type OrderSheetState } from '../../components/order/orderSheet'
 import ActionNoticeAlert from '../../components/payment/ActionNoticeAlert'
@@ -402,15 +403,16 @@ function OrderSheet({ sheet }: { sheet: OrderSheetState }) {
 export default function OrderSheetPage() {
   const location = useLocation()
   const memberId = useAuthStore((state) => state.user?.memberId)
+  const restoreCount = useRestoreCount()
   const sheet = parseOrderSheetState(location.state, memberId)
 
   return (
     <PageLayout>
       <div className="mx-auto max-w-xl">
         <h1 className="mb-6 text-xl font-bold">주문서</h1>
-        {/* 방문 기록 항목마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌면 `sheet`가 없어져 앞 회원의 안내도 남지 않는다. */}
+        {/* 방문 기록 항목마다, 그리고 브라우저가 되살릴 때마다 새로 그려 새 주문 멱등 키를 쓴다. 회원이 바뀌면 `sheet`가 없어져 앞 회원의 안내도 남지 않는다. */}
         {sheet ? (
-          <OrderSheet key={location.key} sheet={sheet} />
+          <OrderSheet key={`${location.key}/${restoreCount}`} sheet={sheet} />
         ) : (
           <Message text="주문할 상품이 없습니다." />
         )}

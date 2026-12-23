@@ -17,7 +17,7 @@ import { startMockPayment } from '../../mocks/payments'
 import { changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
-import { advance, alertText, button, fill, goBack, openApp, press, refresh, screenOf } from '../../test/app'
+import { advance, alertText, button, fill, goBack, openApp, press, refresh, restoreFromCache, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import {
@@ -1722,6 +1722,120 @@ describe('장바구니에서 연 주문서', () => {
       Array(3).fill({ items: [{ productId: 1, quantity: 2 }], expectedAmount: 58000, orderSource: 'CART' }),
     )
     expect(new Set(orderKeys()).size).toBe(3)
+  })
+})
+
+describe('다시 연 주문서', () => {
+  type Sheet = Awaited<ReturnType<typeof renderSheet>>
+
+  const visitAnd = async ({ router }: Sheet, visit: () => Promise<void>, delta: number) => {
+    await visit()
+    await advance(0)
+    expect(screen.queryByRole('heading', { name: '주문서' })).toBeNull()
+    await go(router, delta)
+    await advance(0)
+  }
+
+  const REOPENINGS: [string, (sheet: Sheet) => Promise<void>][] = [
+    [
+      '새로고침한',
+      async ({ router, unmount }) => {
+        const { location } = router.state
+        unmount()
+        renderApp(location)
+        await advance(0)
+      },
+    ],
+    ['뒤로 가기로 돌아온', (sheet) => visitAnd(sheet, () => act(() => sheet.router.navigate('/orders')), -1)],
+    ['앞으로 가기로 돌아온', (sheet) => visitAnd(sheet, () => go(sheet.router, -1), 1)],
+    ['브라우저가 되살린', () => restoreFromCache(true)],
+  ]
+
+  /** 앞으로 가기로도 돌아올 수 있게 상품 목록 다음에 연다. */
+  const openSheet = async () => {
+    const sheet = renderApp('/')
+    await act(() => sheet.router.navigate(SHEET_PATH, { state: SHEET }))
+    await advance(0)
+    expect(payButton()).toBeTruthy()
+    return sheet
+  }
+
+  it.each(REOPENINGS)('%s 주문서는 같은 상품·수량을 보이고 주문 생성을 저절로 보내지 않으며, 누르면 같은 내용을 새 키로 보낸다', async (_, reopen) => {
+    handleWith(CREATE_ORDER, async () => orderErrorAnswer('ORDER_OUT_OF_STOCK'))
+    const sheet = await openSheet()
+    await clickPay()
+
+    await reopen(sheet)
+    expect(spinner()).toBeNull()
+    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
+    expect(screen.getByText('29,000원 × 2')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await advance(30_000)
+    expect(createRequests()).toHaveLength(1)
+
+    await clickPay()
+    expect(createRequests()).toHaveLength(2)
+    expect(createRequests()[1].body).toEqual(createRequests()[0].body)
+    expect(orderKeyOf(1)).not.toBe(orderKeyOf(0))
+  })
+
+  it.each(REOPENINGS)('그사이 다른 곳에서 주문이 생겼으면 %s 주문서에 그 주문의 품목·주문 금액과 이어서 하기·새로 하기가 보인다', async (_, reopen) => {
+    const sheet = await openSheet()
+    const { orderId } = await placeEarlierOrder()
+
+    await reopen(sheet)
+
+    expect(unpaidNotice()).toBeTruthy()
+    expect(screen.getByText(`주문 번호 ${orderId}`)).toBeTruthy()
+    expect(screen.getByText('와이드 데님 팬츠')).toBeTruthy()
+    expect(screen.getAllByText('79,000원').length).toBeGreaterThan(0)
+    expect(continueLink()).toBeTruthy()
+    expect(restartButton()).toBeTruthy()
+    expect(payButton()).toBeNull()
+  })
+
+  it('브라우저가 되살리면 진행 중인 주문을 다시 조회하는 동안 불러오는 중만 보이고, 조회가 끝나면 결제하기가 보인다', async () => {
+    await openSheet()
+    let release!: () => void
+    answerWith(IN_PROGRESS_ORDER, () => new Promise((resolve) => (release = () => resolve(inProgressOrderAnswer(null)))))
+
+    await restoreFromCache(true)
+    expect(inProgressRequests()).toHaveLength(2)
+    expect(spinner()).toBeTruthy()
+    expect(payButton()).toBeNull()
+
+    release()
+    await advance(0)
+    expect(spinner()).toBeNull()
+    expect(payButton()).toBeTruthy()
+  })
+
+  it('결제창이 떠 있던 주문서를 브라우저가 되살리면 결제창 없이 그 주문을 이어서 하거나 새로 할 수 있다', async () => {
+    await openSheet()
+    await clickPay()
+    expect(checkout()).toBeTruthy()
+
+    await restoreFromCache(true)
+
+    expect(checkout()).toBeNull()
+    expect(screen.getByText(`주문 번호 ${paidOrderIdOf(0)}`)).toBeTruthy()
+    expect(continueLink()).toBeTruthy()
+    expect(restartButton()).toBeTruthy()
+    expect(createRequests()).toHaveLength(1)
+  })
+
+  it('브라우저가 되살린 것이 아니라 처음 연 주문서면 다시 조회하지 않고 같은 키를 쓴다', async () => {
+    handleWith(CREATE_ORDER, async () => orderErrorAnswer('ORDER_OUT_OF_STOCK'))
+    await openSheet()
+    await clickPay()
+    const queried = inProgressRequests().length
+
+    await restoreFromCache(false)
+    expect(alertText()).toContain('살 수 없는 상품이 있어')
+    expect(inProgressRequests()).toHaveLength(queried)
+
+    await clickPay()
+    expect(orderKeyOf(1)).toBe(orderKeyOf(0))
   })
 })
 
