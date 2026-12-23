@@ -114,7 +114,9 @@ describe('헤더의 장바구니', () => {
 
     await click(cartLink())
     expect(router.state.location.pathname).toBe('/login')
-    expect(router.state.location.state).toEqual({ from: '/cart' })
+    expect(router.state.location.state).toEqual({
+      returnTo: { pathname: '/cart', search: '', hash: '', state: null },
+    })
   })
 
   it('보고 있는 동안 로그인하면 수가 보이고, 로그아웃하거나 회원이 바뀌면 앞 회원의 수가 보이지 않는다', async () => {

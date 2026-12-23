@@ -212,6 +212,9 @@ describe('ProductDetailPage', () => {
     await click('주문하기')
 
     expect(router.state.location.pathname).toBe('/login')
+    expect(router.state.location.state).toEqual({
+      returnTo: { pathname: '/products/1', search: '', hash: '', state: null },
+    })
     expect(createMockOrder).not.toHaveBeenCalled()
   })
 

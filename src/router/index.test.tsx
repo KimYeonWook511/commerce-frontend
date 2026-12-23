@@ -10,7 +10,8 @@ import { getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { approveMockPayment, getMockPayment } from '../mocks/payments'
 import { findMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
-import { signIn, signOut } from '../test/member'
+import { answerWith } from '../test/authServer'
+import { loginAnswer, signIn, signOut } from '../test/member'
 import { routes } from '.'
 
 vi.mock('../hooks/useProducts', async (importOriginal) => {
@@ -441,6 +442,7 @@ describe('취소 결과 화면의 주소', () => {
       await click(button('로그아웃'))
       expect(pathOf(app)).toBe('/login')
       expect(screen.queryByText('69,000원')).toBeNull()
+      answerWith('/auth/login', loginAnswer('other@example.com'))
       fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'other@example.com' } })
       fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
       await click(button('로그인'))
@@ -567,6 +569,7 @@ describe('장바구니 오가기', () => {
   const cartLabel = () => cartLink().getAttribute('aria-label')
 
   const logIn = async (email: string) => {
+    answerWith('/auth/login', loginAnswer(email))
     fireEvent.change(screen.getByLabelText('이메일'), { target: { value: email } })
     fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password' } })
     await click(button('로그인'))
