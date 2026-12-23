@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { OrderError, type OrderHistoryEntry } from '../../api/orders'
+import { type OrderHistoryEntry } from '../../api/orders'
 import PageLayout from '../../components/layout/PageLayout'
 import CancelOrderControl from '../../components/order/CancelOrderControl'
 import OrderHistoryBadge from '../../components/order/OrderHistoryBadge'
@@ -76,15 +76,13 @@ function Reload({ message, onReload }: { message: string; onReload: () => void }
 
 function OrderListSection() {
   const history = useOrderHistory()
-  const { cancel, isSending, rejectedCode: cancelRejectedCode } = useCancelOrder()
+  const { cancel, isSending } = useCancelOrder()
   const trackCancel = useShowCancelResult()
   // 다시 조회하는 동안에는 isFetchNextPageError가 풀리므로, 마지막 실패가 더 보기였는지 기억해 둔다.
   const [moreFailed, setMoreFailed] = useState(false)
 
   // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다.
   if (history.isOther) throw history.error
-  // 취소의 다른 거절은 toast로 알리고, 로그인 필요 응답만 오류 화면으로 넘긴다.
-  if (cancelRejectedCode === 'UNAUTHORIZED') throw new OrderError('UNAUTHORIZED')
 
   const { data, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = history
   if (!isFetching && moreFailed !== isFetchNextPageError) setMoreFailed(isFetchNextPageError)

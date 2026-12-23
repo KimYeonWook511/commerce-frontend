@@ -5,14 +5,13 @@ import type { Member } from '../api/auth'
 import { LoginError } from '../api/client'
 import { MalformedResponseError, RequestAbandonedError } from '../api/errors'
 import {
-  OrderError,
   abandonOrder,
   classifyOrderError,
   createOrder,
   getInProgressOrder,
+  getOrderDetail,
   getOrderHistory,
   parseOrderCancelResult,
-  parseOrderHistoryDetail,
   toCancelFailure,
   type CancelFailure,
   type CreateOrderRequest,
@@ -21,7 +20,7 @@ import {
   type OrderRequestKind,
 } from '../api/orders'
 import { logError } from '../logError'
-import { cancelMockOrder, getMockOrderDetail } from '../mocks/orders'
+import { cancelMockOrder } from '../mocks/orders'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 
@@ -40,9 +39,9 @@ const signedInId = (member: Member | null): number => {
   return member.memberId
 }
 
-/** 로그인하지 않은 mock 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
-const signedIn = (email: string | null): string => {
-  if (email === null) throw new OrderError('UNAUTHORIZED')
+/** 취소 mock은 회원을 이메일로 가른다. 로그인하지 않았으면 부르지 않는다. */
+const signedInEmail = (email: string | null): string => {
+  if (email === null) throw new LoginError('ended')
   return email
 }
 
@@ -140,20 +139,14 @@ export function useOrderHistory() {
   return { ...query, rejectedCode, isOther }
 }
 
-const fetchOrderDetail = async (email: string | null, orderId: number) => {
-  const detail = parseOrderHistoryDetail(await getMockOrderDetail(signedIn(email), orderId), orderId)
-  if (!detail) throw new MalformedResponseError()
-  return detail
-}
-
-/** `orderId`가 양의 정수가 아니면 mock이 `INVALID_REQUEST`로 거절한다. */
+/** `orderId`가 양의 정수가 아니면 서버로 보내지 않고 `INVALID_REQUEST` 거절로 끝난다. */
 export function useOrderDetail(orderId: number) {
-  const email = useMemberEmail()
+  const member = useMember()
 
   const query = useQuery({
-    queryKey: [...ordersQueryKey(email), 'detail', orderId],
-    queryFn: () => fetchOrderDetail(email, orderId),
-    enabled: email !== null,
+    queryKey: [...ordersQueryKey(member?.email ?? null), 'detail', orderId],
+    queryFn: () => getOrderDetail(signedInId(member), orderId),
+    enabled: member !== null,
     ...requeryOptions('detail'),
   })
 
@@ -167,13 +160,13 @@ export function useOrderDetail(orderId: number) {
  * `ordersQueryKey` 밖에 두어 다른 취소가 끝나도 다시 조회하지 않는다.
  */
 export function useCancelResultDetail(orderId: number) {
-  const email = useMemberEmail()
+  const member = useMember()
   const [openingId] = useState(() => uuidv4())
 
   const query = useQuery({
-    queryKey: ['cancelResult', email, orderId, openingId],
-    queryFn: () => fetchOrderDetail(email, orderId),
-    enabled: email !== null,
+    queryKey: ['cancelResult', member?.email ?? null, orderId, openingId],
+    queryFn: () => getOrderDetail(signedInId(member), orderId),
+    enabled: member !== null,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     ...requeryOptions('detail'),
@@ -262,6 +255,7 @@ const cancelFailureOf = (error: unknown) => toCancelFailure(orderFailureOf('canc
  * 품목을 싣지 않아 남은 수량 전부를 취소한다. 한 번에 한 취소만 보낸다.
  * 응답을 못 받았거나 `INTERNAL_ERROR`나 계약에 없는 응답이면 같은 취소 멱등 키로 3초 간격으로 최대 3번 다시 보내고,
  * 그래도 모르면 다음 `cancel`이 그 키를 다시 쓴다. 키를 기기에도 기록해 새로고침한 화면과 다른 탭도 같은 키로 보낸다.
+ * 로그인이 이어지지 않아 실패한 것은 다시 보내지 않고 바로 결과를 모르는 것으로 끝낸다.
  * 오프라인이어도 미루지 않고, 페이지가 사라지면 남은 재시도를 보내지 않는다.
  */
 export function useCancelOrder() {
@@ -277,7 +271,7 @@ export function useCancelOrder() {
       if (!mountedRef.current) throw new RequestAbandonedError()
       try {
         const result = parseOrderCancelResult(
-          await cancelMockOrder(signedIn(sender), orderId, cancelIdempotencyKey),
+          await cancelMockOrder(signedInEmail(sender), orderId, cancelIdempotencyKey),
           orderId,
         )
         if (!result) throw new MalformedResponseError()
@@ -288,7 +282,10 @@ export function useCancelOrder() {
       }
     },
     retry: (failureCount, error) =>
-      mountedRef.current && failureCount < RETRY_LIMIT && cancelFailureOf(error).kind === 'retryable',
+      mountedRef.current &&
+      failureCount < RETRY_LIMIT &&
+      !(error instanceof LoginError) &&
+      cancelFailureOf(error).kind === 'retryable',
     retryDelay: RETRY_DELAY_MS,
     networkMode: 'always',
   })
@@ -318,8 +315,7 @@ export function useCancelOrder() {
       } catch (error) {
         const failure = cancelFailureOf(error)
         if (failure.kind === 'rejected') {
-          // 로그인 필요 응답은 서버가 취소를 따지기 전에 거절한 것이라 키를 남긴다.
-          if (failure.code !== 'UNAUTHORIZED') forgetKey()
+          forgetKey()
           outcome = { kind: 'rejected', code: failure.code }
         } else {
           outcome = { kind: 'unknown' }

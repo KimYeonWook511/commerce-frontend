@@ -5,8 +5,7 @@ import { type CancelOrderOutcome, type CancelRejectedCode } from '../../hooks/us
 import Button from '../ui/Button'
 import { type TrackCancel } from './useShowCancelResult'
 
-/** 로그인 필요 응답은 페이지가 오류 화면으로 넘긴다. */
-const REJECTED_MESSAGES: Record<Exclude<CancelRejectedCode, 'UNAUTHORIZED'>, string> = {
+const REJECTED_MESSAGES: Record<CancelRejectedCode, string> = {
   INVALID_REQUEST: '요청을 처리할 수 없습니다.',
   CANCEL_ITEMS_INVALID: '요청을 처리할 수 없습니다.',
   ORDER_NOT_FOUND: '주문을 찾을 수 없습니다.',
@@ -47,7 +46,7 @@ export default function CancelOrderControl({ orderId, cancel, trackCancel, isSen
     const action = { label: '주문 내역', onClick: () => void navigate('/orders') }
     if (outcome.kind === 'unknown') {
       toast.warning('취소됐는지 확인하지 못했습니다. 주문 내역을 다시 확인해 주세요.', { action })
-    } else if (outcome.code !== 'UNAUTHORIZED') {
+    } else {
       toast.error(REJECTED_MESSAGES[outcome.code], { action })
     }
   }

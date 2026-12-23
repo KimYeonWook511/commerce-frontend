@@ -117,9 +117,9 @@ export interface OrderCancelResult {
   remainingAmount: number
 }
 
+/** 로그인 필요 응답은 `memberRequest.ts`가 `LoginError`로 바꾸므로 여기 없다. */
 export const ORDER_ERROR_CODES = {
   create: [
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'ORDER_IDEMPOTENCY_KEY_CONFLICT',
     'ORDER_IN_PROGRESS',
@@ -128,19 +128,11 @@ export const ORDER_ERROR_CODES = {
     'ORDER_AMOUNT_CHANGED',
     'INTERNAL_ERROR',
   ],
-  inProgress: ['UNAUTHORIZED', 'INTERNAL_ERROR'],
-  abandon: [
-    'UNAUTHORIZED',
-    'INVALID_REQUEST',
-    'ORDER_NOT_FOUND',
-    'ORDER_ALREADY_PAID',
-    'PAYMENT_RESULT_PENDING',
-    'INTERNAL_ERROR',
-  ],
+  inProgress: ['INTERNAL_ERROR'],
+  abandon: ['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'ORDER_ALREADY_PAID', 'PAYMENT_RESULT_PENDING', 'INTERNAL_ERROR'],
   history: ['INVALID_REQUEST', 'INTERNAL_ERROR'],
-  detail: ['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'],
+  detail: ['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'],
   cancel: [
-    'UNAUTHORIZED',
     'FORBIDDEN',
     'INVALID_REQUEST',
     'ORDER_NOT_FOUND',
