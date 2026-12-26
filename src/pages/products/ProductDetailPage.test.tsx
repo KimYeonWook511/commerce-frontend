@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Header from '../../components/layout/Header'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
-import { advance, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
+import { advance, fill, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
 import {
   NO_ANSWER,
   answerWith,
@@ -480,7 +480,7 @@ describe('장바구니 담기', () => {
 
   type Rendered = Awaited<ReturnType<typeof renderRoutes>>
 
-  const goTo = async ({ router }: Rendered, path: string) => {
+  const goTo = async ({ router }: Pick<Rendered, 'router'>, path: string) => {
     await act(async () => {
       await router.navigate(path)
     })
@@ -573,6 +573,24 @@ describe('장바구니 담기', () => {
     expect(sentAdditions()).toHaveLength(1)
     expect(alertText()).toContain(ADDED)
     expect(cartLinesOf(BUYER)).toEqual([{ productId: 1, quantity: 1 }])
+  })
+
+  it('더블클릭의 두 번째 클릭은 첫 담기와 다시 조회가 끝난 뒤에 와도 보내지 않고, 다시 누른 것은 보낸다', async () => {
+    await renderRoutes()
+    const clickNth = async (detail: number) => {
+      fireEvent.click(addButton(), { detail })
+      await advance(0)
+    }
+
+    await clickNth(1)
+    expect(addButton().disabled).toBe(false)
+    await clickNth(2)
+    await advance(60_000)
+    expect(sentAdditions()).toHaveLength(1)
+    expect(alertText()).toContain(ADDED)
+
+    await clickNth(1)
+    expect(sentAdditions()).toHaveLength(2)
   })
 
   it('다시 누르면 앞 결과를 지운다', async () => {
@@ -912,6 +930,149 @@ describe('장바구니 담기', () => {
       expect(alertText()).toContain(ADDED)
       await goTo(rendered, '/products/2')
       expect(alertText()).toBeNull()
+    })
+  })
+
+  describe('로그인이 끝남', () => {
+    const OTHER = 'other@example.com'
+    /** 목록에서 연 상품 상세 */
+    const PRODUCT = { pathname: DETAIL, search: '', hash: '', state: { listSearch: '?page=2' } }
+    const REISSUE_REJECTED = fail(401, 'REFRESH_TOKEN_REJECTED')
+    /** 거부된 재발급을 두 번 더 보내 볼 때까지 */
+    const UNTIL_REJECTED = 2_000
+
+    /** 재발급이 거부되는 로그인으로 담기를 누른다. */
+    const pressWithRejectedLogin = async () => {
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('UNAUTHORIZED'))
+      handleWith('/auth/reissue', async () => REISSUE_REJECTED)
+      await press()
+    }
+
+    const logIn = async (email: string) => {
+      answerWith('/auth/login', loginAnswer(email))
+      fill({ 이메일: email, 비밀번호: 'password' })
+      await pressElement(buttonOf('로그인'))
+    }
+
+    const expectLoginScreen = (app: App, returnTo: object) => {
+      expect(screenOf(app)).toMatchObject({ pathname: '/login', state: { returnTo } })
+      expect(buttonOf('로그인')).toBeTruthy()
+      expect(toast.warning).not.toHaveBeenCalled()
+    }
+
+    const expectNothingShown = (app: App, pathname = DETAIL) => {
+      expect(screenOf(app).pathname).toBe(pathname)
+      expect(alertText()).toBeNull()
+      expect(toast.warning).not.toHaveBeenCalled()
+    }
+
+    it('재발급이 거부되면 로그인 화면이 열리고, 같은 회원으로 로그인하면 돌아오며 다시 누를 때만 담는다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      await advance(UNTIL_REJECTED)
+      expectLoginScreen(app, { ...PRODUCT, memberId: memberIdOf(BUYER) })
+
+      await logIn(BUYER)
+      await advance(60_000)
+      expect(screenOf(app)).toEqual(PRODUCT)
+      expect(alertText()).toBeNull()
+      expect(sentAdditions()).toHaveLength(1)
+      expect(cartLinesOf(BUYER)).toEqual([])
+
+      await press()
+      expect(sentAdditions()).toHaveLength(2)
+      expect(alertText()).toContain(ADDED)
+    })
+
+    it('로그인 화면에서 다른 회원으로 로그인하면 그 상품 상세로 돌아오지 않는다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      await advance(UNTIL_REJECTED)
+
+      await logIn(OTHER)
+
+      expect(screenOf(app).pathname).toBe('/')
+      expect(sentAdditions()).toHaveLength(1)
+    })
+
+    it('로그인하지 않고 누르면 돌아갈 화면에 회원 번호를 싣지 않고, 담기를 보내지 않는다', async () => {
+      signOut()
+      const app = await openApp(PRODUCT)
+
+      await press()
+
+      expect(screenOf(app)).toMatchObject({ pathname: '/login', state: { returnTo: PRODUCT } })
+      expect(screenOf(app).state).not.toHaveProperty('returnTo.memberId')
+      expect(sentAdditions()).toHaveLength(0)
+    })
+
+    it('재발급을 기다리는 동안 다른 회원으로 바뀌면 화면을 옮기지 않고, 앞 회원의 결과를 보이지 않으며 다시 보내지 않는다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      act(() => signIn(OTHER))
+      await advance(60_000)
+
+      expectNothingShown(app)
+      expect(sentAdditions()).toHaveLength(1)
+      expect(cartLinesOf(OTHER)).toEqual([])
+      expect(addButton().disabled).toBe(false)
+    })
+
+    it.each<[string, Answer | Handler | undefined]>([
+      ['성공', undefined],
+      ['거부', cartErrorAnswer('CART_FULL')],
+      ['결과를 모름', disconnect],
+    ])('답을 기다리는 동안 다른 회원으로 바뀌거나 로그아웃하면 결과(%s)를 보이지 않고 화면도 옮기지 않는다', async (_, answer) => {
+      const app = await openApp(PRODUCT)
+      for (const changeMember of [signOut, () => signIn(OTHER)]) {
+        act(() => signIn(BUYER))
+        await advance(0)
+        const release = holdNext(ADD_CART_ITEM)
+        await press()
+        act(changeMember)
+
+        await release(answer)
+        await advance(60_000)
+
+        expectNothingShown(app)
+      }
+      expect(sentAdditions()).toHaveLength(2)
+    })
+
+    it('로그인 필요 응답이 오기 전에 로그아웃했으면 로그인 화면이 열린다', async () => {
+      const app = await openApp(PRODUCT)
+      const release = holdNext(ADD_CART_ITEM)
+      await press()
+      act(signOut)
+      expectNothingShown(app)
+
+      await release(cartErrorAnswer('UNAUTHORIZED'))
+
+      expectLoginScreen(app, { ...PRODUCT, memberId: memberIdOf(BUYER) })
+      expect(sentAdditions()).toHaveLength(1)
+    })
+
+    it('재발급을 기다리는 동안 로그아웃해 담기가 나가지 못했으면 로그인 화면이 열린다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      act(signOut)
+      await advance(UNTIL_REJECTED)
+
+      expectLoginScreen(app, { ...PRODUCT, memberId: memberIdOf(BUYER) })
+      expect(sentAdditions()).toHaveLength(1)
+    })
+
+    it.each([
+      ['목록', '/'],
+      ['다른 상품의 상세', '/products/2'],
+    ])('재발급이 거부되기 전에 %s로 옮겼으면 로그인 화면으로 가지 않는다', async (_, path) => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      await goTo(app, path)
+      await advance(UNTIL_REJECTED)
+
+      expect(screen.getByRole('link', { name: '로그인' })).toBeTruthy()
+      expectNothingShown(app, path)
     })
   })
 
