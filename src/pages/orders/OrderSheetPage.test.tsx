@@ -4,7 +4,6 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type PaymentStartRequest } from '../../api/payments'
-import { fillMockCart, resetMockCarts } from '../../mocks/cart'
 import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
@@ -23,6 +22,7 @@ import {
 } from '../../test/app'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
 import { historyOf } from '../../test/history'
+import { fillCart, runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import {
   ABANDON_ORDER,
@@ -238,7 +238,7 @@ const createThenLose: Handler = async (request) => {
 
 beforeEach(() => {
   resetMockProducts()
-  resetMockCarts()
+  runCartServer()
   resetTossSdk()
   vi.useFakeTimers()
   localStorage.clear()
@@ -1760,7 +1760,7 @@ describe('상품 상세에서 연 주문서', () => {
 describe('장바구니에서 연 주문서', () => {
   it('새로고침·뒤로 가기·앞으로 가기로 돌아와도 주문 경로 CART와 새 주문 멱등 키로 보낸다', async () => {
     handleWith(CREATE_ORDER, async () => orderErrorAnswer('ORDER_OUT_OF_STOCK'))
-    fillMockCart(BUYER, [{ productId: 1, quantity: 2 }])
+    fillCart(BUYER, [{ productId: 1, quantity: 2 }])
     const app = await openApp('/cart')
     await press(button('주문하기'))
     await press(button('결제하기'))

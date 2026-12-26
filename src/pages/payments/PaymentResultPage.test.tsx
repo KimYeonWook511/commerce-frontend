@@ -11,6 +11,7 @@ import { routes } from '../../router'
 import { alertText, fill, goBack, openApp, press, refresh, restoreFromCache, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler } from '../../test/authServer'
 import { historyOf } from '../../test/history'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, signIn } from '../../test/member'
 import {
   APPROVE_PAYMENT,
@@ -238,6 +239,7 @@ const searchOf = (router: Router) => new URLSearchParams(router.state.location.s
 
 beforeEach(() => {
   resetMockProducts()
+  runCartServer()
   resetTossSdk()
   vi.useFakeTimers()
   localStorage.clear()

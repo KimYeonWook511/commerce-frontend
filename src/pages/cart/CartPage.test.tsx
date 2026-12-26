@@ -2,48 +2,41 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import { focusManager, notifyManager } from '@tanstack/react-query'
 import { useLocation, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CartError, type Cart, type CartItemChange, type CartItemCount } from '../../api/cart'
 import Header from '../../components/layout/Header'
-import {
-  changeMockCartItemQuantity,
-  fillMockCart,
-  getMockCart,
-  removeMockCartItems,
-  resetMockCarts,
-  type MockCartLine,
-} from '../../mocks/cart'
 import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
+import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler } from '../../test/authServer'
+import {
+  CHANGE_CART_ITEM_QUANTITY,
+  GET_CART,
+  REMOVE_CART_ITEMS,
+  cartAnswer,
+  cartErrorAnswer,
+  cartInServer,
+  cartOf,
+  cartRequests,
+  changedCartItemAnswer,
+  fillCart,
+  holdNext,
+  removedCartItemsAnswer,
+  runCartServer,
+  sentQuantityChanges,
+  sentRemovals,
+  type CartLine,
+} from '../../test/cart'
 import { memberIdOf, signIn } from '../../test/member'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CartPage from './CartPage'
 
-const actualMocks = vi.hoisted(() => ({
-  getCart: null as null | typeof import('../../mocks/cart')['getMockCart'],
-}))
-
-vi.mock('../../mocks/cart', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/cart')>()
-  actualMocks.getCart = actual.getMockCart
-  return {
-    ...actual,
-    getMockCart: vi.fn(actual.getMockCart),
-    changeMockCartItemQuantity: vi.fn(actual.changeMockCartItemQuantity),
-    removeMockCartItems: vi.fn(actual.removeMockCartItems),
-  }
-})
-
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
-const getCart = vi.mocked(getMockCart)
-const changeQuantity = vi.mocked(changeMockCartItemQuantity)
-const removeItems = vi.mocked(removeMockCartItems)
-
 const BUYER = 'buyer@example.com'
 const OTHER_BUYER = 'other@example.com'
-const LOST = () => new Error('응답을 받지 못했습니다')
+
+const REISSUE = '/auth/reissue'
+const UNAUTHORIZED = cartErrorAnswer('UNAUTHORIZED')
 
 const SHIRT = '오버핏 코튼 티셔츠'
 const KNIT = '울 블렌드 크루넥 니트'
@@ -59,27 +52,6 @@ const advance = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
   })
-
-/** 테스트가 답할 때를 정하는 응답이다. */
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
-/** 다음 조회의 답을 붙잡는다. 놓으면 그때의 장바구니로 답한다. */
-const holdNextCart = () => {
-  const held = deferred<void>()
-  getCart.mockImplementationOnce(async (email) => {
-    await held.promise
-    return actualMocks.getCart!(email)
-  })
-  return held
-}
 
 /** 주문서가 받은 방문 기록의 state를 그대로 보인다. */
 function OrderSheet() {
@@ -157,17 +129,23 @@ const expectOpen = () => {
   expect(selectOf(SHIRT).disabled).toBe(false)
 }
 
+/** console에 남긴 것 전부에 토큰과 이메일이 없다. 오류는 눈에 보이지 않는 항목까지 펼친다. */
+const expectNoSecrets = (logged: unknown[][]) => {
+  const text = logged
+    .flat()
+    .map((value) => (value instanceof Error ? `${value.stack} ${JSON.stringify(value, Object.getOwnPropertyNames(value))}` : String(value)))
+    .join('\n')
+  expect(text).not.toMatch(/access-token|Bearer|@example\.com/)
+}
+
 const sheetState = () => JSON.parse(screen.getByRole('status').textContent ?? 'null')
 
-const fill = (...lines: MockCartLine[]) => fillMockCart(BUYER, lines)
+const fill = (...lines: CartLine[]) => fillCart(BUYER, lines)
 
 beforeEach(() => {
   vi.useFakeTimers()
-  getCart.mockReset()
-  changeQuantity.mockReset()
-  removeItems.mockReset()
   resetMockProducts()
-  resetMockCarts()
+  runCartServer()
   signIn(BUYER)
   fill({ productId: 1, quantity: 2 }, { productId: 2, quantity: 1 })
 })
@@ -222,11 +200,32 @@ describe('상품 보이기', () => {
     expect(total()).toBe('69,000원')
   })
 
+  it('다시 조회하면 새로 받은 가격과 줄 금액, 합계로 바뀐다', async () => {
+    await renderCart()
+    changeMockProduct(1, { price: 31000 })
+
+    await returnToTab()
+
+    const row = within(rowOf(SHIRT))
+    expect(row.getByText('31,000원')).toBeTruthy()
+    expect(row.getByText('62,000원')).toBeTruthy()
+    expect(total()).toBe('151,000원')
+  })
+
+  it('가격과 수량을 곱한 것과 다른 줄 금액이 와도 받은 값을 보이고 그 값을 합계에 더한다', async () => {
+    const cart = cartOf(BUYER)
+    answerWith(GET_CART, cartAnswer({ ...cart, items: cart.items.map((item) => ({ ...item, lineAmount: 1000 })) }))
+    await renderCart()
+
+    expect(within(rowOf(SHIRT)).getByText('1,000원')).toBeTruthy()
+    expect(total()).toBe('2,000원')
+  })
+
   it('사진 주소가 없으면 사진 없이 보인다', async () => {
     addMockProduct({ ...findMockProduct(1)!, productId: 90, name: '사진 없는 상품' })
     fill({ productId: 90, quantity: 1 })
-    const cart = await actualMocks.getCart!(BUYER)
-    getCart.mockResolvedValue({ ...cart, items: cart.items.map((item) => ({ ...item, imageUrl: null })) } as Cart)
+    const cart = cartOf(BUYER)
+    answerWith(GET_CART, cartAnswer({ ...cart, items: cart.items.map((item) => ({ ...item, imageUrl: null })) }))
     await renderCart()
 
     expect(rowOf('사진 없는 상품').querySelector('img')).toBeNull()
@@ -245,7 +244,7 @@ describe('상품 보이기', () => {
   })
 
   it('비었으면 비었다는 안내와 상품 목록 링크를 보인다', async () => {
-    resetMockCarts()
+    fill()
     await renderCart()
 
     expect(screen.getByText(EMPTY)).toBeTruthy()
@@ -344,13 +343,13 @@ describe('조회', () => {
   it('화면을 연 뒤의 조회가 끝나기 전에는 앞 화면이 받은 장바구니를 보이지 않는다', async () => {
     const rendered = await renderCart('/')
     expect(headerLabel()).toBe('장바구니, 상품 2개')
-    const held = holdNextCart()
+    const release = holdNext(GET_CART)
 
     await goTo(rendered, '/cart')
     expect(isLoading()).toBe(true)
     expect(screen.queryByText(SHIRT)).toBeNull()
 
-    held.resolve()
+    release()
     await advance(0)
     expect(isLoading()).toBe(false)
     expect(screen.getByText(SHIRT)).toBeTruthy()
@@ -367,31 +366,50 @@ describe('조회', () => {
     expect(headerLabel()).toBe('장바구니, 상품 1개')
   })
 
-  it('실패하면 3초 간격으로 3번 다시 부른 뒤 다시 불러오기와 상품 목록 링크를 보이고, 다시 불러오면 장바구니가 보인다', async () => {
-    getCart.mockRejectedValue(LOST())
+  it.each<[string, Answer | Handler, number]>([
+    ['연결이 끊겨', disconnect, 9_000],
+    ['10초 안에 응답이 없어', NO_ANSWER, 49_000],
+    ['INTERNAL_ERROR를 받아', cartErrorAnswer('INTERNAL_ERROR'), 9_000],
+  ])('%s 실패하면 3초 간격으로 3번 다시 부른 뒤 다시 불러오기와 상품 목록 링크를 보이고, 다시 불러오면 장바구니가 보인다', async (_, answer, untilGivenUp) => {
+    handleWith(GET_CART, typeof answer === 'function' ? answer : async () => answer)
     await renderCart()
-    await advance(8_999)
+    await advance(untilGivenUp - 1)
     expect(isLoading()).toBe(true)
 
     await advance(1)
-    expect(getCart).toHaveBeenCalledTimes(4)
+    expect(cartRequests()).toHaveLength(4)
     expect(screen.getByText(FAILED)).toBeTruthy()
     expect(screen.getByRole('link', { name: '상품 목록' }).getAttribute('href')).toBe('/')
     expect(screen.queryByRole('button', { name: '주문하기' })).toBeNull()
 
-    getCart.mockReset()
-    const held = holdNextCart()
+    handleWith(GET_CART, cartInServer)
+    const release = holdNext(GET_CART)
     await click(button('다시 불러오기'))
     expect(isLoading()).toBe(true)
-    held.resolve()
+    release()
     await advance(0)
+    expect(screen.getByText(SHIRT)).toBeTruthy()
+  })
+
+  it('로그인 필요 응답을 받고 재발급의 답을 받지 못하면 조회를 다시 부르지 않고 불러오지 못했다고 보이며, 다시 불러올 수 있다', async () => {
+    handleWith(GET_CART, async () => UNAUTHORIZED)
+    handleWith(REISSUE, async () => NO_ANSWER)
+    await renderCart()
+    await advance(120_000)
+
+    expect(cartRequests()).toHaveLength(1)
+    expect(screen.getByText(FAILED)).toBeTruthy()
+    expect(screen.getByRole('link', { name: '상품 목록' }).getAttribute('href')).toBe('/')
+
+    handleWith(GET_CART, cartInServer)
+    await click(button('다시 불러오기'))
     expect(screen.getByText(SHIRT)).toBeTruthy()
   })
 
   it('보이던 장바구니의 다시 조회가 실패하면 앞서 받은 장바구니를 치우고, 다시 불러오면 푼 상품이 풀린 채다', async () => {
     await renderCart()
     await click(selectOf(KNIT))
-    getCart.mockRejectedValue(LOST())
+    handleWith(GET_CART, disconnect)
 
     await returnToTab()
     await advance(9_000)
@@ -399,38 +417,39 @@ describe('조회', () => {
     expect(screen.queryByText(SHIRT)).toBeNull()
     expect(headerLabel()).toBe('장바구니, 상품 2개')
 
-    getCart.mockReset()
+    handleWith(GET_CART, cartInServer)
     await click(button('다시 불러오기'))
     expect(selectOf(SHIRT).checked).toBe(true)
     expect(selectOf(KNIT).checked).toBe(false)
   })
 
-  it.each([
-    ['계약에 없는 code', () => Promise.reject(new CartError('CART_FULL'))],
-    ['로그인 필요 응답', () => Promise.reject(new CartError('UNAUTHORIZED'))],
-    ['모양이 어긋난 응답', () => Promise.resolve({ items: [] } as unknown as Cart)],
+  it.each<[string, () => Answer]>([
+    ['계약에 없는 code', () => cartErrorAnswer('CART_FULL')],
+    ['모양이 어긋난 응답', () => cartAnswer({ items: [] })],
     [
       '모르는 살 수 있는지 값',
-      async () => {
-        const cart = await actualMocks.getCart!(BUYER)
-        return { ...cart, items: cart.items.map((item) => ({ ...item, availability: 'RESERVED' })) } as unknown as Cart
+      () => {
+        const cart = cartOf(BUYER)
+        return cartAnswer({ ...cart, items: cart.items.map((item) => ({ ...item, availability: 'RESERVED' })) })
       },
     ],
-  ])('조회가 %s이면 오류 화면과 홈 링크를 보이고 console에 남긴다', async (_, respond) => {
+  ])('조회가 %s이면 오류 화면과 홈 링크를 보이고 console에 토큰과 이메일 없이 남긴다', async (_, answerOf) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    getCart.mockImplementation(respond)
+    const answer = answerOf()
+    handleWith(GET_CART, async () => answer)
     await renderCart()
 
     expect(screen.getByText('문제가 생겼습니다')).toBeTruthy()
     expect(screen.getByRole('link', { name: '홈으로 가기' }).getAttribute('href')).toBe('/')
-    expect(getCart).toHaveBeenCalledTimes(1)
+    expect(cartRequests()).toHaveLength(1)
     expect(consoleError).toHaveBeenCalled()
+    expectNoSecrets(consoleError.mock.calls)
   })
 
   it('앞 화면에서 계약에 없는 값을 받았어도 화면을 연 뒤의 조회가 정상이면 장바구니를 보인다', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const rendered = await renderCart('/')
-    getCart.mockRejectedValueOnce(new CartError('CART_FULL'))
+    answerWith(GET_CART, cartErrorAnswer('CART_FULL'))
     await returnToTab()
     expect(headerLabel()).toBe('장바구니, 상품 2개')
 
@@ -445,25 +464,49 @@ describe('수량 변경', () => {
     await renderCart()
 
     await click(increase(SHIRT))
-    expect(changeQuantity).toHaveBeenLastCalledWith(BUYER, 1, { quantity: 3 })
+    expect(sentQuantityChanges().at(-1)).toEqual([1, { quantity: 3 }])
     expect(quantityOf(SHIRT)).toBe('3')
     expect(within(rowOf(SHIRT)).getByText('87,000원')).toBeTruthy()
     expect(total()).toBe('176,000원')
 
     await click(decrease(SHIRT))
-    expect(changeQuantity).toHaveBeenLastCalledWith(BUYER, 1, { quantity: 2 })
+    expect(sentQuantityChanges().at(-1)).toEqual([1, { quantity: 2 }])
     expect(quantityOf(SHIRT)).toBe('2')
+    expect(alertText()).toBeNull()
+  })
+
+  it.each([
+    ['재고 부족', { stockQuantity: 1 }],
+    ['품절', { status: 'SOLD_OUT' }],
+    ['판매 종료', { status: 'STOPPED' }],
+  ])('살 수 없는 상품(%s)의 수량도 바꿀 수 있다', async (_, change) => {
+    changeMockProduct(1, change)
+    await renderCart()
+
+    await click(increase(SHIRT))
+
+    expect(sentQuantityChanges()).toEqual([[1, { quantity: 3 }]])
+    expect(quantityOf(SHIRT)).toBe('3')
+    expect(alertText()).toBeNull()
+  })
+
+  it('응답의 장바구니 상품 수가 0이면 성공으로 보고 헤더에 0을 보였다가 다시 조회한 수로 바꾼다', async () => {
+    await renderCart()
+    answerWith(CHANGE_CART_ITEM_QUANTITY, changedCartItemAnswer({ productId: 1, quantity: 3, itemCount: 0 }))
+    const release = holdNext(GET_CART)
+
+    await click(increase(SHIRT))
+    expect(headerLabel()).toBe('장바구니, 상품 0개')
+
+    release()
+    await advance(0)
+    expect(headerLabel()).toBe('장바구니, 상품 2개')
     expect(alertText()).toBeNull()
   })
 
   it('응답과 이어서 하는 조회가 끝날 때까지 막히고, 그동안 다른 화면에 갔다 돌아와도 막혀 있으며, 끝나면 바뀐 수량으로 주문한다', async () => {
     const rendered = await renderCart()
-    const response = deferred<void>()
-    const actualChange = changeQuantity.getMockImplementation()!
-    changeQuantity.mockImplementationOnce(async (...args) => {
-      await response.promise
-      return actualChange(...args)
-    })
+    const release = holdNext(CHANGE_CART_ITEM_QUANTITY)
 
     await click(increase(SHIRT))
     expectBlocked()
@@ -472,13 +515,13 @@ describe('수량 변경', () => {
     expect(quantityOf(SHIRT)).toBe('2')
     expectBlocked()
 
-    getCart.mockRejectedValueOnce(LOST())
-    response.resolve()
+    answerWith(GET_CART, disconnect)
+    release()
     await advance(0)
     expect(quantityOf(SHIRT)).toBe('2')
     expectBlocked()
 
-    getCart.mockRejectedValueOnce(LOST())
+    answerWith(GET_CART, disconnect)
     await advance(3_000)
     await goTo(rendered, '/')
     await goTo(rendered, '/cart')
@@ -492,19 +535,19 @@ describe('수량 변경', () => {
       { productId: 2, quantity: 1 },
       { productId: 1, quantity: 3 },
     ])
-    expect(changeQuantity).toHaveBeenCalledTimes(1)
+    expect(sentQuantityChanges()).toHaveLength(1)
   })
 
   it('이어서 하는 조회가 끝나기 전에 헤더의 수는 응답의 수이고, 막힌 채 앞서 받은 목록이 보인다', async () => {
     await renderCart()
-    const held = holdNextCart()
+    const release = holdNext(GET_CART)
 
     await click(remove(KNIT))
     expect(headerLabel()).toBe('장바구니, 상품 1개')
     expect(screen.getByText(KNIT)).toBeTruthy()
     expectBlocked()
 
-    held.resolve()
+    release()
     await advance(0)
     expect(screen.queryByText(KNIT)).toBeNull()
     expectOpen()
@@ -521,8 +564,8 @@ describe('수량 변경', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
 
-    expect(changeQuantity).toHaveBeenCalledTimes(1)
-    expect(removeItems).not.toHaveBeenCalled()
+    expect(sentQuantityChanges()).toHaveLength(1)
+    expect(sentRemovals()).toHaveLength(0)
     expect(quantityOf(SHIRT)).toBe('3')
   })
 
@@ -531,12 +574,12 @@ describe('수량 변경', () => {
     ['CART_QUANTITY_OUT_OF_RANGE', '한 상품은 1개에서 99개까지 담을 수 있습니다.'],
   ])('%s를 받으면 이유와 다시 조회한 장바구니를 보이고, 다음에 누르면 안내를 지운다', async (code, message) => {
     await renderCart()
-    changeQuantity.mockRejectedValueOnce(new CartError(code))
+    answerWith(CHANGE_CART_ITEM_QUANTITY, cartErrorAnswer(code))
 
     await click(increase(SHIRT))
     expect(alertText()).toBe(message)
     expect(quantityOf(SHIRT)).toBe('2')
-    expect(getCart).toHaveBeenCalledTimes(2)
+    expect(cartRequests()).toHaveLength(2)
 
     await click(increase(SHIRT))
     expect(alertText()).toBeNull()
@@ -546,6 +589,7 @@ describe('수량 변경', () => {
   it('밖에서 지워진 상품이면 장바구니에 없는 상품이라는 안내와 그 상품이 없는 장바구니를 보인다', async () => {
     await renderCart()
     fill({ productId: 2, quantity: 1 })
+    answerWith(CHANGE_CART_ITEM_QUANTITY, cartErrorAnswer('CART_ITEM_NOT_FOUND'))
 
     await click(increase(SHIRT))
 
@@ -556,7 +600,8 @@ describe('수량 변경', () => {
 
   it('안내가 있을 때 장바구니가 비었으면 비었다는 안내와 함께 보인다', async () => {
     await renderCart()
-    resetMockCarts()
+    fill()
+    answerWith(CHANGE_CART_ITEM_QUANTITY, cartErrorAnswer('CART_ITEM_NOT_FOUND'))
 
     await click(increase(SHIRT))
 
@@ -571,7 +616,7 @@ describe('삭제', () => {
 
     await click(remove(SHIRT))
 
-    expect(removeItems).toHaveBeenCalledExactlyOnceWith(BUYER, [1])
+    expect(sentRemovals()).toEqual([[1]])
     expect(screen.queryByText(SHIRT)).toBeNull()
     expect(headerLabel()).toBe('장바구니, 상품 1개')
   })
@@ -585,11 +630,11 @@ describe('삭제', () => {
     expect(within(confirmation()!).getByText('상품 2개를 장바구니에서 지울까요?')).toBeTruthy()
     await click(button('돌아가기'))
     expect(confirmation()).toBeNull()
-    expect(removeItems).not.toHaveBeenCalled()
+    expect(sentRemovals()).toHaveLength(0)
 
     await click(button('고른 상품 삭제'))
     await click(button('지우기'))
-    expect(removeItems).toHaveBeenCalledExactlyOnceWith(BUYER, [3, 1])
+    expect(sentRemovals()).toEqual([[3, 1]])
     expect(confirmation()).toBeNull()
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
     expect(screen.getByText(KNIT)).toBeTruthy()
@@ -603,7 +648,7 @@ describe('삭제', () => {
     expect(screen.getByText('상품 2개를 장바구니에서 지울까요?')).toBeTruthy()
     await click(button('지우기'))
 
-    expect(removeItems).toHaveBeenCalledExactlyOnceWith(BUYER, [2, 1])
+    expect(sentRemovals()).toEqual([[2, 1]])
     expect(screen.getByText(EMPTY)).toBeTruthy()
   })
 
@@ -617,7 +662,7 @@ describe('삭제', () => {
 
     await click(button('지우기'))
 
-    expect(removeItems).toHaveBeenCalledExactlyOnceWith(BUYER, [2, 1])
+    expect(sentRemovals()).toEqual([[2, 1]])
     expect(screen.getByText(DENIM)).toBeTruthy()
     expect(screen.queryByText(SHIRT)).toBeNull()
   })
@@ -635,7 +680,7 @@ describe('삭제', () => {
     await click(target())
 
     expect(confirmation()).toBeNull()
-    expect(removeItems.mock.calls.some(([, productIds]) => productIds.length > 1)).toBe(false)
+    expect(sentRemovals().some((productIds) => productIds.length > 1)).toBe(false)
   })
 
   it('지우기와 상품 하나의 삭제는 연달아 눌러도 한 번만 나간다', async () => {
@@ -648,11 +693,11 @@ describe('삭제', () => {
       })
 
     await pressTwice(remove(SHIRT))
-    expect(removeItems).toHaveBeenCalledTimes(1)
+    expect(sentRemovals()).toHaveLength(1)
 
     await click(button('비우기'))
     await pressTwice(button('지우기'))
-    expect(removeItems).toHaveBeenCalledTimes(2)
+    expect(sentRemovals()).toHaveLength(2)
   })
 
   describe('더블클릭의 두 번째 클릭', () => {
@@ -668,7 +713,7 @@ describe('삭제', () => {
 
       await secondClick(button('지우기'))
 
-      expect(removeItems).not.toHaveBeenCalled()
+      expect(sentRemovals()).toHaveLength(0)
       expect(confirmation()).toBeTruthy()
     })
 
@@ -678,14 +723,14 @@ describe('삭제', () => {
 
       await secondClick(remove(SHIRT))
 
-      expect(removeItems).toHaveBeenCalledExactlyOnceWith(BUYER, [2])
+      expect(sentRemovals()).toEqual([[2]])
       expect(screen.getByText(SHIRT)).toBeTruthy()
     })
   })
 
   it('INVALID_REQUEST를 받으면 요청이 잘못됐다고 보이고 장바구니는 그대로다', async () => {
     await renderCart()
-    removeItems.mockRejectedValueOnce(new CartError('INVALID_REQUEST'))
+    answerWith(REMOVE_CART_ITEMS, cartErrorAnswer('INVALID_REQUEST'))
 
     await click(remove(SHIRT))
 
@@ -696,16 +741,16 @@ describe('삭제', () => {
 
 describe('수량 변경·삭제의 결과를 모름', () => {
   const CASES = [
-    { name: '수량 변경', mock: changeQuantity, target: () => increase(SHIRT), message: CHANGE_UNKNOWN },
-    { name: '삭제', mock: removeItems, target: () => remove(SHIRT), message: REMOVE_UNKNOWN },
+    { name: '수량 변경', path: CHANGE_CART_ITEM_QUANTITY, sent: sentQuantityChanges, target: () => increase(SHIRT), message: CHANGE_UNKNOWN },
+    { name: '삭제', path: REMOVE_CART_ITEMS, sent: sentRemovals, target: () => remove(SHIRT), message: REMOVE_UNKNOWN },
   ]
 
-  it.each(CASES)('$name의 응답이 끊기면 다시 보내지 않고 다시 조회한 장바구니와 안내를 보이며 다시 누를 수 있다', async ({ mock, target, message }) => {
+  it.each(CASES)('$name의 응답이 끊기면 다시 보내지 않고 다시 조회한 장바구니와 안내를 보이며 다시 누를 수 있다', async ({ path, sent, target, message }) => {
     await renderCart()
     // 서버는 처리했지만 응답이 끊겼다.
-    mock.mockImplementationOnce(async () => {
+    answerWith(path, async (request) => {
       fill({ productId: 1, quantity: 7 })
-      throw LOST()
+      return disconnect(request)
     })
 
     await click(target())
@@ -714,70 +759,94 @@ describe('수량 변경·삭제의 결과를 모름', () => {
     expectOpen()
 
     await advance(60_000)
-    expect(mock).toHaveBeenCalledTimes(1)
+    expect(sent()).toHaveLength(1)
     await click(target())
-    expect(mock).toHaveBeenCalledTimes(2)
+    expect(sent()).toHaveLength(2)
     expect(alertText()).toBeNull()
   })
 
-  it.each(CASES)('$name의 응답이 끊기고 다시 조회도 실패하면 불러오지 못했다는 안내를 보인다', async ({ mock, target }) => {
+  it.each(
+    CASES.flatMap((testCase) => [
+      { ...testCase, response: '10초 동안 응답을 받지 못하면', answer: NO_ANSWER as Answer, waitMs: 10_000 },
+      { ...testCase, response: 'INTERNAL_ERROR를 받으면', answer: cartErrorAnswer('INTERNAL_ERROR'), waitMs: 0 },
+    ]),
+  )('$name이 $response 다시 보내지 않고 다시 조회한 장바구니와 안내를 보인다', async ({ path, sent, target, message, answer, waitMs }) => {
     await renderCart()
-    mock.mockRejectedValueOnce(LOST())
-    getCart.mockRejectedValue(LOST())
+    answerWith(path, answer)
+    fill({ productId: 1, quantity: 7 })
+
+    await click(target())
+    await advance(waitMs)
+    expect(alertText()).toBe(message)
+    expect(quantityOf(SHIRT)).toBe('7')
+    expectOpen()
+
+    await advance(60_000)
+    expect(sent()).toHaveLength(1)
+  })
+
+  it.each(CASES)('$name이 로그인 필요 응답을 받고 재발급의 답을 받지 못하면 다시 보내지 않고 안내를 보이며 다시 누를 수 있다', async ({ path, sent, target, message }) => {
+    await renderCart()
+    answerWith(path, UNAUTHORIZED)
+    handleWith(REISSUE, async () => NO_ANSWER)
+
+    await click(target())
+    await advance(120_000)
+
+    expect(alertText()).toBe(message)
+    expect(quantityOf(SHIRT)).toBe('2')
+    expectOpen()
+    expect(sent()).toHaveLength(1)
+  })
+
+  it.each(CASES)('$name의 응답이 끊기고 다시 조회도 실패하면 불러오지 못했다는 안내를 보인다', async ({ path, sent, target }) => {
+    await renderCart()
+    answerWith(path, disconnect)
+    handleWith(GET_CART, disconnect)
 
     await click(target())
     await advance(9_000)
 
     expect(screen.getByText(FAILED)).toBeTruthy()
     expect(button('다시 불러오기').disabled).toBe(false)
-    expect(mock).toHaveBeenCalledTimes(1)
+    expect(sent()).toHaveLength(1)
   })
 
   it.each(
     CASES.flatMap((testCase) => [
-      { ...testCase, response: '계약에 없는 code', respond: () => Promise.reject(new CartError('CART_FULL')) },
+      { ...testCase, response: '계약에 없는 code', answer: cartErrorAnswer('CART_FULL') },
       {
         ...testCase,
         response: '모양이 어긋난 응답',
-        respond: () => Promise.resolve({ itemCount: '2' } as unknown as CartItemChange & CartItemCount),
+        answer: removedCartItemsAnswer({ itemCount: '2' }),
       },
     ]),
-  )('$name이 $response를 받으면 결과를 모를 때와 같고 console에 남긴다', async ({ mock, target, message, respond }) => {
+  )('$name이 $response를 받으면 결과를 모를 때와 같고 console에 토큰과 이메일 없이 남긴다', async ({ path, sent, target, message, answer }) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     await renderCart()
-    mock.mockImplementationOnce(respond)
+    answerWith(path, answer)
 
     await click(target())
 
     expect(alertText()).toBe(message)
     expect(quantityOf(SHIRT)).toBe('2')
     expectOpen()
-    expect(mock).toHaveBeenCalledTimes(1)
-    expect(getCart).toHaveBeenCalledTimes(2)
+    expect(sent()).toHaveLength(1)
+    expect(cartRequests()).toHaveLength(2)
     expect(consoleError).toHaveBeenCalledTimes(1)
-  })
-
-  it.each(CASES)('$name이 로그인 필요 응답을 받으면 오류 화면을 보인다', async ({ mock, target }) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    await renderCart()
-    mock.mockRejectedValueOnce(new CartError('UNAUTHORIZED'))
-
-    await click(target())
-
-    expect(screen.getByText('문제가 생겼습니다')).toBeTruthy()
-    expect(mock).toHaveBeenCalledTimes(1)
+    expectNoSecrets(consoleError.mock.calls)
   })
 })
 
 describe('회원이 바뀜', () => {
   it('앞 회원의 장바구니, 고른 상태, 안내를 보이지 않는다', async () => {
-    fillMockCart(OTHER_BUYER, [
+    fillCart(OTHER_BUYER, [
       { productId: 2, quantity: 1 },
       { productId: 3, quantity: 1 },
     ])
     await renderCart()
     await click(selectOf(KNIT))
-    changeQuantity.mockRejectedValueOnce(LOST())
+    answerWith(CHANGE_CART_ITEM_QUANTITY, disconnect)
     await click(increase(SHIRT))
     expect(alertText()).toBe(CHANGE_UNKNOWN)
 

@@ -1,7 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addMockCartItem, resetMockCarts } from '../../mocks/cart'
 import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import {
@@ -18,13 +17,9 @@ import {
   valueOf,
 } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import { runCartServer, sentAdditions } from '../../test/cart'
 import { answerAsMember, loginAnswer, signIn, signOut } from '../../test/member'
 import { answerMockProducts, answerProductList } from '../../test/products'
-
-vi.mock('../../mocks/cart', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/cart')>()
-  return { ...actual, addMockCartItem: vi.fn(actual.addMockCartItem) }
-})
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -57,9 +52,8 @@ const user = () => useAuthStore.getState().user
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  vi.mocked(addMockCartItem).mockClear()
   resetMockProducts()
-  resetMockCarts()
+  runCartServer()
   signOut()
   answerAsMember()
   answerProductList()
@@ -220,7 +214,7 @@ describe('돌아갈 화면', () => {
     await advance(60_000)
 
     expect(screenOf(app)).toEqual(PRODUCT)
-    expect(addMockCartItem).not.toHaveBeenCalled()
+    expect(sentAdditions()).toHaveLength(0)
   })
 
   it('로그인하면 로그인 화면이 방문 기록에 남지 않는다', async () => {

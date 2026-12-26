@@ -1,9 +1,9 @@
 import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetMockCarts } from '../../mocks/cart'
 import { resetMockProducts } from '../../mocks/products'
 import { advance, button, openApp, screenOf } from '../../test/app'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, memberIdOf, signIn, signOut } from '../../test/member'
 import { answerOrderDetail, answerOrderHistory, historyDetailOf } from '../../test/orders'
 import { answerMockProducts } from '../../test/products'
@@ -22,7 +22,7 @@ const change = async (login: () => void) => {
 beforeEach(() => {
   vi.useFakeTimers()
   resetMockProducts()
-  resetMockCarts()
+  runCartServer()
   signIn(BUYER)
   answerAsMember()
   answerOrderHistory()

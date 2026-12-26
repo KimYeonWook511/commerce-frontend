@@ -9,6 +9,7 @@ import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
 import { loggedText } from '../../test/app'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, signIn, signOut } from '../../test/member'
 import {
   CANCEL_ORDER,
@@ -158,6 +159,7 @@ const addPaidBoots = () => placePaidOrder(BUYER, [{ productId: 8, quantity: 1 }]
 beforeEach(() => {
   localStorage.clear()
   resetMockProducts()
+  runCartServer()
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()
   vi.mocked(toast.warning).mockReset()

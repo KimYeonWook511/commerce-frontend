@@ -2,11 +2,11 @@ import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fillMockCart, resetMockCarts } from '../../mocks/cart'
 import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { advance, button, openApp, press, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import { fillCart, runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import { answerOrderHistory, historyEntryOf } from '../../test/orders'
 import { answerMockProducts, answerProductList } from '../../test/products'
@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   requestLock.mockClear()
   resetMockProducts()
-  resetMockCarts()
+  runCartServer()
   localStorage.clear()
   signIn(BUYER)
   answerAsMember()
@@ -167,7 +167,7 @@ describe('다른 탭이 바꾼 로그인', () => {
 
   beforeEach(() => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-    fillMockCart(BUYER, [{ productId: 1, quantity: 2 }])
+    fillCart(BUYER, [{ productId: 1, quantity: 2 }])
   })
 
   it.each(NOTICED)('%s 로그아웃을 따라 로그인이 필요한 화면의 내용이 사라진다', async (_, dispatch) => {

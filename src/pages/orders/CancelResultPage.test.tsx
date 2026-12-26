@@ -8,6 +8,7 @@ import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { loggedText, restoreFromCache } from '../../test/app'
 import { answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, signIn } from '../../test/member'
 import {
   GET_ORDER_DETAIL,
@@ -162,6 +163,7 @@ const expectNoRefund = () => {
 beforeEach(() => {
   localStorage.clear()
   resetMockProducts()
+  runCartServer()
   signIn(BUYER)
   vi.useFakeTimers()
 })
@@ -453,7 +455,8 @@ describe('볼 수 없거나 잘못된 주소', () => {
     async (param) => {
       await renderAt(`/orders/${param}/cancel-result`)
 
-      expect(sentRequests()).toEqual([])
+      // 헤더의 장바구니 조회는 뺀다.
+      expect(sentRequests().filter(({ url }) => !url.endsWith('/cart'))).toEqual([])
       expect(screen.getByText('요청이 잘못됐습니다.')).toBeTruthy()
       expect(linkTargets()).toEqual([ORDERS_LINK])
       expectNoRefund()

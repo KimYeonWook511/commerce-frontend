@@ -26,6 +26,7 @@ import {
   parseCartItemCount,
   removeCartItems,
 } from './cart'
+import { LoginError } from './client'
 import { MalformedResponseError } from './errors'
 
 const ITEM = {
@@ -59,11 +60,10 @@ const responseWithoutCode = () =>
 
 describe('요청별 오류 코드', () => {
   it.each([
-    ['get', ['UNAUTHORIZED', 'INTERNAL_ERROR']],
+    ['get', ['INTERNAL_ERROR']],
     [
       'add',
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'CART_QUANTITY_OUT_OF_RANGE',
         'CART_PRODUCT_NOT_FOR_SALE',
@@ -72,12 +72,9 @@ describe('요청별 오류 코드', () => {
         'INTERNAL_ERROR',
       ],
     ],
-    [
-      'changeQuantity',
-      ['UNAUTHORIZED', 'INVALID_REQUEST', 'CART_QUANTITY_OUT_OF_RANGE', 'CART_ITEM_NOT_FOUND', 'INTERNAL_ERROR'],
-    ],
-    ['remove', ['UNAUTHORIZED', 'INVALID_REQUEST', 'INTERNAL_ERROR']],
-  ] as const)('%s 요청은 계약에서 그 요청에 오는 코드만 계약 오류로 본다', (request, codes) => {
+    ['changeQuantity', ['INVALID_REQUEST', 'CART_QUANTITY_OUT_OF_RANGE', 'CART_ITEM_NOT_FOUND', 'INTERNAL_ERROR']],
+    ['remove', ['INVALID_REQUEST', 'INTERNAL_ERROR']],
+  ] as const)('%s 요청은 계약에서 그 요청에 오는 코드 가운데 로그인이 필요하다는 것만 빼고 계약 오류로 본다', (request, codes) => {
     expect([...CART_ERROR_CODES[request]].sort()).toEqual([...codes].sort())
   })
 })
@@ -88,12 +85,11 @@ describe('조회 오류 분류', () => {
     ['code를 싣지 않은 오류 응답', responseWithoutCode()],
     ['code가 빈 오류 응답', new CartError('')],
     ['INTERNAL_ERROR', new CartError('INTERNAL_ERROR')],
+    ['로그인이 끝남', new LoginError('ended')],
+    ['다른 로그인으로 바뀜', new LoginError('changed')],
+    ['로그인을 확인하지 못함', new LoginError('unavailable')],
   ])('%s은 조회 실패다', (_, error) => {
     expect(classifyCartQueryError(error)).toEqual({ kind: 'failed' })
-  })
-
-  it('UNAUTHORIZED는 로그인 필요다', () => {
-    expect(classifyCartQueryError(new CartError('UNAUTHORIZED'))).toEqual({ kind: 'unauthorized' })
   })
 
   it.each([
@@ -118,8 +114,11 @@ describe('담기·수량 변경·삭제 오류 분류', () => {
     }
   })
 
-  it.each(CHANGES)('%s 요청이 받은 UNAUTHORIZED는 로그인 필요다', (request) => {
-    expect(classifyCartChangeError(request, new CartError('UNAUTHORIZED'))).toEqual({ kind: 'unauthorized' })
+  it.each(CHANGES)('%s 요청은 로그인이 끝났을 때만 로그인이 끝남이고, 로그인이 바뀌었거나 확인하지 못했으면 결과를 모른다', (request) => {
+    expect(classifyCartChangeError(request, new LoginError('ended'))).toEqual({ kind: 'loginEnded' })
+    for (const reason of ['changed', 'unavailable'] as const) {
+      expect(classifyCartChangeError(request, new LoginError(reason))).toEqual({ kind: 'unknown', outsideContract: false })
+    }
   })
 
   it.each([
@@ -531,9 +530,7 @@ describe('서버로 보내는 장바구니 요청', () => {
 
   describe('code가 있는 오류 응답', () => {
     const CODES = REQUEST_NAMES.flatMap((name) =>
-      [...CART_ERROR_CODES[REQUESTS[name].kind].filter((code) => code !== 'UNAUTHORIZED'), 'SOMETHING_NEW'].map(
-        (code) => [name, code] as const,
-      ),
+      [...CART_ERROR_CODES[REQUESTS[name].kind], 'SOMETHING_NEW'].map((code) => [name, code] as const),
     )
 
     it.each(CODES)('%s 요청이 %s를 받으면 그 code의 오류로 끝나고 다시 나가지 않는다', async (name, code) => {

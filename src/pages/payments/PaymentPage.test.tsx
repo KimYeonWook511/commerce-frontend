@@ -24,6 +24,7 @@ import {
 } from '../../test/app'
 import { answerWith, disconnect, handleWith, type Answer } from '../../test/authServer'
 import { historyOf } from '../../test/history'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import {
   GET_PAYMENT,
@@ -166,6 +167,7 @@ async function returnFromPg(rendered: ReturnType<typeof renderPaymentPage>, url:
 
 beforeEach(() => {
   resetMockProducts()
+  runCartServer()
   vi.useFakeTimers()
   localStorage.clear()
   resetTossSdk()

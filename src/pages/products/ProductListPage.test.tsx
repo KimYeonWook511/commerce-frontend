@@ -1,7 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetMockCarts } from '../../mocks/cart'
 import { resetMockProducts } from '../../mocks/products'
 import {
   advance,
@@ -17,6 +16,7 @@ import {
   type App,
 } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, signIn, signOut } from '../../test/member'
 import { productListAnswer, summaryOf } from '../../test/products'
 
@@ -102,7 +102,7 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   localStorage.clear()
   resetMockProducts()
-  resetMockCarts()
+  runCartServer()
   signOut()
 })
 
