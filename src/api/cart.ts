@@ -1,4 +1,5 @@
 import { MalformedResponseError } from './errors'
+import { requestData } from './memberRequest'
 
 export const MIN_CART_QUANTITY = 1
 export const MAX_CART_QUANTITY = 99
@@ -98,15 +99,66 @@ export type CartErrorCode<R extends CartRequestKind> = (typeof CART_ERROR_CODES)
 
 export type CartRejectionCode<R extends CartChangeKind> = Exclude<CartErrorCode<R>, 'UNAUTHORIZED' | 'INTERNAL_ERROR'>
 
-/** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. */
+/** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. 메시지는 console에 남아 `code`를 넣지 않는다. */
 export class CartError extends Error {
   readonly code: string
 
-  constructor(code: string, message: string = code) {
+  constructor(code: string, message = '장바구니 요청이 거절됐습니다') {
     super(message)
     this.name = 'CartError'
     this.code = code
   }
+}
+
+const toCartError = (code: string) => new CartError(code)
+
+export const getCart = async (memberId: number): Promise<Cart> => {
+  const data = await requestData(
+    memberId,
+    { url: '/cart' },
+    { successStatus: 200, toError: toCartError, resend: true },
+  )
+  const cart = parseCart(data)
+  if (!cart) throw new MalformedResponseError()
+  return cart
+}
+
+export const addCartItem = async (memberId: number, item: CartItemAddRequest): Promise<CartItemChange> => {
+  const data = await requestData(
+    memberId,
+    { method: 'post', url: '/cart/items', data: item },
+    { successStatus: 201, toError: toCartError, resend: true },
+  )
+  const change = parseCartItemChange(data, item.productId)
+  if (!change) throw new MalformedResponseError()
+  return change
+}
+
+export const changeCartItemQuantity = async (
+  memberId: number,
+  productId: number,
+  quantity: number,
+): Promise<CartItemChange> => {
+  const body: CartItemQuantityRequest = { quantity }
+  const data = await requestData(
+    memberId,
+    { method: 'patch', url: `/cart/items/${productId}`, data: body },
+    { successStatus: 200, toError: toCartError, resend: true },
+  )
+  const change = parseCartItemChange(data, productId)
+  if (!change) throw new MalformedResponseError()
+  return change
+}
+
+export const removeCartItems = async (memberId: number, productIds: number[]): Promise<CartItemCount> => {
+  const data = await requestData(
+    memberId,
+    { method: 'delete', url: '/cart/items', params: { productIds: productIds.join(',') } },
+    { successStatus: 200, toError: toCartError, resend: true },
+  )
+  const count = parseCartItemCount(data)
+  if (!count) throw new MalformedResponseError()
+  return count
 }
 
 export type CartQueryFailure = { kind: 'failed' } | { kind: 'unauthorized' } | { kind: 'other' }
