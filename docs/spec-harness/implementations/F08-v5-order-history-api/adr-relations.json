@@ -1,0 +1,62 @@
+{
+  "base_ref": "origin/develop",
+  "read": [
+    "20260611-pr14-react-typescript-vite.md",
+    "20260611-pr14-tailwind-css.md",
+    "20261127-pr16-replace-policy-hook-with-deny.md",
+    "20261127-pr17-git-flow-release.md",
+    "20261204-pr46-member-in-query-key.md",
+    "20261204-pr46-vitest-testing-library.md",
+    "20261215-pr54-mock-order-settings.md",
+    "20261222-pr63-header-cart-count-keeps-last-value.md",
+    "20261222-pr65-cancel-key-record-in-local-storage.md",
+    "20261222-pr65-local-storage-in-three-stores.md",
+    "20261223-pr66-refresh-token-in-cookie.md",
+    "20261223-pr66-reissue-one-at-a-time.md",
+    "20261223-pr66-request-as-member.md",
+    "20261223-pr69-approval-record-with-not-processed.md",
+    "20261223-pr69-order-items-not-in-payment-result.md",
+    "20261223-pr69-payment-window-by-redirect.md",
+    "20261223-pr69-stop-build-on-wrong-payment-key.md"
+  ],
+  "findings": [
+    {
+      "adr": "20261204-pr46-vitest-testing-library.md",
+      "quote": "mock 함수가 불린 횟수와 인자를 본다.",
+      "code": "src/test/authServer.ts의 가짜 서버, src/test/orders.ts historyRequests·detailRequests·cancelRequests·cancelKeys",
+      "by": "20261227-pr70-tests-see-sent-requests.md"
+    }
+  ],
+  "decisions": {
+    "20261204-pr46-vitest-testing-library.md": [
+      {
+        "quote": "테스트는 Vitest와 Testing Library로 한다",
+        "state": "alive"
+      },
+      {
+        "quote": "Vitest, Testing Library, jsdom을 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "화면 테스트는 hook과 화면을 함께 돌리고",
+        "state": "alive"
+      },
+      {
+        "quote": "Vite 설정을 그대로 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "CI의 Node 20에서 도는 버전을 쓴다.",
+        "state": "alive"
+      },
+      {
+        "quote": "`vitest` 5와 `jsdom` 31로 올리려면 CI의 Node를 22 이상으로 올려야 한다.",
+        "state": "alive"
+      },
+      {
+        "quote": "mock 함수가 불린 횟수와 인자를 본다.",
+        "state": "gone"
+      }
+    ]
+  }
+}
