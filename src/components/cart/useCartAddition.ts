@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CartError, type CartRejectionCode } from '../../api/cart'
+import { type CartRejectionCode } from '../../api/cart'
 import { useAddCartItem, type CartChangeResponse } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
-import { LOGIN_PATH, useAuthScreenState } from '../auth/returnTo'
+import { LOGIN_PATH, authScreenStateFrom } from '../auth/returnTo'
 import { type ActionNotice } from '../payment/usePaymentStarter'
 import { CART_PATH } from './paths'
 
@@ -26,11 +26,10 @@ interface Progress {
   /** 이 진행과 결과의 회원과 상품 */
   owner: string
   isSending: boolean
-  isUnauthorized: boolean
   notice: ActionNotice | null
 }
 
-const idle = (owner: string): Progress => ({ owner, isSending: false, isUnauthorized: false, notice: null })
+const idle = (owner: string): Progress => ({ owner, isSending: false, notice: null })
 
 /**
  * 상품 상세의 담기를 보내고 결과를 알린다. 답을 기다리는 동안 상품을 다시 불러오지 못해 버튼이 내려가도
@@ -38,14 +37,17 @@ const idle = (owner: string): Progress => ({ owner, isSending: false, isUnauthor
  */
 export function useCartAddition(productId: number) {
   const navigate = useNavigate()
-  const authScreenState = useAuthScreenState()
-  const email = useAuthStore((state) => state.user?.email ?? null)
+  const location = useLocation()
+  const member = useAuthStore((state) => state.user)
+  const email = member?.email ?? null
   const addCartItem = useAddCartItem()
 
   const owner = `${email}/${productId}`
   const [progress, setProgress] = useState(() => idle(owner))
   /** 결과를 알릴 담기. 회원이나 상품이 바뀌거나 화면을 떠나면 비운다 */
   const attemptRef = useRef<symbol | null>(null)
+  /** 떠 있는 상품 상세. 회원이 바뀌어도 그대로고, 상품이 바뀌거나 화면을 떠나면 달라진다 */
+  const screenRef = useRef<symbol | null>(null)
 
   useLayoutEffect(
     () => () => {
@@ -54,19 +56,22 @@ export function useCartAddition(productId: number) {
     [email, productId],
   )
 
-  if (progress.owner !== owner) setProgress(idle(owner))
-  else if (progress.isUnauthorized) throw new CartError('UNAUTHORIZED')
+  useLayoutEffect(() => {
+    screenRef.current = Symbol()
+    return () => {
+      screenRef.current = null
+    }
+  }, [productId])
 
-  const showResponse = (response: CartChangeResponse<'add'>) => {
+  if (progress.owner !== owner) setProgress(idle(owner))
+
+  const showResponse = (response: Exclude<CartChangeResponse<'add'>, { kind: 'loginEnded' }>) => {
     switch (response.kind) {
       case 'succeeded':
         setProgress({ ...idle(owner), notice: ADDED_NOTICE })
         return
       case 'rejected':
         setProgress({ ...idle(owner), notice: REJECTION_NOTICES[response.code] })
-        return
-      case 'loginEnded':
-        setProgress({ ...idle(owner), isUnauthorized: true })
         return
       case 'unknown':
         void navigate(CART_PATH)
@@ -76,8 +81,8 @@ export function useCartAddition(productId: number) {
   }
 
   const add = async (quantity: number) => {
-    if (email === null) {
-      void navigate(LOGIN_PATH, { state: authScreenState })
+    if (member === null) {
+      void navigate(LOGIN_PATH, { state: authScreenStateFrom(location) })
       return
     }
     // 버튼이 막히기 전의 두 번째 누름이 앞 담기의 결과를 지우지 않게 한다.
@@ -85,10 +90,17 @@ export function useCartAddition(productId: number) {
     const attempt = Symbol()
     attemptRef.current = attempt
     const isCurrent = () => attemptRef.current === attempt
+    const pressedScreen = screenRef.current
     setProgress({ ...idle(owner), isSending: true })
 
     const { outcome, refetchedQuantity } = await addCartItem({ productId, quantity }, (response) => {
-      if (isCurrent()) showResponse(response)
+      if (response.kind !== 'loginEnded') {
+        if (isCurrent()) showResponse(response)
+        return
+      }
+      // 로그인이 끝나면 회원이 바뀌어 이 담기는 이미 `isCurrent`가 아니다.
+      if (screenRef.current !== pressedScreen || useAuthStore.getState().user !== null) return
+      void navigate(LOGIN_PATH, { state: authScreenStateFrom(location, member.memberId) })
     })
 
     if (!isCurrent()) return

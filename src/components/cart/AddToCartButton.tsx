@@ -1,5 +1,6 @@
 import { useIsCartChanging } from '../../hooks/useCart'
 import Button from '../ui/Button'
+import { firstClickOnly } from './firstClickOnly'
 
 interface AddToCartButtonProps {
   isSoldOut: boolean
@@ -18,7 +19,7 @@ export default function AddToCartButton({ isSoldOut, isSending, onClick }: AddTo
       className="flex-1 px-3!"
       loading={isSending}
       disabled={isSoldOut || isChanging}
-      onClick={onClick}
+      onClick={firstClickOnly(onClick)}
     >
       {isSoldOut ? '품절' : '장바구니 담기'}
     </Button>
