@@ -76,6 +76,14 @@ export const reasonOf = (label: string) => screen.getByLabelText(label).nextElem
 
 export const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
 export const alertText = () => screen.queryByRole('alert')?.textContent
+
+/** console에 남긴 것 전부. 오류는 눈에 보이지 않는 항목까지 펼친다. */
+export const loggedText = (logged: unknown[][]) =>
+  logged
+    .flat()
+    .map((value) => (value instanceof Error ? `${value.stack} ${JSON.stringify({ ...value })}` : String(value)))
+    .join('\n')
+
 /** 방문 기록의 state까지 본다. */
 export const screenOf = ({ router }: App) => {
   const { pathname, search, hash, state } = router.state.location

@@ -3,12 +3,27 @@ import { useAuthStore } from '../store/authStore'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../test/authServer'
 import { loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
+  CANCEL_ORDER,
+  GET_ORDER_DETAIL,
+  GET_ORDER_HISTORY,
+  cancelKeys,
+  cancelRequests,
+  canceledOrderAnswer,
+  detailRequests,
+  historyRequests,
+  orderDetailAnswer,
+  orderHistoryAnswer,
+} from '../test/orders'
+import {
   ORDER_ERROR_CODES,
   OrderError,
   abandonOrder,
+  cancelOrder,
   classifyOrderError,
   createOrder,
   getInProgressOrder,
+  getOrderDetail,
+  getOrderHistory,
   parseAbandonedOrder,
   parseCreatedOrder,
   parseInProgressOrder,
@@ -63,7 +78,6 @@ describe('요청별 오류 코드', () => {
   it('주문 생성은 계약 오류 표에서 주문 생성에 오는 코드만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.create].sort()).toEqual(
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'ORDER_IDEMPOTENCY_KEY_CONFLICT',
         'ORDER_IN_PROGRESS',
@@ -75,14 +89,13 @@ describe('요청별 오류 코드', () => {
     )
   })
 
-  it('진행 중인 주문 조회는 로그인 필요와 서버 오류만 계약 오류로 본다', () => {
-    expect([...ORDER_ERROR_CODES.inProgress].sort()).toEqual(['UNAUTHORIZED', 'INTERNAL_ERROR'].sort())
+  it('진행 중인 주문 조회는 서버 오류만 주문의 계약 오류로 본다', () => {
+    expect([...ORDER_ERROR_CODES.inProgress]).toEqual(['INTERNAL_ERROR'])
   })
 
   it('기존 주문 포기는 계약 오류 표에서 기존 주문 포기에 오는 코드만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.abandon].sort()).toEqual(
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'ORDER_NOT_FOUND',
         'ORDER_ALREADY_PAID',
@@ -92,20 +105,19 @@ describe('요청별 오류 코드', () => {
     )
   })
 
-  it('주문 내역 목록은 로그인 필요, 입력 제약 위반, 서버 오류만 계약 오류로 본다', () => {
-    expect([...ORDER_ERROR_CODES.history].sort()).toEqual(['UNAUTHORIZED', 'INVALID_REQUEST', 'INTERNAL_ERROR'].sort())
+  it('주문 내역 목록은 입력 제약 위반과 서버 오류만 주문의 계약 오류로 본다', () => {
+    expect([...ORDER_ERROR_CODES.history].sort()).toEqual(['INVALID_REQUEST', 'INTERNAL_ERROR'].sort())
   })
 
-  it('주문 상세는 목록의 계약 오류와 없는 주문을 계약 오류로 본다', () => {
+  it('주문 상세는 입력 제약 위반, 없는 주문, 서버 오류만 주문의 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.detail].sort()).toEqual(
-      ['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'].sort(),
+      ['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'].sort(),
     )
   })
 
   it('취소는 취소 계약 오류 표의 코드만 계약 오류로 본다', () => {
     expect([...ORDER_ERROR_CODES.cancel].sort()).toEqual(
       [
-        'UNAUTHORIZED',
         'INVALID_REQUEST',
         'ORDER_NOT_FOUND',
         'CANCEL_IDEMPOTENCY_KEY_CONFLICT',
@@ -144,7 +156,6 @@ describe('classifyOrderError', () => {
   })
 
   it.each([
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'ORDER_IDEMPOTENCY_KEY_CONFLICT',
     'ORDER_IN_PROGRESS',
@@ -155,14 +166,7 @@ describe('classifyOrderError', () => {
     expect(classifyOrderError('create', new OrderError(code))).toEqual({ kind: 'rejected', code })
   })
 
-  it('진행 중인 주문 조회가 받은 UNAUTHORIZED는 거절이다', () => {
-    expect(classifyOrderError('inProgress', new OrderError('UNAUTHORIZED'))).toEqual({
-      kind: 'rejected',
-      code: 'UNAUTHORIZED',
-    })
-  })
-
-  it.each(['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'ORDER_ALREADY_PAID', 'PAYMENT_RESULT_PENDING'])(
+  it.each(['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'ORDER_ALREADY_PAID', 'PAYMENT_RESULT_PENDING'])(
     '기존 주문 포기가 받은 계약의 %s는 그 code의 거절이다',
     (code) => {
       expect(classifyOrderError('abandon', new OrderError(code))).toEqual({ kind: 'rejected', code })
@@ -190,11 +194,14 @@ describe('classifyOrderError', () => {
     expect(classifyOrderError(request, new OrderError('SOMETHING_NEW'))).toEqual({ kind: 'other' })
   })
 
-  it.each(['UNAUTHORIZED', 'INVALID_REQUEST'])('주문 내역 목록이 받은 계약의 %s는 그 code의 거절이다', (code) => {
-    expect(classifyOrderError('history', new OrderError(code))).toEqual({ kind: 'rejected', code })
+  it('주문 내역 목록이 받은 INVALID_REQUEST는 그 code의 거절이다', () => {
+    expect(classifyOrderError('history', new OrderError('INVALID_REQUEST'))).toEqual({
+      kind: 'rejected',
+      code: 'INVALID_REQUEST',
+    })
   })
 
-  it.each(['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND'])(
+  it.each(['INVALID_REQUEST', 'ORDER_NOT_FOUND'])(
     '주문 상세가 받은 계약의 %s는 그 code의 거절이다',
     (code) => {
       expect(classifyOrderError('detail', new OrderError(code))).toEqual({ kind: 'rejected', code })
@@ -204,7 +211,6 @@ describe('classifyOrderError', () => {
 
 describe('toCancelFailure', () => {
   it.each([
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'ORDER_NOT_FOUND',
     'CANCEL_IDEMPOTENCY_KEY_CONFLICT',
@@ -499,6 +505,7 @@ describe('서버로 보내는 주문 요청', () => {
   const OTHER = 'other@example.com'
   const BUYER_ID = memberIdOf(BUYER)
   const ORDER_KEY = 'order-key-1'
+  const CANCEL_KEY = 'cancel-key-1'
   const REISSUE = '/auth/reissue'
   const CREATE_BODY: CreateOrderRequest = {
     items: [
@@ -510,6 +517,7 @@ describe('서버로 보내는 주문 요청', () => {
   }
   const CREATED = { orderId: 7, totalPrice: 45000, status: 'INIT' }
   const ABANDONED = { orderId: 7, status: 'CANCELED' }
+  const HISTORY_PAGE = { orders: [HISTORY_ENTRY], nextCursor: 12 }
 
   type SendOptions = Parameters<typeof abandonOrder>[2]
   const REQUESTS = {
@@ -536,6 +544,30 @@ describe('서버로 보내는 주문 요청', () => {
       data: ABANDONED,
       result: ABANDONED,
       send: (options?: SendOptions): Promise<unknown> => abandonOrder(BUYER_ID, 7, options),
+    },
+    '주문 내역 목록 조회': {
+      method: 'GET',
+      path: '/orders',
+      status: 200,
+      data: HISTORY_PAGE,
+      result: HISTORY_PAGE,
+      send: (): Promise<unknown> => getOrderHistory(BUYER_ID, null),
+    },
+    '주문 상세 조회': {
+      method: 'GET',
+      path: '/orders/12',
+      status: 200,
+      data: HISTORY_DETAIL,
+      result: HISTORY_DETAIL,
+      send: (): Promise<unknown> => getOrderDetail(BUYER_ID, 12),
+    },
+    '주문 취소': {
+      method: 'POST',
+      path: '/orders/12/cancel',
+      status: 200,
+      data: CANCEL_RESULT,
+      result: CANCEL_RESULT,
+      send: (options?: SendOptions): Promise<unknown> => cancelOrder(BUYER_ID, 12, CANCEL_KEY, options),
     },
   }
   type RequestName = keyof typeof REQUESTS
@@ -637,6 +669,81 @@ describe('서버로 보내는 주문 요청', () => {
       expect(request.body).toBeUndefined()
       expect(Object.keys(request.headers)).not.toContain('idempotency-key')
     })
+
+    it('목록의 처음 조회에는 이어 볼 위치가 없고, 다음 조회는 받은 nextCursor를 그대로 싣는다', async () => {
+      const lastPage = { orders: [{ ...HISTORY_ENTRY, orderId: 11 }], nextCursor: null }
+      answerWith(GET_ORDER_HISTORY, orderHistoryAnswer(HISTORY_PAGE), orderHistoryAnswer(lastPage))
+
+      const first = await getOrderHistory(BUYER_ID, null)
+      expect(first).toEqual(HISTORY_PAGE)
+      await expect(getOrderHistory(BUYER_ID, first.nextCursor)).resolves.toEqual(lastPage)
+
+      expect(sentPaths()).toEqual(['/orders', '/orders?cursor=12'])
+      expect(historyRequests()).toHaveLength(2)
+      for (const request of historyRequests()) {
+        expect(request.headers).toMatchObject({ authorization: 'Bearer test-access-token' })
+        expect(request.body).toBeUndefined()
+      }
+    })
+
+    it('이어 볼 위치를 실은 목록 조회는 재발급 뒤에도 같은 위치로 다시 나간다', async () => {
+      answerWith(GET_ORDER_HISTORY, UNAUTHORIZED, orderHistoryAnswer(HISTORY_PAGE))
+      answerWith(REISSUE, REISSUED)
+      await getOrderHistory(BUYER_ID, 12)
+
+      expect(sentPaths()).toEqual(['/orders?cursor=12', REISSUE, '/orders?cursor=12'])
+    })
+
+    it('주문 상세는 주문 번호로 조회해 품목을 받은 순서로 돌려준다', async () => {
+      answerWith(GET_ORDER_DETAIL, orderDetailAnswer(HISTORY_DETAIL))
+
+      await expect(getOrderDetail(BUYER_ID, 12)).resolves.toEqual(HISTORY_DETAIL)
+      expect(sentPaths()).toEqual(['/orders/12'])
+      expect(detailRequests()).toHaveLength(1)
+      expect(detailRequests()[0].headers).toMatchObject({ authorization: 'Bearer test-access-token' })
+      expect(detailRequests()[0].body).toBeUndefined()
+    })
+
+    it('목록과 주문 상세에 결제 번호나 결제 시도가 실려 와도 넘기지 않는다', async () => {
+      const extra = { paymentNumber: 'pay_123456', payments: [{ paymentNumber: 'pay_123456', status: 'PAID' }] }
+      const items = HISTORY_DETAIL.items.map((item) => ({ ...item, ...extra }))
+      answerWith(
+        GET_ORDER_HISTORY,
+        orderHistoryAnswer({ ...HISTORY_PAGE, ...extra, orders: [{ ...HISTORY_ENTRY, ...extra }] }),
+      )
+      answerWith(GET_ORDER_DETAIL, orderDetailAnswer({ ...HISTORY_DETAIL, ...extra, items }))
+
+      await expect(getOrderHistory(BUYER_ID, null)).resolves.toEqual(HISTORY_PAGE)
+      await expect(getOrderDetail(BUYER_ID, 12)).resolves.toEqual(HISTORY_DETAIL)
+    })
+
+    it.each([
+      ['전부 취소되고 환불이 진행 중인', CANCEL_RESULT],
+      [
+        '더 취소할 금액이 남고 환불이 완료된',
+        { ...CANCEL_RESULT, status: 'PAID', refundStatus: 'SUCCEEDED', remainingAmount: 15000 },
+      ],
+    ])('취소는 본문 없이 취소 멱등 키를 싣고, %s 결과의 계약 항목만 돌려준다', async (_, result) => {
+      answerWith(CANCEL_ORDER, canceledOrderAnswer({ ...result, extra: '모르는 값' }))
+
+      await expect(cancelOrder(BUYER_ID, 12, CANCEL_KEY)).resolves.toEqual(result)
+      expect(sentPaths()).toEqual(['/orders/12/cancel'])
+      expect(cancelRequests()).toHaveLength(1)
+      expect(cancelRequests()[0].headers).toMatchObject({ authorization: 'Bearer test-access-token' })
+      expect(cancelRequests()[0].body).toBeUndefined()
+      expect(cancelKeys()).toEqual([CANCEL_KEY])
+    })
+
+    it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+      '주문 번호가 %s이면 주문 상세 조회를 보내지 않고 잘못된 요청의 거절로 끝난다',
+      async (orderId) => {
+        const error = await errorOf(getOrderDetail(BUYER_ID, orderId))
+
+        expect(error).toBeInstanceOf(OrderError)
+        expect(classifyOrderError('detail', error)).toEqual({ kind: 'rejected', code: 'INVALID_REQUEST' })
+        expect(sentRequests()).toHaveLength(0)
+      },
+    )
   })
 
   describe('로그인이 필요하다는 응답', () => {
@@ -662,6 +769,15 @@ describe('서버로 보내는 주문 요청', () => {
       const resent = sentRequests()[2]
       expect(resent.body).toEqual(CREATE_BODY)
       expect(resent.headers['idempotency-key']).toBe(ORDER_KEY)
+    })
+
+    it('다시 나간 취소도 본문 없이 처음과 같은 취소 멱등 키를 싣는다', async () => {
+      answerWith(CANCEL_ORDER, UNAUTHORIZED, canceledOrderAnswer(CANCEL_RESULT))
+      answerWith(REISSUE, REISSUED)
+      await cancelOrder(BUYER_ID, 12, CANCEL_KEY)
+
+      expect(cancelKeys()).toEqual([CANCEL_KEY, CANCEL_KEY])
+      expect(cancelRequests().map(({ body }) => body)).toEqual([undefined, undefined])
     })
 
     it.each(REQUEST_NAMES)('%s은 다시 보낸 것도 거부되면 더 보내지 않고 로그인을 확인하지 못한 것으로 끝난다', async (name) => {
@@ -716,7 +832,7 @@ describe('서버로 보내는 주문 요청', () => {
       expect(sentPaths()).toEqual([REQUESTS[name].path, REISSUE])
     })
 
-    const SCREEN_REQUESTS = ['주문 생성', '기존 주문 포기'] as const
+    const SCREEN_REQUESTS = ['주문 생성', '기존 주문 포기', '주문 취소'] as const
 
     /** 재발급의 답이 오는 동안 화면이 사라진다. */
     const leaveDuringReissue = () => {
@@ -768,7 +884,7 @@ describe('서버로 보내는 주문 요청', () => {
       ['code가 없는 500', { status: 500, body: { message: '실패' } }],
       ['code가 빈 문자열인 400', fail(400, '')],
       ['code가 문자열이 아닌 400', fail(400, 400)],
-    ] satisfies [string, Answer][])('%s을 받으면 세 요청 모두 응답을 받지 못한 것이다', async (_, answer) => {
+    ] satisfies [string, Answer][])('%s을 받으면 모든 요청이 응답을 받지 못한 것이다', async (_, answer) => {
       for (const name of REQUEST_NAMES) {
         expect(await errorFrom(name, answer)).toMatchObject({ name: 'NoResponseError' })
       }
@@ -786,6 +902,26 @@ describe('서버로 보내는 주문 요청', () => {
       ['기존 주문 포기', 'abandon', 409, 'ORDER_ALREADY_PAID', { kind: 'rejected', code: 'ORDER_ALREADY_PAID' }],
       ['기존 주문 포기', 'abandon', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
       ['기존 주문 포기', 'abandon', 409, 'SOMETHING_NEW', { kind: 'other' }],
+      ['주문 내역 목록 조회', 'history', 400, 'INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+      ['주문 내역 목록 조회', 'history', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 내역 목록 조회', 'history', 404, 'ORDER_NOT_FOUND', { kind: 'other' }],
+      ['주문 내역 목록 조회', 'history', 400, 'SOMETHING_NEW', { kind: 'other' }],
+      ['주문 상세 조회', 'detail', 400, 'INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+      ['주문 상세 조회', 'detail', 404, 'ORDER_NOT_FOUND', { kind: 'rejected', code: 'ORDER_NOT_FOUND' }],
+      ['주문 상세 조회', 'detail', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 상세 조회', 'detail', 409, 'SOMETHING_NEW', { kind: 'other' }],
+      ['주문 취소', 'cancel', 403, 'FORBIDDEN', { kind: 'rejected', code: 'FORBIDDEN' }],
+      ['주문 취소', 'cancel', 400, 'INVALID_REQUEST', { kind: 'rejected', code: 'INVALID_REQUEST' }],
+      ['주문 취소', 'cancel', 404, 'ORDER_NOT_FOUND', { kind: 'rejected', code: 'ORDER_NOT_FOUND' }],
+      ['주문 취소', 'cancel', 409, 'CANCEL_IDEMPOTENCY_KEY_CONFLICT', { kind: 'rejected', code: 'CANCEL_IDEMPOTENCY_KEY_CONFLICT' }],
+      ['주문 취소', 'cancel', 409, 'ORDER_NOT_CANCELLABLE', { kind: 'rejected', code: 'ORDER_NOT_CANCELLABLE' }],
+      ['주문 취소', 'cancel', 400, 'CANCEL_ITEMS_INVALID', { kind: 'rejected', code: 'CANCEL_ITEMS_INVALID' }],
+      ['주문 취소', 'cancel', 409, 'CANCEL_QUANTITY_EXCEEDED', { kind: 'rejected', code: 'CANCEL_QUANTITY_EXCEEDED' }],
+      ['주문 취소', 'cancel', 404, 'REFUND_NOT_FOUND', { kind: 'rejected', code: 'REFUND_NOT_FOUND' }],
+      ['주문 취소', 'cancel', 409, 'REFUND_NOT_RETRYABLE', { kind: 'rejected', code: 'REFUND_NOT_RETRYABLE' }],
+      ['주문 취소', 'cancel', 500, 'INTERNAL_ERROR', { kind: 'retryable' }],
+      ['주문 취소', 'cancel', 409, 'ORDER_ALREADY_PAID', { kind: 'other' }],
+      ['주문 취소', 'cancel', 400, 'SOMETHING_NEW', { kind: 'other' }],
     ] as const)('%s(%s)이 %i %s를 받으면 그 code의 오류를 던지고 정한 대로 나눈다', async (name, request, status, code, failure) => {
       const error = await errorFrom(name, fail(status, code))
 
@@ -833,6 +969,17 @@ describe('서버로 보내는 주문 요청', () => {
       ['진행 중인 주문 조회', '수량이 0', inProgress({ items: [{ ...ITEM, quantity: 0 }] })],
       ['기존 주문 포기', '요청한 것과 다른 주문 번호', { ...ABANDONED, orderId: 8 }],
       ['기존 주문 포기', 'CANCELED가 아닌 상태', { ...ABANDONED, status: 'INIT' }],
+      ['주문 내역 목록 조회', '계약에 없는 구분', { ...HISTORY_PAGE, orders: [{ ...HISTORY_ENTRY, historyStatus: 'INIT' }] }],
+      ['주문 내역 목록 조회', '정확히 나타낼 수 없는 이어 볼 위치', { ...HISTORY_PAGE, nextCursor: Number.MAX_SAFE_INTEGER + 1 }],
+      ['주문 상세 조회', '요청한 것과 다른 주문 번호', { ...HISTORY_DETAIL, orderId: 13 }],
+      ['주문 상세 조회', '계약에 없는 환불 상태', { ...HISTORY_DETAIL, cancelRefund: { amount: 15000, status: 'FAILED' } }],
+      ['주문 취소', '요청한 것과 다른 주문 번호', { ...CANCEL_RESULT, orderId: 13 }],
+      ['주문 취소', '계약에 없는 주문 상태', { ...CANCEL_RESULT, status: 'REFUNDED' }],
+      ['주문 취소', '계약에 없는 환불 상태', { ...CANCEL_RESULT, refundStatus: 'FAILED' }],
+      ['주문 취소', '환불 금액이 0', { ...CANCEL_RESULT, refundedAmount: 0 }],
+      ['주문 취소', '환불 금액이 문자열', { ...CANCEL_RESULT, refundedAmount: '30000' }],
+      ['주문 취소', '더 취소할 수 있는 금액이 음수', { ...CANCEL_RESULT, remainingAmount: -1 }],
+      ['주문 취소', '더 취소할 수 있는 금액이 정수가 아님', { ...CANCEL_RESULT, remainingAmount: 0.5 }],
     ] as const)('%s의 응답이 %s이면 받아들이지 않는다', async (name, _, data) => {
       expect(await errorFrom(name, succeed(REQUESTS[name].status, data))).toMatchObject({
         name: 'MalformedResponseError',
@@ -847,12 +994,12 @@ describe('서버로 보내는 주문 요청', () => {
       ['계약에 없는 code', [fail(400, 'SOMETHING_NEW', { email: BUYER })]],
       ['code가 없는 오류 응답', [{ status: 502, body: 'secret-body' }]],
       ['모양이 어긋난 성공 응답', [succeed(200, { orderId: 'secret-id', status: 'secret-status' })]],
-    ] satisfies [string, Answer[]][])('%s의 오류에 토큰·이메일·받은 값이 없고 원래 오류도 달지 않는다', async (_, answers) => {
+    ] satisfies [string, Answer[]][])('%s의 오류에 토큰·이메일·멱등 키·받은 값이 없고 원래 오류도 달지 않는다', async (_, answers) => {
       for (const name of REQUEST_NAMES) {
         answerWith(REISSUE, REISSUED)
         const error = await errorFrom(name, ...answers)
 
-        expect(ownValues(error)).not.toMatch(/access-token|Bearer|buyer@example\.com|secret/)
+        expect(ownValues(error)).not.toMatch(/access-token|Bearer|buyer@example\.com|order-key|cancel-key|secret/)
         expect(error.cause).toBeUndefined()
       }
     })

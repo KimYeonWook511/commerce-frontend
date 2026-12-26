@@ -23,10 +23,10 @@ export class NoResponseError extends Error {
   }
 }
 
-/** 요청을 기다리던 화면이 사라져 보내지 않은 것이다. */
+/** 요청한 화면이 사라졌거나 보낼 때가 지나 보내지 않은 것이다. */
 export class RequestAbandonedError extends Error {
   constructor() {
-    super('요청을 기다리던 화면이 사라졌습니다')
+    super('더는 필요하지 않은 요청이라 보내지 않았습니다')
     this.name = 'RequestAbandonedError'
   }
 }

@@ -2,7 +2,6 @@ import { act, fireEvent, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addMockCartItem, resetMockCarts } from '../../mocks/cart'
-import { resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import {
@@ -60,7 +59,6 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.mocked(addMockCartItem).mockClear()
   resetMockProducts()
-  resetMockOrders()
   resetMockCarts()
   signOut()
   answerAsMember()

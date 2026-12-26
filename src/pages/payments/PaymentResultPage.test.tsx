@@ -21,7 +21,7 @@ import {
   approvals,
   approveInServer,
   approveRequests,
-  cancelOrder,
+  cancelPlacedOrder,
   createRequests,
   inProgressOrderAnswer,
   latestPaymentOf,
@@ -1112,7 +1112,7 @@ describe('결과별 화면', () => {
   it('승인 요청이 더 결제할 수 없는 주문이라는 거절을 받으면 안내와 상품 목록 링크를 보이고 다시 결제하기가 없다', async () => {
     runOrderServer()
     const { orderId, withKey } = startRealPayment()
-    cancelOrder(orderId)
+    cancelPlacedOrder(orderId)
     const { router } = renderResult({ route: withKey('SUCCEEDED') })
     await advance(0)
 
@@ -1397,7 +1397,7 @@ describe('승인 요청의 결과별 화면', () => {
       { when: '완료됐지만 응답을 잃음', arrange: () => answerWith(APPROVE_PAYMENT, approveThenLose), text: TEXT.succeeded },
       { when: '서버에 닿지 않음', arrange: () => answerWith(APPROVE_PAYMENT, disconnect), text: TEXT.unconfirmed },
       { when: '늦게 처리됨', arrange: () => answerWith(APPROVE_PAYMENT, loseThenApprove), text: TEXT.unconfirmed },
-      { when: '결제할 수 없게 된 주문', arrange: cancelOrder, text: TEXT.notPayable },
+      { when: '결제할 수 없게 된 주문', arrange: cancelPlacedOrder, text: TEXT.notPayable },
       { when: '다른 곳에서 결제를 다시 시작함', arrange: startPaymentOf, text: TEXT.closed },
     ]
     for (const { when, outcome = 'SUCCEEDED', arrange, text } of cases) {
@@ -1435,7 +1435,7 @@ describe('결제할 수 없게 된 주문', () => {
   it('승인 요청이 결제할 수 없는 주문이라고 거절되면 상품 목록 링크로 안내하고 다시 주문하기가 없으며, 새로고침해도 같다', async () => {
     runOrderServer()
     const { orderId, withKey } = startRealPayment()
-    cancelOrder(orderId)
+    cancelPlacedOrder(orderId)
     const first = renderResult({ route: withKey('SUCCEEDED') })
     await advance(0)
 

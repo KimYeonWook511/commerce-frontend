@@ -33,7 +33,7 @@ import {
   abandonRequests,
   abandonedIdOf,
   abandonedOrderAnswer,
-  cancelOrder,
+  cancelPlacedOrder,
   createInServer,
   createRequests,
   createdOrderAnswer,
@@ -1632,7 +1632,7 @@ describe('새로 하기', () => {
   it('그사이 다른 곳에서 취소된 주문이어도 취소를 받으면 주문서가 보이고 새로 주문할 수 있다', async () => {
     const { orderId } = placeEarlierOrder()
     await renderSheet()
-    cancelOrder(orderId)
+    cancelPlacedOrder(orderId)
 
     await clickRestart()
 

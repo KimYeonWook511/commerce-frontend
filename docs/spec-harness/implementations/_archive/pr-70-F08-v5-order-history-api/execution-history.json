@@ -1,0 +1,131 @@
+{
+  "spec": "F08-v5-order-history-api",
+  "exported_at": "2026-12-27T01:08:57.990190+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-24T00:39:33.049385+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "order-history-request",
+          "status": "completed",
+          "summary": "src/api/orders.ts에 getOrderHistory(memberId, cursor)와 getOrderDetail(memberId, orderId)를 추가하고, 가짜 서버가 메서드별로 답하게 하며 src/test/orders.ts에 GET_ORDER_HISTORY·GET_ORDER_DETAIL, orderHistoryAnswer·orderDetailAnswer, historyRequests·detailRequests를 둔다. hook과 화면은 아직 mock이다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:24:49.227107+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "CREATE_ORDER가 문자열에서 { method, path } 객체로 바뀌어 src/hooks/useOrders.test.ts의 준비 함수 alwaysAnswer의 인자 타입을 authServer.ts가 내보내는 Path로 바꿨다(단언은 그대로). 공통 처리를 새로 따른 예외는 없어 common-handling-checks.md는 고치지 않았다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "connect-order-history-list",
+          "status": "completed",
+          "summary": "useOrderHistory가 getOrderHistory(회원 번호, 이어 볼 위치)로 서버를 조회하고, ORDER_ERROR_CODES.history와 OrdersPage에서 목록의 UNAUTHORIZED 처리를 뺀다. src/test/orders.ts에 historyEntryOf·answerOrderHistory·historyQueries와 임시 도우미 answerMockOrderHistory를 두고, runOrderServer가 결제한 주문을 목록에 답한다. 주문 상세와 취소는 아직 mock이다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:30:59.959173+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없고, 공통 처리를 새로 따른 예외도 없어 common-handling-checks.md는 그대로다. AuthRoot.test.tsx는 step 문서에 없지만 목록에 보이는 주문을 확인하므로 가짜 서버가 답하게 바꿨다. Header·LoginPage·SignupPage 테스트는 /orders로 이동만 하고 목록 내용은 보지 않아, 목록 조회에 답을 정하지 않은 채 두었다(통과한다). runOrderServer의 목록은 결제한 주문의 취소(전부 취소 구분, 취소 환불)를 다루지 않으므로 취소를 서버에 연결할…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "connect-order-detail",
+          "status": "completed",
+          "summary": "useOrderDetail과 useCancelResultDetail이 getOrderDetail(회원 번호, 주문 번호)로 서버를 조회하고, ORDER_ERROR_CODES 전체와 주문 화면에서 UNAUTHORIZED 처리를 뺀다. LoginError로 끝난 취소는 다시 보내지 않고 키를 남긴 채 unknown으로 끝난다. src/test/orders.ts에 historyDetailOf·answerOrderDetail·detailIds·detailInMock을 두고 임시 도우미를 answerMockOrders(목록과 상세)로 바꾼다. 취소는 아직 mock이다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:36:30.853257+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 공통 처리로 메운 예외는 없다. (1) OrderDetailPage.test.tsx의 ’찾을 수 없음’에서 남의 주문·결제하지 않은 자기 주문·없는 주문 세 경우를 ORDER_NOT_FOUND를 받는 테스트 하나로 합쳤다. 셋의 구분은 서버의 판정이라 화면이 받는 응답이 같고, 화면 단언은 그대로 뒀다. (2) mock이 준 품목과 두 환불을 보던 테스트는 같은 단언을 가짜 서버 응답으로 확인하게 바꿨다. (3) console 내용을 펼치는 loggedText는 OrdersPage.test.tsx에서 src/test/…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "refetch-orders-after-approval",
+          "status": "completed",
+          "summary": "승인 요청이 끝나면 useOrders.ts의 refetchOrders(queryClient, email)가 돌고 있던 목록과 주문 상세 조회를 버리고 주문 query를 무효로 만들어 새로 조회한다(진행 중인 주문 조회는 무효로만 만든다). 취소는 아직 예전처럼 무효로만 만든다. src/test/orders.ts의 runOrderServer가 주문 상세에도 답하고, 구분을 결제와 취소 상태로 정한다(취소한 주문은 전부 취소와 취소 환불).",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:39:27.311774+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없다. 공통 처리를 새로 따른 예외가 없어 common-handling-checks.md는 그대로다. 새 hook 테스트는 cancelQueries를 빼거나 진행 중인 주문 조회까지 버리게 바꾸면 각각 실패하는 것을 확인했다. 가짜 서버의 전부 취소 응답은 아직 쓰는 테스트가 없고, 환불 상태는 늘 환불 진행 중이다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

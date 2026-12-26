@@ -117,9 +117,9 @@ export interface OrderCancelResult {
   remainingAmount: number
 }
 
+/** 로그인 필요 응답은 `memberRequest.ts`가 `LoginError`로 바꾸므로 여기 없다. */
 export const ORDER_ERROR_CODES = {
   create: [
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'ORDER_IDEMPOTENCY_KEY_CONFLICT',
     'ORDER_IN_PROGRESS',
@@ -128,19 +128,11 @@ export const ORDER_ERROR_CODES = {
     'ORDER_AMOUNT_CHANGED',
     'INTERNAL_ERROR',
   ],
-  inProgress: ['UNAUTHORIZED', 'INTERNAL_ERROR'],
-  abandon: [
-    'UNAUTHORIZED',
-    'INVALID_REQUEST',
-    'ORDER_NOT_FOUND',
-    'ORDER_ALREADY_PAID',
-    'PAYMENT_RESULT_PENDING',
-    'INTERNAL_ERROR',
-  ],
-  history: ['UNAUTHORIZED', 'INVALID_REQUEST', 'INTERNAL_ERROR'],
-  detail: ['UNAUTHORIZED', 'INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'],
+  inProgress: ['INTERNAL_ERROR'],
+  abandon: ['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'ORDER_ALREADY_PAID', 'PAYMENT_RESULT_PENDING', 'INTERNAL_ERROR'],
+  history: ['INVALID_REQUEST', 'INTERNAL_ERROR'],
+  detail: ['INVALID_REQUEST', 'ORDER_NOT_FOUND', 'INTERNAL_ERROR'],
   cancel: [
-    'UNAUTHORIZED',
     'FORBIDDEN',
     'INVALID_REQUEST',
     'ORDER_NOT_FOUND',
@@ -214,6 +206,52 @@ export const abandonOrder = async (
   const order = parseAbandonedOrder(data, orderId)
   if (!order) throw new MalformedResponseError()
   return order
+}
+
+/** `cursor`는 앞 응답의 `nextCursor`고, 처음 조회면 `null`이다. */
+export const getOrderHistory = async (memberId: number, cursor: number | null): Promise<OrderHistoryPage> => {
+  const data = await requestData(
+    memberId,
+    { url: '/orders', ...(cursor !== null && { params: { cursor } }) },
+    { successStatus: 200, toError: toOrderError, resend: true },
+  )
+  const page = parseOrderHistoryPage(data)
+  if (!page) throw new MalformedResponseError()
+  return page
+}
+
+/** 정확히 나타낼 수 없는 큰 주문 번호는 반올림돼 다른 주문을 조회할 수 있어 보내지 않는다. */
+export const getOrderDetail = async (memberId: number, orderId: number): Promise<OrderHistoryDetail> => {
+  if (!isPositiveInteger(orderId)) throw new OrderError('INVALID_REQUEST')
+  const data = await requestData(
+    memberId,
+    { url: `/orders/${orderId}` },
+    { successStatus: 200, toError: toOrderError, resend: true },
+  )
+  const order = parseOrderHistoryDetail(data, orderId)
+  if (!order) throw new MalformedResponseError()
+  return order
+}
+
+/** 남은 수량 전부를 취소한다. 결과를 모르는 앞 취소가 있으면 그 취소 멱등 키를 준다. */
+export const cancelOrder = async (
+  memberId: number,
+  orderId: number,
+  cancelIdempotencyKey: string,
+  { isWanted }: SendOptions = {},
+): Promise<OrderCancelResult> => {
+  const data = await requestData(
+    memberId,
+    {
+      method: 'post',
+      url: `/orders/${orderId}/cancel`,
+      headers: { 'Idempotency-Key': cancelIdempotencyKey },
+    },
+    { successStatus: 200, toError: toOrderError, resend: true, isWanted },
+  )
+  const result = parseOrderCancelResult(data, orderId)
+  if (!result) throw new MalformedResponseError()
+  return result
 }
 
 export type OrderFailure<R extends OrderRequestKind> =

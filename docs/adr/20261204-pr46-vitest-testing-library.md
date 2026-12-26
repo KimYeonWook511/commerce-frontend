@@ -1,6 +1,6 @@
 # 테스트는 Vitest와 Testing Library로 한다
 
-- Status: accepted
+- Status: superseded by [20261227-pr70-tests-see-sent-requests](20261227-pr70-tests-see-sent-requests.md)
 - Date: 2026-12-04
 
 ## Context

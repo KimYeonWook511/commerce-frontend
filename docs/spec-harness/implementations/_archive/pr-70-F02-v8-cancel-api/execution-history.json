@@ -1,0 +1,99 @@
+{
+  "spec": "F02-v8-cancel-api",
+  "exported_at": "2026-12-27T01:08:58.225866+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-24T00:52:05.933416+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "cancel-request",
+          "status": "completed",
+          "summary": "src/api/orders.ts에 cancelOrder(memberId, orderId, cancelIdempotencyKey, { isWanted })가 있어 본문 없이 Idempotency-Key를 실어 POST /orders/{orderId}/cancel을 보내고 parseOrderCancelResult로 검사한다. src/test/orders.ts에 CANCEL_ORDER, canceledOrderAnswer, cancelRequests, cancelKeys가 있다. 화면을 거치지 않고 취소하는 테스트 도우미는 cancelPlacedOrder로 이름이 바뀌었다. hook과 화면은 아직 mock을 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:42:19.953367+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌이나 새로 따른 공통 처리는 없다. 테스트 도우미 cancelOrder가 새 API 함수와 이름이 같아 cancelPlacedOrder로 바꿨고, 이를 쓰던 OrderSheetPage.test.tsx와 PaymentResultPage.test.tsx는 이름만 고쳤다(단언은 그대로). 다음 step 참고: src/test/orders.ts의 orderErrorAnswer는 표에 없는 code를 409로 답해, 계약에서 400인 CANCEL_ITEMS_INVALID도 409가 된다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "connect-cancel",
+          "status": "completed",
+          "summary": "useCancelOrder가 누른 때의 회원 번호로 cancelOrder를 불러 서버에 취소를 보내고, 페이지가 사라졌거나 누른 지 1분이 지나면 보내지 않으며(RequestAbandonedError, 결과를 모름, 키 기록 유지), 무엇으로 끝나도 refetchOrders로 목록과 주문 상세를 새로 조회한다. 반환값은 cancel과 isSending만 남는다. src/mocks/orders.ts를 쓰는 곳은 이제 테스트뿐이다(src/test/orders.ts의 answerMockOrders·cancelInMock·detailInMock·loseCancelAnswers, useOrders.test.ts, src/pages/orders와 src/pages/auth의 테스트, mock 자신의 테스트).",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:48:34.221293+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "막힌 지점과 ADR 충돌은 없고, spec에 없는 예외를 만나지 않아 common-handling-checks.md는 고치지 않았다. step 문서에 없는 변경 하나: RequestAbandonedError가 이제 1분이 지난 취소에도 쓰여 src/api/errors.ts의 주석과 오류 메시지를 ’화면이 사라졌다’에서 두 경우를 모두 담게 고쳤다(화면에 보이지 않는 문구다). 로그인 필요 응답 테스트는 requestAsMember가 재발급 뒤 한 번 다시 보내므로, 취소 1번을 기대하던 단언을 같은 키로 2번으로 바꿨다. 응답만 잃…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "remove-order-mock",
+          "status": "completed",
+          "summary": "주문 mock(src/mocks/orders.ts)과 그 테스트를 지우고, src/test/orders.ts의 runOrderServer가 취소에도 답한다(cancelInServer: 같은 취소 멱등 키면 처음 취소의 환불 금액과 지금 환불 상태를 돌려준다). 테스트는 placePaidOrder로 결제 완료 주문을 만들고 cancelRefundsOf·completeCancelRefundOf로 환불을 확인하거나 완료로 바꾼다. 앱 코드는 바꾸지 않았고 src/에서 mock으로 남은 것은 장바구니와 상품이다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-24T00:52:01.984311+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "일부 취소한 주문을 취소하는 화면 테스트는 웹이 품목 취소를 보내지 않아 가짜 서버에 부분취소를 넣지 않고 직접 준 응답(환불 188,000원)으로 바꿨다. 환불 완료는 10초 뒤 저절로 되던 mock 대신 테스트가 completeCancelRefundOf로 바꾼다. 다른 주문에 묶인 취소 멱등 키의 충돌 판정은 이를 쓰는 테스트가 없어 가짜 서버에 넣지 않았고, 충돌 화면은 직접 준 오류 응답으로 확인한다. 공통 처리를 따른 예외는 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

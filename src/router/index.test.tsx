@@ -13,7 +13,6 @@ import {
   removeMockCartItems,
   resetMockCarts,
 } from '../mocks/cart'
-import { addMockOrder, getMockOrderHistory, resetMockOrders } from '../mocks/orders'
 import { changeMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Handler } from '../test/authServer'
@@ -21,10 +20,23 @@ import { createRouterWithHistory, historyOf } from '../test/history'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../test/member'
 import {
   APPROVE_PAYMENT,
+  CANCEL_ORDER,
   CREATE_ORDER,
+  GET_ORDER_DETAIL,
+  GET_ORDER_HISTORY,
+  answerOrderDetail,
+  answerOrderHistory,
   approveInServer,
   approveRequests,
+  cancelKeys,
+  cancelRequests,
+  canceledOrderAnswer,
+  detailIds,
+  historyDetailOf,
+  historyEntryOf,
+  historyQueries,
   orderErrorAnswer,
+  orderHistoryAnswer,
   ordersOf,
   paymentKeyFor,
   paymentRequests,
@@ -185,7 +197,6 @@ async function openCheckout() {
 }
 
 beforeEach(() => {
-  resetMockOrders()
   resetMockProducts()
   resetMockCarts()
   resetTossSdk()
@@ -531,7 +542,6 @@ describe('상품을 고른 뒤 로그인한 회원이 바뀜', () => {
 })
 
 describe('주문 내역과 주문 상세 오가기', () => {
-  /** 처음부터 있는 주문 가운데 가장 먼저 만든 결제 완료 주문이 1번이다. */
   const FIRST_ORDER_PATH = '/orders/1'
 
   const expectOrderList = (app: Rendered) => {
@@ -551,6 +561,9 @@ describe('주문 내역과 주문 상세 오가기', () => {
   }
 
   it('목록에서 주문 상세를 연 뒤 뒤로 가기·앞으로 가기·새로고침을 하면 로딩이 끝나고 받은 목록이나 주문 상세와 할 수 있는 동작이 보인다', async () => {
+    answerOrderHistory(historyEntryOf(1, { productName: '오버핏 코튼 티셔츠' }))
+    const [item] = historyDetailOf(1).items
+    answerOrderDetail(historyDetailOf(1, { items: [{ ...item, productName: '오버핏 코튼 티셔츠' }] }))
     let app = renderApp('/orders')
     await advance(0)
     expectOrderList(app)
@@ -587,6 +600,94 @@ describe('주문 내역과 주문 상세 오가기', () => {
     expect(approveRequests()).toHaveLength(1)
   })
 
+  it('결제 결과, 주문 내역, 주문 상세를 뒤로 가기·앞으로 가기·새로고침으로 오가면 로딩이 끝나고 다시 조회한 결제한 주문과 할 수 있는 동작이 보인다', async () => {
+    let app = await openCheckout()
+    app = await payInCheckout(app)
+    expectSucceeded(app)
+    const [{ orderId }] = ordersOf('buyer@example.com')
+    const detailPath = `/orders/${orderId}`
+    const orderLink = () => screen.getByText('오버핏 코튼 티셔츠').closest('a') as HTMLElement
+    /** `visit`로 연 목록이 새로 조회해 결제한 주문을 보인다. */
+    const expectPaidInList = async (visit: () => Promise<unknown>) => {
+      const before = historyQueries().length
+      await visit()
+      expectOrderList(app)
+      expect(historyQueries().slice(before)).toContain('')
+      expect(screen.getByText('결제 완료')).toBeTruthy()
+      expect(orderLink().getAttribute('href')).toBe(detailPath)
+    }
+    /** `visit`로 연 주문 상세가 새로 조회해 결제한 주문을 보인다. */
+    const expectPaidInDetail = async (visit: () => Promise<unknown>) => {
+      const before = detailIds().length
+      await visit()
+      expect(pathOf(app)).toBe(detailPath)
+      expectSettled()
+      expect(detailIds().slice(before)).toContain(orderId)
+      expect(screen.getByText(`주문 번호 ${orderId}`)).toBeTruthy()
+      expect(screen.getByText('결제 완료')).toBeTruthy()
+      expect(button('주문 취소')).toBeTruthy()
+      expect(link('주문 내역').getAttribute('href')).toBe('/orders')
+    }
+    const reload = async () => {
+      app = await refresh(app)
+    }
+
+    await expectPaidInList(() => click(link('주문 내역')))
+    await expectPaidInDetail(() => click(orderLink()))
+    await expectPaidInList(() => go(app.router, -1))
+    await go(app.router, -1)
+    expectSucceeded(app)
+    await expectPaidInList(() => go(app.router, 1))
+    await expectPaidInDetail(() => go(app.router, 1))
+
+    await expectPaidInDetail(reload)
+    await expectPaidInList(() => click(link('주문 내역')))
+    await expectPaidInList(reload)
+    expect(approveRequests()).toHaveLength(1)
+  })
+
+  it('결제 전에 빈 주문 내역을 봤어도 결제 결과를 받은 뒤 주문 내역으로 가면 다시 조회해 그 주문이 보인다', async () => {
+    let app = renderApp('/orders', DETAIL_PATH)
+    await advance(0)
+    await go(app.router, -1)
+    expect(screen.getByText('주문 내역이 없습니다')).toBeTruthy()
+    await go(app.router, 1)
+    await click(button('주문하기'))
+    await click(button('결제하기'))
+    app = await payInCheckout(app)
+    expectSucceeded(app)
+
+    await click(link('주문 내역'))
+
+    expectOrderList(app)
+    expect(screen.queryByText('주문 내역이 없습니다')).toBeNull()
+    expect(screen.getByText('오버핏 코튼 티셔츠')).toBeTruthy()
+  })
+
+  it('확인 중이던 주문이 결제 완료로 바뀐 뒤 목록과 주문 상세를 다시 열면 바뀐 구분과 주문 취소가 보인다', async () => {
+    let app = await openCheckout()
+    app = await payInCheckout(app, 'PENDING_THEN_SUCCEEDED')
+    await click(link('주문 내역'))
+    expect(pathOf(app)).toBe('/orders')
+    expect(document.querySelector('.animate-spin')).toBeNull()
+    expect(screen.getByText('확인 중')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull()
+
+    await click(screen.getByText('오버핏 코튼 티셔츠').closest('a') as HTMLElement)
+    expect(screen.getByText('확인 중')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '주문 취소' })).toBeNull()
+
+    await advance(10_000)
+    app = await refresh(app)
+    expectSettled()
+    expect(screen.getByText('결제 완료')).toBeTruthy()
+    expect(button('주문 취소')).toBeTruthy()
+
+    await click(link('주문 내역'))
+    expectOrderList(app)
+    expect(screen.getByText('결제 완료')).toBeTruthy()
+  })
+
   it('주문 상세의 주소는 결제 화면과 결제 결과 화면의 주소와 겹치지 않는다', async () => {
     renderApp('/orders/1/payment')
     await advance(0)
@@ -604,9 +705,131 @@ describe('주문 내역과 주문 상세 오가기', () => {
   })
 })
 
+describe('주문 내역이나 주문 상세를 보다가 로그인이 끝남', () => {
+  const BUYER = 'buyer@example.com'
+  const UNAUTHORIZED = orderErrorAnswer('UNAUTHORIZED')
+  /** 재발급의 거부를 두 번 더 확인할 때까지 */
+  const UNTIL_REJECTED = 2_000
+
+  const rejectReissue = () =>
+    handleWith('/auth/reissue', async () => ({
+      status: 401,
+      body: { code: 'REFRESH_TOKEN_REJECTED', message: '요청 실패', data: null },
+    }))
+
+  it('조회의 재발급이 거부되면 로그인 화면이 보이고, 같은 회원으로 로그인하면 보던 주소로 돌아와 다시 조회한 목록이 보인다', async () => {
+    const app = renderApp('/')
+    await advance(0)
+    rejectReissue()
+    answerWith(GET_ORDER_HISTORY, UNAUTHORIZED)
+    answerOrderHistory(historyEntryOf(5))
+    await act(async () => {
+      await app.router.navigate('/orders?from=menu')
+    })
+    await advance(UNTIL_REJECTED)
+    expect(pathOf(app)).toBe('/login')
+
+    await logIn(BUYER)
+
+    expect(app.router.state.location).toMatchObject({ pathname: '/orders', search: '?from=menu' })
+    expectSettled()
+    expect(screen.getByText('상품 5')).toBeTruthy()
+    expect(historyQueries()).toEqual(['', ''])
+  })
+
+  it('더 보기의 재발급이 거부돼 다시 로그인하면 이어 볼 위치 없이 처음부터 조회하고, 앞서 받은 주문이 이어 붙지 않는다', async () => {
+    answerWith(
+      GET_ORDER_HISTORY,
+      orderHistoryAnswer({ orders: [historyEntryOf(30), historyEntryOf(29)], nextCursor: 29 }),
+      UNAUTHORIZED,
+      orderHistoryAnswer({ orders: [historyEntryOf(31), historyEntryOf(30)], nextCursor: 30 }),
+    )
+    const app = renderApp('/orders')
+    await advance(0)
+    rejectReissue()
+    await click(button('더 보기'))
+    await advance(UNTIL_REJECTED)
+    expect(pathOf(app)).toBe('/login')
+    expect(screen.queryByText('상품 30')).toBeNull()
+
+    await logIn(BUYER)
+
+    expect(pathOf(app)).toBe('/orders')
+    expectSettled()
+    expect(screen.getAllByText(/^상품 \d+$/).map((name) => name.textContent)).toEqual(['상품 31', '상품 30'])
+    expect(historyQueries()).toEqual(['', 'cursor=29', ''])
+  })
+
+  it('주문 상세 조회의 재발급이 거부되면 로그인 화면이 보이고, 같은 회원으로 로그인하면 보던 주소로 돌아와 다시 조회한 주문이 보인다', async () => {
+    const app = renderApp('/')
+    await advance(0)
+    rejectReissue()
+    answerWith(GET_ORDER_DETAIL, UNAUTHORIZED)
+    answerOrderDetail(historyDetailOf(5))
+    await act(async () => {
+      await app.router.navigate('/orders/5?from=list')
+    })
+    await advance(UNTIL_REJECTED)
+    expect(pathOf(app)).toBe('/login')
+
+    await logIn(BUYER)
+
+    expect(app.router.state.location).toMatchObject({ pathname: '/orders/5', search: '?from=list' })
+    expectSettled()
+    expect(screen.getByText('주문 번호 5')).toBeTruthy()
+    expect(detailIds()).toEqual([5, 5])
+  })
+
+  it.each([
+    ['목록', '/orders'],
+    ['주문 상세', '/orders/5'],
+  ])(
+    '%s에서 누른 취소의 재발급이 거부되면 로그인 화면으로 가고, 같은 회원으로 로그인하면 보던 화면으로 돌아와 다시 눌러야 앞서 쓴 취소 멱등 키로 나간다',
+    async (_, path) => {
+      answerOrderHistory(historyEntryOf(5))
+      answerOrderDetail(historyDetailOf(5))
+      const app = renderApp(path)
+      await advance(0)
+      rejectReissue()
+      answerWith(CANCEL_ORDER, UNAUTHORIZED)
+      await click(button('주문 취소'))
+      await click(button('취소하기'))
+      await advance(UNTIL_REJECTED)
+      expect(pathOf(app)).toBe('/login')
+
+      await logIn(BUYER)
+      await advance(60_000)
+
+      expect(pathOf(app)).toBe(path)
+      expectSettled()
+      expect(cancelRequests()).toHaveLength(1)
+
+      answerWith(
+        CANCEL_ORDER,
+        canceledOrderAnswer({
+          orderId: 5,
+          status: 'CANCELED',
+          refundStatus: 'PENDING',
+          refundedAmount: 58000,
+          remainingAmount: 0,
+        }),
+      )
+      await click(button('주문 취소'))
+      await click(button('취소하기'))
+
+      expect(pathOf(app)).toBe('/orders/5/cancel-result')
+      const [firstKey, secondKey] = cancelKeys()
+      expect(secondKey).toBe(firstKey)
+    },
+  )
+})
+
 describe('취소 결과 화면의 주소', () => {
-  /** 처음부터 있는 일부 취소한 주문이다. 취소 환불이 69,000원이고 완료됐다. */
   const RESULT_PATH_OF_THIRD = '/orders/3/cancel-result'
+
+  beforeEach(() => {
+    answerOrderDetail(historyDetailOf(3, { cancelRefund: { amount: 69000, status: 'SUCCEEDED' } }))
+  })
 
   it('주소를 열면 주문 상세가 아니라 취소 결과 화면이 보인다', async () => {
     renderApp(RESULT_PATH_OF_THIRD)
@@ -639,8 +862,6 @@ describe('취소 결과 화면의 주소', () => {
   ])(
     '%s 화면에서 로그아웃하고 다른 회원으로 로그인해 그 주소를 열면 앞 회원의 환불 없이 주문을 찾을 수 없다고 보인다',
     async (_, state) => {
-      // 주문 번호는 주문 mock을 먼저 부른 회원부터 매겨진다. 3번이 앞 회원의 주문이 되게 한다.
-      await getMockOrderHistory('buyer@example.com')
       const app = renderApp({ pathname: RESULT_PATH_OF_THIRD, state })
       await advance(0)
       expect(screen.getByText('69,000원')).toBeTruthy()
@@ -697,10 +918,9 @@ describe('확정되지 않는 확인 중의 결제 결과 화면 오가기', () 
     expect(screen.queryByRole('button', { name: '결제하기' })).toBeNull()
   }
 
-  /** 주문서에서 결제하고, 결제사가 결과를 확정하지 않는다. 주문 내역에도 확인 중인 주문이 있다. */
+  /** 주문서에서 결제하고, 결제사가 결과를 확정하지 않는다. */
   async function payUnsettled() {
     let app = await openCheckout()
-    addMockOrder('buyer@example.com', { lines: [[1, 1]], attempts: [{ status: 'PENDING' }] })
     app = await payInCheckout(app, 'PENDING')
     expectPending(app)
     return { app, resultPath: pathOf(app) }
@@ -898,6 +1118,7 @@ describe('장바구니 오가기', () => {
 
   it('장바구니 조회가 계속 실패해도 상품 상세와 주문 내역을 쓸 수 있고, 담으면 응답의 수가 보인다', async () => {
     getCart.mockRejectedValue(new Error('응답을 받지 못했습니다'))
+    answerOrderHistory(historyEntryOf(1))
     const app = renderApp('/orders')
     await advance(9_000)
     expect(cartLabel()).toBe('장바구니')

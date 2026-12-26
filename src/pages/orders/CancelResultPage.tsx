@@ -82,8 +82,8 @@ function RefundResult({ orderId, amountLabel, amount, status }: RefundResultProp
 function QueriedResult({ orderId }: { orderId: number }) {
   const detail = useCancelResultDetail(orderId)
 
-  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
-  if (detail.isOther || detail.rejectedCode === 'UNAUTHORIZED') throw detail.error
+  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다.
+  if (detail.isOther) throw detail.error
 
   if (detail.isPending || detail.isFetching) {
     return (

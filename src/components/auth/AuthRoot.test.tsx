@@ -3,12 +3,12 @@ import { notifyManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fillMockCart, resetMockCarts } from '../../mocks/cart'
-import { resetMockOrders } from '../../mocks/orders'
 import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { advance, button, openApp, press, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
+import { answerOrderHistory, historyEntryOf } from '../../test/orders'
 import { answerMockProducts, answerProductList } from '../../test/products'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
@@ -48,13 +48,13 @@ beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   requestLock.mockClear()
   resetMockProducts()
-  resetMockOrders()
   resetMockCarts()
   localStorage.clear()
   signIn(BUYER)
   answerAsMember()
   answerProductList()
   answerMockProducts(1)
+  answerOrderHistory(historyEntryOf(1))
 })
 
 afterEach(() => {
