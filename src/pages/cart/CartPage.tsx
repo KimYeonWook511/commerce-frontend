@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { CartError, type Cart, type CartItem, type CartRejectionCode } from '../../api/cart'
+import { type Cart, type CartItem, type CartRejectionCode } from '../../api/cart'
 import CartItemRow from '../../components/cart/CartItemRow'
 import { firstClickOnly } from '../../components/cart/firstClickOnly'
 import PageLayout from '../../components/layout/PageLayout'
@@ -190,9 +190,6 @@ function CartSection() {
   const [deselectedIds, setDeselectedIds] = useState<ReadonlySet<number>>(new Set())
   const [confirmingIds, setConfirmingIds] = useState<number[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [isUnauthorized, setIsUnauthorized] = useState(false)
-
-  if (isUnauthorized) throw new CartError('UNAUTHORIZED')
 
   // 앞 화면이 받은 값이나 오류를 먼저 보이지 않는다.
   if (cart.isPending || !cart.isFetchedAfterMount || (cart.isError && cart.isFetching)) {
@@ -202,8 +199,8 @@ function CartSection() {
       </div>
     )
   }
-  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다. 로그인 필요 응답은 아직 그 밖과 같이 다룬다.
-  if (cart.failure && cart.failure.kind !== 'failed') throw cart.error
+  // 계약에 없는 값은 짐작하지 않고 오류 화면을 보인다.
+  if (cart.failure?.kind === 'other') throw cart.error
   if (cart.isError) {
     return (
       <div className="flex flex-col items-center gap-4 py-20 text-center">
@@ -227,7 +224,6 @@ function CartSection() {
     const outcome = await request()
     if (outcome.kind === 'rejected') setNotice(REJECTED_MESSAGES[outcome.code])
     else if (outcome.kind === 'unknown') setNotice(unknownMessage)
-    else if (outcome.kind === 'unauthorized') setIsUnauthorized(true)
   }
 
   return (

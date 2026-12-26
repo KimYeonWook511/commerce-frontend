@@ -1,3 +1,4 @@
+import { LoginError } from './client'
 import { MalformedResponseError } from './errors'
 import { requestData } from './memberRequest'
 
@@ -69,10 +70,10 @@ export interface CartItemCount {
   itemCount: number
 }
 
+/** 요청마다 계약에 있는 오류의 `code`다. 로그인이 필요하다는 응답은 `LoginError`로 받으므로 넣지 않는다. */
 export const CART_ERROR_CODES = {
-  get: ['UNAUTHORIZED', 'INTERNAL_ERROR'],
+  get: ['INTERNAL_ERROR'],
   add: [
-    'UNAUTHORIZED',
     'INVALID_REQUEST',
     'CART_QUANTITY_OUT_OF_RANGE',
     'CART_PRODUCT_NOT_FOR_SALE',
@@ -80,14 +81,8 @@ export const CART_ERROR_CODES = {
     'CART_FULL',
     'INTERNAL_ERROR',
   ],
-  changeQuantity: [
-    'UNAUTHORIZED',
-    'INVALID_REQUEST',
-    'CART_QUANTITY_OUT_OF_RANGE',
-    'CART_ITEM_NOT_FOUND',
-    'INTERNAL_ERROR',
-  ],
-  remove: ['UNAUTHORIZED', 'INVALID_REQUEST', 'INTERNAL_ERROR'],
+  changeQuantity: ['INVALID_REQUEST', 'CART_QUANTITY_OUT_OF_RANGE', 'CART_ITEM_NOT_FOUND', 'INTERNAL_ERROR'],
+  remove: ['INVALID_REQUEST', 'INTERNAL_ERROR'],
 } as const
 
 export type CartRequestKind = keyof typeof CART_ERROR_CODES
@@ -97,7 +92,7 @@ export type CartChangeKind = Exclude<CartRequestKind, 'get'>
 
 export type CartErrorCode<R extends CartRequestKind> = (typeof CART_ERROR_CODES)[R][number]
 
-export type CartRejectionCode<R extends CartChangeKind> = Exclude<CartErrorCode<R>, 'UNAUTHORIZED' | 'INTERNAL_ERROR'>
+export type CartRejectionCode<R extends CartChangeKind> = Exclude<CartErrorCode<R>, 'INTERNAL_ERROR'>
 
 /** 서버가 `code`를 실어 거절한 응답이다. 응답을 못 받은 것은 이 오류가 아니다. 메시지는 console에 남아 `code`를 넣지 않는다. */
 export class CartError extends Error {
@@ -161,37 +156,36 @@ export const removeCartItems = async (memberId: number, productIds: number[]): P
   return count
 }
 
-export type CartQueryFailure = { kind: 'failed' } | { kind: 'unauthorized' } | { kind: 'other' }
+export type CartQueryFailure = { kind: 'failed' } | { kind: 'other' }
 
 /**
- * 응답을 못 받은 것, `code`가 빈 오류 응답, `INTERNAL_ERROR`는 조회 실패다.
+ * 응답을 못 받은 것, `code`가 빈 오류 응답, `INTERNAL_ERROR`, 로그인이 이어지지 않은 것은 조회 실패다.
  * 조회 계약에 없는 `code`와 모양이 어긋난 성공 응답은 받은 값을 짐작하지 않도록 그 밖(`other`)이다.
  */
 export const classifyCartQueryError = (error: unknown): CartQueryFailure => {
   if (error instanceof MalformedResponseError) return { kind: 'other' }
   if (!(error instanceof CartError) || error.code === '') return { kind: 'failed' }
-  const { code } = error
-  if (!isCartErrorCode('get', code)) return { kind: 'other' }
-  return code === 'INTERNAL_ERROR' ? { kind: 'failed' } : { kind: 'unauthorized' }
+  return { kind: isCartErrorCode('get', error.code) ? 'failed' : 'other' }
 }
 
 export type CartChangeFailure<R extends CartChangeKind> =
   | { kind: 'rejected'; code: CartRejectionCode<R> }
-  | { kind: 'unauthorized' }
+  | { kind: 'loginEnded' }
   | { kind: 'unknown'; outsideContract: boolean }
 
 /**
  * 담기·수량 변경·삭제는 서버가 처리했을 수 있으므로, 응답을 못 받은 것과 `INTERNAL_ERROR`뿐 아니라
  * 그 요청의 계약에 없는 `code`와 모양이 어긋난 성공 응답도 결과를 모름(`unknown`)이다.
+ * 로그인이 끝난 것(`loginEnded`)은 바꾸지 못한 것이고, 로그인을 확인하지 못했거나 다른 로그인으로 바뀐 것은 결과를 모름이다.
  * `outsideContract`는 계약 밖 응답이었는지다.
  */
 export const classifyCartChangeError = <R extends CartChangeKind>(request: R, error: unknown): CartChangeFailure<R> => {
+  if (error instanceof LoginError && error.reason === 'ended') return { kind: 'loginEnded' }
   if (error instanceof MalformedResponseError) return { kind: 'unknown', outsideContract: true }
   if (!(error instanceof CartError) || error.code === '') return { kind: 'unknown', outsideContract: false }
   const { code } = error
   if (!isCartErrorCode(request, code)) return { kind: 'unknown', outsideContract: true }
   if (code === 'INTERNAL_ERROR') return { kind: 'unknown', outsideContract: false }
-  if (code === 'UNAUTHORIZED') return { kind: 'unauthorized' }
   return { kind: 'rejected', code: code as CartRejectionCode<R> }
 }
 

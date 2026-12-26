@@ -65,7 +65,7 @@ export function useCartAddition(productId: number) {
       case 'rejected':
         setProgress({ ...idle(owner), notice: REJECTION_NOTICES[response.code] })
         return
-      case 'unauthorized':
+      case 'loginEnded':
         setProgress({ ...idle(owner), isUnauthorized: true })
         return
       case 'unknown':
