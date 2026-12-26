@@ -12,15 +12,15 @@ src/
 ├── api/              # 도메인별 API 함수
 │   ├── auth.ts       # 가입·로그인·재발급·로그아웃 요청과 응답 검사
 │   ├── products.ts   # 상품 목록·상세 요청과 응답 검사
+│   ├── cart.ts       # 장바구니 조회·담기·수량 변경·삭제 요청과 응답 검사
 │   ├── orders.ts     # 주문 생성·진행 중인 주문·기존 주문 포기·주문 내역·주문 상세·취소 요청과 응답 검사
 │   ├── payments.ts   # 결제 시작·승인·상태 조회 요청과 응답 검사
-│   ├── memberRequest.ts # 주문·결제 요청을 10초 제한으로 보내고 오류에서 토큰을 걷어 낸다
+│   ├── memberRequest.ts # 장바구니·주문·결제 요청을 10초 제한으로 보내고 오류에서 토큰을 걷어 낸다
 │   ├── session.ts    # 재발급. 하나씩 보내기, 다시 보내기
 │   └── client.ts     # 로그인이 필요한 요청(requestAsMember)과 필요 없는 요청(apiClient)
 ├── hooks/            # TanStack Query 래핑 커스텀 훅
-├── mocks/            # 데모 단계 mock 데이터. API를 연결하면 지운다
 ├── store/            # Zustand 클라이언트 상태
-├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품·주문·결제 서버, 가짜 결제창 SDK)
+├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품·장바구니·주문·결제 서버, 가짜 결제창 SDK)
 ├── components/       # 재사용 가능한 UI 컴포넌트
 ├── pages/            # 라우트 단위 페이지 컴포넌트
 └── router/
@@ -30,7 +30,7 @@ src/
 
 ## 레이어 역할
 
-**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. hook이 가져오는 `mocks/`도 같은 제약을 따른다. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`, `paymentApprovalStore.ts`, `cancelKeyStore.ts`에서만 접근.
+**플랫폼 독립** (`api/`, `hooks/`, `store/`): React Native 재사용 대상. `window`, `document` 참조 금지. `localStorage` 같은 브라우저 저장소는 `authStore.ts`, `paymentApprovalStore.ts`, `cancelKeyStore.ts`에서만 접근.
 
 **웹 전용** (`components/`, `pages/`, `router/`): React DOM 기반. 제약 없음. 로그인에 쓰는 브라우저 이벤트와 탭 사이의 잠금은 `components/auth/AuthRoot.tsx`가 다룬다. 토스페이먼츠 SDK는 `components/payment/tossPaymentWindow.ts`에서만 부른다.
 
@@ -81,7 +81,7 @@ src/
 
 클라이언트 키는 `VITE_TOSSPAYMENTS_CLIENT_KEY`로 받는다. 비어 있으면 주문도 결제도 보내지 않고 결제를 열 수 없다고 알린다. 값이 있는데 운영 키(`live_gck_`)가 아니면 운영 빌드가 멈춘다([ADR](adr/20261223-pr69-stop-build-on-wrong-payment-key.md)).
 
-결제한 상품을 장바구니에서 빼는 것은 서버가 한다. 웹은 결제 완료를 처음 봤을 때 장바구니를 다시 조회하기만 한다.
+결제한 상품을 장바구니에서 빼는 것은 서버가 한다. 웹은 결제 완료를 처음 봤을 때 장바구니를 한 번 다시 조회하고, 결제한 상품이 아직 남아 있으면 받은 그대로 보인다.
 
 ## 라우팅
 
