@@ -2,14 +2,13 @@ import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { advance, button, openApp, press, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
 import { fillCart, runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import { answerOrderHistory, historyEntryOf } from '../../test/orders'
-import { answerMockProducts, answerProductList } from '../../test/products'
+import { answerProductList, answerProducts, resetProducts } from '../../test/products'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -47,13 +46,13 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.mocked(toast.error).mockClear()
   requestLock.mockClear()
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   localStorage.clear()
   signIn(BUYER)
   answerAsMember()
   answerProductList()
-  answerMockProducts(1)
+  answerProducts(1)
   answerOrderHistory(historyEntryOf(1))
 })
 

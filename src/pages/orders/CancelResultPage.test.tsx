@@ -4,7 +4,6 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderCancelResult, type OrderHistoryDetail } from '../../api/orders'
 import { cancelResultPath } from '../../components/order/cancelResult'
-import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { loggedText, restoreFromCache } from '../../test/app'
 import { answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
@@ -21,6 +20,7 @@ import {
   placePaidOrder,
   runOrderServer,
 } from '../../test/orders'
+import { resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -162,7 +162,7 @@ const expectNoRefund = () => {
 
 beforeEach(() => {
   localStorage.clear()
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   signIn(BUYER)
   vi.useFakeTimers()

@@ -5,7 +5,6 @@ import { RouterProvider, createMemoryRouter, type InitialEntry } from 'react-rou
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProduct } from '../hooks/useProducts'
-import { changeMockProduct, resetMockProducts } from '../mocks/products'
 import { createQueryClient } from '../queryClient'
 import { NO_ANSWER, answerWith, disconnect, handleWith, type Handler, type Path } from '../test/authServer'
 import {
@@ -56,7 +55,14 @@ import {
   runOrderServer,
   type PaymentOutcome,
 } from '../test/orders'
-import { answerMockProducts, answerProductList, detailOf, productDetailAnswer } from '../test/products'
+import {
+  answerProductList,
+  answerProducts,
+  changeProduct,
+  detailOf,
+  productDetailAnswer,
+  resetProducts,
+} from '../test/products'
 import { authenticateInCheckout, checkout, closeCheckout, leavePage, resetTossSdk } from '../test/tossSdk'
 import { routes } from '.'
 
@@ -193,14 +199,14 @@ async function openCheckout() {
 }
 
 beforeEach(() => {
-  resetMockProducts()
+  resetProducts()
   resetTossSdk()
   localStorage.clear()
   vi.useFakeTimers()
   signIn('buyer@example.com')
   answerAsMember()
   answerProductList()
-  answerMockProducts(1, 2, 3)
+  answerProducts(1, 2, 3)
   runCartServer()
   runOrderServer()
 })
@@ -1688,7 +1694,7 @@ describe('장바구니 오가기', () => {
       '주문이 $rejection 때문에 거부되면 장바구니에서 연 주문서는 장바구니 링크를 보이고, 돌아간 장바구니에 그 상품이 $reason로 보인다',
       async ({ status, code, reason }) => {
         const app = await openSheet('CART')
-        changeMockProduct(1, { status })
+        changeProduct(1, { status })
         answerWith(CREATE_ORDER, orderErrorAnswer(code))
         await click(button('결제하기'))
         expect(alertLinks().map((shown) => shown.textContent)).toEqual(['장바구니'])
@@ -1711,7 +1717,7 @@ describe('장바구니 오가기', () => {
       '상품 상세에서 연 주문서의 주문이 상품 상태 %s로 거부되면 상품 목록 링크를 보이고 누르면 상품 목록으로 간다',
       async (status, code) => {
         const app = await openSheet('DIRECT')
-        changeMockProduct(1, { status })
+        changeProduct(1, { status })
         answerWith(CREATE_ORDER, orderErrorAnswer(code))
         await click(button('결제하기'))
         expect(alertLinks().map((shown) => shown.textContent)).toEqual(['상품 목록'])

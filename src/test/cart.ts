@@ -1,7 +1,7 @@
 import type { Cart, CartItem, CartItemAddRequest, CartItemQuantityRequest } from '../api/cart'
-import { findMockProduct, type MockProduct } from '../mocks/products'
 import { answerWith, handleWith, sentRequests, type Answer, type Handler, type Path, type SentRequest } from './authServer'
 import { signedInEmail } from './member'
+import { findProduct } from './products'
 
 export const GET_CART = { method: 'GET', path: '/cart' }
 export const ADD_CART_ITEM = { method: 'POST', path: '/cart/items' }
@@ -52,14 +52,12 @@ export const removeFromCart = (email: string, productIds: readonly number[]) =>
     cartLinesOf(email).filter(({ productId }) => !productIds.includes(productId)),
   )
 
-const isDiscontinued = ({ deleted, status }: MockProduct) => deleted || status === 'STOPPED'
-
 const toCartItem = ({ productId, quantity }: CartLine): CartItem => {
-  const product = findMockProduct(productId)
+  const product = findProduct(productId)
   if (!product) throw new Error('상품을 찾을 수 없습니다')
-  const { name, price, imageUrl, status, stockQuantity = 0 } = product
+  const { name, price, imageUrl, status, stockQuantity } = product
   const base = { productId, name, quantity }
-  if (isDiscontinued(product)) {
+  if (status === 'STOPPED') {
     return { ...base, availability: 'DISCONTINUED', imageUrl: null, price: null, lineAmount: null, stockQuantity: null }
   }
   const priced = { ...base, imageUrl, price, lineAmount: price * quantity }

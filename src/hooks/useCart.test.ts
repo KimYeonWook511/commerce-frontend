@@ -1,7 +1,6 @@
 import { act } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetMockProducts } from '../mocks/products'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../test/authServer'
 import {
   ADD_CART_ITEM,
@@ -22,6 +21,7 @@ import {
   sentRemovals,
 } from '../test/cart'
 import { signIn, signOut } from '../test/member'
+import { resetProducts } from '../test/products'
 import { renderHookWithProviders } from '../test/render'
 import {
   useCart,
@@ -94,7 +94,7 @@ const REQUESTS = [
 
 beforeEach(() => {
   vi.useFakeTimers()
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   fillCart(BUYER, [
     { productId: 1, quantity: 2 },

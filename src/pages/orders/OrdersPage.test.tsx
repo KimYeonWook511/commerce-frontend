@@ -4,7 +4,6 @@ import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderHistoryEntry, type OrderHistoryPage } from '../../api/orders'
-import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
@@ -29,6 +28,7 @@ import {
   placePaidOrder,
   runOrderServer,
 } from '../../test/orders'
+import { resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -158,7 +158,7 @@ const addPaidBoots = () => placePaidOrder(BUYER, [{ productId: 8, quantity: 1 }]
 
 beforeEach(() => {
   localStorage.clear()
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()

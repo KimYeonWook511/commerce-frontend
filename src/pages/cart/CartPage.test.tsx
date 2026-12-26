@@ -3,7 +3,6 @@ import { focusManager, notifyManager } from '@tanstack/react-query'
 import { useLocation, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Header from '../../components/layout/Header'
-import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler } from '../../test/authServer'
 import {
@@ -25,6 +24,7 @@ import {
   type CartLine,
 } from '../../test/cart'
 import { memberIdOf, signIn } from '../../test/member'
+import { addProduct, changeProduct, findProduct, resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CartPage from './CartPage'
@@ -144,7 +144,7 @@ const fill = (...lines: CartLine[]) => fillCart(BUYER, lines)
 
 beforeEach(() => {
   vi.useFakeTimers()
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   signIn(BUYER)
   fill({ productId: 1, quantity: 2 }, { productId: 2, quantity: 1 })
@@ -166,7 +166,7 @@ describe('상품 보이기', () => {
     expect(row.getByText('58,000원')).toBeTruthy()
     expect(quantityOf(SHIRT)).toBe('2')
     expect(row.getByRole('link', { name: SHIRT }).getAttribute('href')).toBe('/products/1')
-    expect(rowOf(SHIRT).querySelector('img')?.getAttribute('src')).toBe(findMockProduct(1)?.imageUrl)
+    expect(rowOf(SHIRT).querySelector('img')?.getAttribute('src')).toBe(findProduct(1)?.imageUrl)
   })
 
   it('살 수 없는 상품은 이유가 보이고 고를 수 없으며, 판매 종료면 가격·사진·줄 금액과 링크가 없다', async () => {
@@ -176,9 +176,9 @@ describe('상품 보이기', () => {
       { productId: 3, quantity: 1 },
       { productId: 4, quantity: 1 },
     )
-    changeMockProduct(1, { stockQuantity: 3 })
-    changeMockProduct(2, { status: 'SOLD_OUT' })
-    changeMockProduct(3, { status: 'STOPPED' })
+    changeProduct(1, { stockQuantity: 3 })
+    changeProduct(2, { status: 'SOLD_OUT' })
+    changeProduct(3, { status: 'STOPPED' })
     await renderCart()
 
     expect(within(rowOf(SHIRT)).getByText('재고 부족 · 남은 수량 3개')).toBeTruthy()
@@ -202,7 +202,7 @@ describe('상품 보이기', () => {
 
   it('다시 조회하면 새로 받은 가격과 줄 금액, 합계로 바뀐다', async () => {
     await renderCart()
-    changeMockProduct(1, { price: 31000 })
+    changeProduct(1, { price: 31000 })
 
     await returnToTab()
 
@@ -222,7 +222,7 @@ describe('상품 보이기', () => {
   })
 
   it('사진 주소가 없으면 사진 없이 보인다', async () => {
-    addMockProduct({ ...findMockProduct(1)!, productId: 90, name: '사진 없는 상품' })
+    addProduct({ ...findProduct(1)!, productId: 90, name: '사진 없는 상품' })
     fill({ productId: 90, quantity: 1 })
     const cart = cartOf(BUYER)
     answerWith(GET_CART, cartAnswer({ ...cart, items: cart.items.map((item) => ({ ...item, imageUrl: null })) }))
@@ -233,7 +233,7 @@ describe('상품 보이기', () => {
   })
 
   it('수량이 1이면 줄이기가, 99면 늘리기가 눌리지 않는다', async () => {
-    changeMockProduct(1, { stockQuantity: 200 })
+    changeProduct(1, { stockQuantity: 200 })
     fill({ productId: 1, quantity: 99 }, { productId: 2, quantity: 1 })
     await renderCart()
 
@@ -273,7 +273,7 @@ describe('고르기', () => {
 
   it('전체 선택은 살 수 있는 상품만 고르고, 켜져 있을 때 누르면 모두 푼다', async () => {
     fill({ productId: 1, quantity: 2 }, { productId: 2, quantity: 1 }, { productId: 3, quantity: 1 })
-    changeMockProduct(3, { status: 'SOLD_OUT' })
+    changeProduct(3, { status: 'SOLD_OUT' })
     await renderCart()
     expect(selectAll().checked).toBe(true)
 
@@ -288,8 +288,8 @@ describe('고르기', () => {
   })
 
   it('살 수 있는 상품이 없으면 전체 선택이 꺼진 채 눌리지 않는다', async () => {
-    changeMockProduct(1, { status: 'SOLD_OUT' })
-    changeMockProduct(2, { status: 'SOLD_OUT' })
+    changeProduct(1, { status: 'SOLD_OUT' })
+    changeProduct(2, { status: 'SOLD_OUT' })
     await renderCart()
 
     expect(selectAll().checked).toBe(false)
@@ -301,15 +301,15 @@ describe('고르기', () => {
     await renderCart()
     await click(selectOf(KNIT))
 
-    changeMockProduct(1, { stockQuantity: 1 })
-    changeMockProduct(2, { stockQuantity: 0 })
+    changeProduct(1, { stockQuantity: 1 })
+    changeProduct(2, { stockQuantity: 0 })
     await returnToTab()
     expect(selectOf(SHIRT).checked).toBe(false)
     expect(total()).toBe('0원')
     expect(button('주문하기').disabled).toBe(true)
 
-    changeMockProduct(1, { stockQuantity: 50 })
-    changeMockProduct(2, { stockQuantity: 30 })
+    changeProduct(1, { stockQuantity: 50 })
+    changeProduct(2, { stockQuantity: 30 })
     await returnToTab()
     expect(selectOf(SHIRT).checked).toBe(true)
     expect(selectOf(KNIT).checked).toBe(false)
@@ -480,7 +480,7 @@ describe('수량 변경', () => {
     ['품절', { status: 'SOLD_OUT' }],
     ['판매 종료', { status: 'STOPPED' }],
   ])('살 수 없는 상품(%s)의 수량도 바꿀 수 있다', async (_, change) => {
-    changeMockProduct(1, change)
+    changeProduct(1, change)
     await renderCart()
 
     await click(increase(SHIRT))
@@ -641,7 +641,7 @@ describe('삭제', () => {
   })
 
   it('비우기는 물은 뒤 살 수 없는 상품까지 모두 지운다', async () => {
-    changeMockProduct(1, { status: 'STOPPED' })
+    changeProduct(1, { status: 'STOPPED' })
     await renderCart()
 
     await click(button('비우기'))

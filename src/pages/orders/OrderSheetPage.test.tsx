@@ -4,7 +4,6 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type PaymentStartRequest } from '../../api/payments'
-import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import {
@@ -53,7 +52,14 @@ import {
   startInServer,
   startRequests,
 } from '../../test/orders'
-import { PRODUCT_NOT_FOUND, answerMockProducts, detailOf, productDetailAnswer } from '../../test/products'
+import {
+  PRODUCT_NOT_FOUND,
+  answerProducts,
+  changeProduct,
+  detailOf,
+  productDetailAnswer,
+  resetProducts,
+} from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import {
   authenticateInCheckout,
@@ -237,14 +243,14 @@ const createThenLose: Handler = async (request) => {
 }
 
 beforeEach(() => {
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   resetTossSdk()
   vi.useFakeTimers()
   localStorage.clear()
   signIn(BUYER)
   answerAsMember()
-  answerMockProducts(1)
+  answerProducts(1)
   runOrderServer()
 })
 
@@ -311,7 +317,7 @@ describe('주문서를 엶', () => {
   })
 
   it('없는 상품이면 찾을 수 없다는 안내와 상품 목록 링크가 보이고 결제하기가 없다', async () => {
-    answerMockProducts(999)
+    answerProducts(999)
     await renderSheet({ items: [{ productId: 999, quantity: 1 }], orderSource: 'DIRECT', memberId: BUYER_ID })
     await advance(10_000)
 
@@ -870,7 +876,7 @@ describe('주문서를 연 뒤의 변화', () => {
     ['품절되면', 'SOLD_OUT', 'ORDER_OUT_OF_STOCK', '주문하려는 수량만큼 살 수 없는 상품이 있어 주문하지 못했습니다.'],
   ] as const)('상품이 %s 거부된다', async (_, status, code, message) => {
     await renderSheet()
-    changeMockProduct(1, { status })
+    changeProduct(1, { status })
     answerWith(CREATE_ORDER, orderErrorAnswer(code))
 
     await clickPay()
@@ -881,7 +887,7 @@ describe('주문서를 연 뒤의 변화', () => {
 
   it('가격이 바뀌면 바뀐 가격과 합계가 보이고, 다시 누르면 그 합계로 주문이 만들어진다', async () => {
     await renderSheet()
-    changeMockProduct(1, { price: 30000 })
+    changeProduct(1, { price: 30000 })
     answerWith(CREATE_ORDER, orderErrorAnswer('ORDER_AMOUNT_CHANGED'))
 
     await clickPay()
@@ -1402,7 +1408,7 @@ describe('진행 중인 주문 안내가 떠 있을 때 상품 조회가 계약 
 describe('이어서 하기', () => {
   it('누르면 결제 화면에 그 주문의 품목과 처음 주문 금액이 보이고, 결제하면 그 주문이 결제되며 주문이 더 만들어지지 않는다', async () => {
     const { orderId } = placeEarlierOrder()
-    changeMockProduct(3, { price: 99000 })
+    changeProduct(3, { price: 99000 })
     const rendered = await renderSheet(SHEET, PAYING_ROUTES)
     const { router } = rendered
 

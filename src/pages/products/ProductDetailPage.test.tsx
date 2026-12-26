@@ -4,7 +4,6 @@ import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Header from '../../components/layout/Header'
-import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
 import { advance, fill, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
 import {
   NO_ANSWER,
@@ -32,10 +31,14 @@ import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../
 import { createRequests } from '../../test/orders'
 import {
   PRODUCT_NOT_FOUND,
-  answerMockProducts,
+  addProduct,
   answerProductList,
+  answerProducts,
+  changeProduct,
   detailOf,
+  findProduct,
   productDetailAnswer,
+  resetProducts,
 } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
@@ -101,12 +104,12 @@ beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
   vi.mocked(toast.warning).mockReset()
-  resetMockProducts()
+  resetProducts()
   runCartServer()
   signIn('buyer@example.com')
   answerAsMember()
   answerProductList()
-  answerMockProducts(1, 2)
+  answerProducts(1, 2)
 })
 
 afterEach(() => {
@@ -424,13 +427,13 @@ describe('고른 수량과 다시 조회한 재고', () => {
     await click('수량 늘리기', 4)
     expect(quantity()).toBe('5')
 
-    changeMockProduct(1, { stockQuantity: 3 })
+    changeProduct(1, { stockQuantity: 3 })
     await returnToTab()
     expect(quantity()).toBe('3')
     await click('수량 줄이기')
     expect(quantity()).toBe('2')
 
-    changeMockProduct(1, { stockQuantity: 50 })
+    changeProduct(1, { stockQuantity: 50 })
     await returnToTab()
     expect(quantity()).toBe('2')
 
@@ -446,7 +449,7 @@ describe('고른 수량과 다시 조회한 재고', () => {
     await advance(0)
     await click('수량 늘리기', 4)
 
-    changeMockProduct(1, { stockQuantity: 0 })
+    changeProduct(1, { stockQuantity: 0 })
     await returnToTab()
 
     expect(quantity()).toBe('1')
@@ -607,8 +610,8 @@ describe('장바구니 담기', () => {
   })
 
   it('재고가 5면 5까지, 200이면 99까지 골라 담는다', async () => {
-    changeMockProduct(1, { stockQuantity: 5 })
-    changeMockProduct(2, { stockQuantity: 200 })
+    changeProduct(1, { stockQuantity: 5 })
+    changeProduct(2, { stockQuantity: 200 })
     const rendered = await renderRoutes()
     await click('수량 늘리기', 200)
     await press()
@@ -633,12 +636,12 @@ describe('장바구니 담기', () => {
 
     it('화면을 연 뒤 품절되거나 판매가 중지됐으면 이유를 보인다', async () => {
       await renderRoutes()
-      changeMockProduct(1, { status: 'SOLD_OUT' })
+      changeProduct(1, { status: 'SOLD_OUT' })
       answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_PRODUCT_SOLD_OUT'))
       await press()
       expect(alertText()).toBe('품절된 상품이라 담을 수 없습니다.')
 
-      changeMockProduct(1, { status: 'STOPPED' })
+      changeProduct(1, { status: 'STOPPED' })
       answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_PRODUCT_NOT_FOR_SALE'))
       await press()
       expect(alertText()).toBe('판매하지 않는 상품이라 담을 수 없습니다.')
@@ -647,7 +650,7 @@ describe('장바구니 담기', () => {
 
     it('장바구니가 가득 찼으면 그 이유와 장바구니 링크를 보인다', async () => {
       const productIds = Array.from({ length: 20 }, (_, i) => 100 + i)
-      for (const productId of productIds) addMockProduct({ ...findMockProduct(1)!, productId })
+      for (const productId of productIds) addProduct({ ...findProduct(1)!, productId })
       fillCart(BUYER, productIds.map((productId) => ({ productId, quantity: 1 })))
       await renderRoutes()
       answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_FULL'))
