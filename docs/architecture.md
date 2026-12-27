@@ -3,7 +3,7 @@
 ## 개요
 
 React + TypeScript + Vite 기반 SPA.
-`kyw511.ddns.net`에서 Nginx가 정적 파일을 서빙하고, Backend API는 `api.kyw511.ddns.net`으로 분리되어 있다.
+`yeonux.com`에서 Nginx가 정적 파일을 서빙하고, Backend API는 `api.yeonux.com`으로 분리되어 있다.
 
 ## 폴더 구조
 

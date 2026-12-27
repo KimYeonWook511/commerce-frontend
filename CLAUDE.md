@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-React 19 · TypeScript · Vite SPA. `kyw511.ddns.net`에서 Nginx가 정적 파일을 서빙하고, API는 `api.kyw511.ddns.net`으로 호출한다. 정확한 버전과 의존성은 `package.json`이 정본이다.
+React 19 · TypeScript · Vite SPA. `yeonux.com`에서 Nginx가 정적 파일을 서빙하고, API는 `api.yeonux.com`으로 호출한다. 정확한 버전과 의존성은 `package.json`이 정본이다.
 
 ## 자주 쓰는 명령
 
@@ -9,7 +9,7 @@ React 19 · TypeScript · Vite SPA. `kyw511.ddns.net`에서 Nginx가 정적 파�
 - lint: `npm run lint`
 - 테스트: `npm test`
 
-API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://localhost:8080`, 운영은 `https://api.kyw511.ddns.net`이다.
+API 주소는 환경 변수 `VITE_API_BASE_URL`로 정한다. 개발은 `http://localhost:8080`, 운영은 `https://api.yeonux.com`이다.
 
 토스페이먼츠 클라이언트 키는 `VITE_TOSSPAYMENTS_CLIENT_KEY`로 받는다. 테스트 키는 커밋하지 않는 `.env.development.local`에 두고, 운영 키(`live_gck_`)는 운영 빌드 환경에 넣는다.
 
