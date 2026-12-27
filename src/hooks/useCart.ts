@@ -8,22 +8,22 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query'
+import type { Member } from '../api/auth'
 import {
-  CartError,
+  addCartItem,
+  changeCartItemQuantity,
   classifyCartChangeError,
   classifyCartQueryError,
-  parseCart,
-  parseCartItemChange,
-  parseCartItemCount,
+  getCart,
+  removeCartItems,
   type Cart,
   type CartChangeKind,
   type CartItemAddRequest,
   type CartItemCount,
   type CartRejectionCode,
 } from '../api/cart'
-import { MalformedResponseError } from '../api/errors'
+import { LoginError } from '../api/client'
 import { logError } from '../logError'
-import { addMockCartItem, changeMockCartItemQuantity, getMockCart, removeMockCartItems } from '../mocks/cart'
 import { useAuthStore } from '../store/authStore'
 
 const RETRY_LIMIT = 3
@@ -37,35 +37,36 @@ const respondedItemCountKey = (email: string | null) => ['cartRespondedItemCount
 
 const cartChangeKey = (email: string | null) => ['cartChange', email] as const
 
-const useMemberEmail = () => useAuthStore((state) => state.user?.email ?? null)
+const useMember = () => useAuthStore((state) => state.user)
+const useMemberEmail = () => useMember()?.email ?? null
 
-/** 로그인하지 않은 호출은 서버처럼 로그인 필요 응답으로 거절한다. */
-const signedIn = (email: string | null): string => {
-  if (email === null) throw new CartError('UNAUTHORIZED')
-  return email
+/** 로그인하지 않았으면 서버로 보내지 않는다. */
+const signedInId = (member: Member | null): number => {
+  if (member === null) throw new LoginError('ended')
+  return member.memberId
 }
 
 /**
  * 헤더와 화면이 같은 cache를 쓴다. 조회 실패만 3초 간격으로 3번 다시 부르고, 오프라인이어도 미루지 않는다.
+ * 로그인 오류는 재발급을 다시 보내 보거나 재발급한 뒤의 결과라 다시 부르지 않는다.
  * 그 밖의 응답은 오류 화면으로 바뀌지 않는 화면에서도 남도록 여기서 console에 남긴다.
  */
 export function useCart() {
-  const email = useMemberEmail()
+  const member = useMember()
 
   const query = useQuery({
-    queryKey: cartQueryKey(email),
+    queryKey: cartQueryKey(member?.email ?? null),
     queryFn: async () => {
       try {
-        const cart = parseCart(await getMockCart(signedIn(email)))
-        if (!cart) throw new MalformedResponseError()
-        return cart
+        return await getCart(signedInId(member))
       } catch (error) {
         if (classifyCartQueryError(error).kind === 'other') logError(error)
         throw error
       }
     },
-    enabled: email !== null,
-    retry: (failureCount, error) => failureCount < RETRY_LIMIT && classifyCartQueryError(error).kind === 'failed',
+    enabled: member !== null,
+    retry: (failureCount, error) =>
+      failureCount < RETRY_LIMIT && !(error instanceof LoginError) && classifyCartQueryError(error).kind === 'failed',
     retryDelay: RETRY_DELAY_MS,
     networkMode: 'always',
   })
@@ -96,7 +97,8 @@ export function useCartItemCount(): number | undefined {
 export type CartChangeResponse<R extends CartChangeKind> =
   | { kind: 'succeeded'; itemCount: number }
   | { kind: 'rejected'; code: CartRejectionCode<R> }
-  | { kind: 'unauthorized' }
+  /** 로그인이 끝나 바꾸지 못했다 */
+  | { kind: 'loginEnded' }
   | { kind: 'unknown' }
 
 /** 앞서 보낸 요청이 남아 있을 때 부른 것은 보내지 않고 `notSent`로 끝난다. */
@@ -137,7 +139,7 @@ const refreshCart = async (
 
 interface CartChangeVariables<R extends CartChangeKind, V> {
   /** 보낸 때의 회원 */
-  sender: string | null
+  sender: Member | null
   input: V
   /** 다시 조회를 기다리지 않고 응답을 먼저 알린다 */
   onResponse?: (response: CartChangeResponse<R>) => void
@@ -149,16 +151,17 @@ interface CartChangeVariables<R extends CartChangeKind, V> {
  */
 function useCartChange<R extends CartChangeKind, V>(
   request: R,
-  send: (email: string, input: V) => Promise<CartItemCount>,
+  send: (memberId: number, input: V) => Promise<CartItemCount>,
 ) {
-  const email = useMemberEmail()
+  const member = useMember()
+  const email = member?.email ?? null
   const queryClient = useQueryClient()
 
   const { mutateAsync } = useMutation({
     mutationKey: cartChangeKey(email),
     mutationFn: async ({ sender, input, onResponse }: CartChangeVariables<R, V>) => {
-      const response = await responseOf(request, async () => send(signedIn(sender), input))
-      await refreshCart(queryClient, sender, response, () => onResponse?.(response))
+      const response = await responseOf(request, async () => send(signedInId(sender), input))
+      await refreshCart(queryClient, sender?.email ?? null, response, () => onResponse?.(response))
       return response
     },
     retry: false,
@@ -168,7 +171,7 @@ function useCartChange<R extends CartChangeKind, V>(
   return async (input: V, onResponse?: CartChangeVariables<R, V>['onResponse']): Promise<CartChangeOutcome<R>> => {
     // 렌더된 값은 버튼이 막히기 전의 두 번째 누름을 막지 못한다.
     if (hasPendingChange(queryClient, email)) return { kind: 'notSent' }
-    return mutateAsync({ sender: email, input, onResponse })
+    return mutateAsync({ sender: member, input, onResponse })
   }
 }
 
@@ -196,11 +199,7 @@ export interface CartAddResult {
 export function useAddCartItem() {
   const email = useMemberEmail()
   const queryClient = useQueryClient()
-  const add = useCartChange('add', async (sender, item: CartItemAddRequest) => {
-    const change = parseCartItemChange(await addMockCartItem(sender, item), item.productId)
-    if (!change) throw new MalformedResponseError()
-    return change
-  })
+  const add = useCartChange('add', addCartItem)
 
   return async (
     item: CartItemAddRequest,
@@ -224,17 +223,11 @@ export interface CartQuantityChange {
 }
 
 export function useChangeCartItemQuantity() {
-  return useCartChange('changeQuantity', async (email, { productId, quantity }: CartQuantityChange) => {
-    const change = parseCartItemChange(await changeMockCartItemQuantity(email, productId, { quantity }), productId)
-    if (!change) throw new MalformedResponseError()
-    return change
-  })
+  return useCartChange('changeQuantity', (memberId, { productId, quantity }: CartQuantityChange) =>
+    changeCartItemQuantity(memberId, productId, quantity),
+  )
 }
 
 export function useRemoveCartItems() {
-  return useCartChange('remove', async (email, productIds: readonly number[]) => {
-    const count = parseCartItemCount(await removeMockCartItems(email, productIds))
-    if (!count) throw new MalformedResponseError()
-    return count
-  })
+  return useCartChange('remove', removeCartItems)
 }

@@ -1,8 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetMockCarts } from '../../mocks/cart'
-import { resetMockProducts } from '../../mocks/products'
 import {
   advance,
   button,
@@ -17,8 +15,9 @@ import {
   type App,
 } from '../../test/app'
 import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, signIn, signOut } from '../../test/member'
-import { productListAnswer, summaryOf } from '../../test/products'
+import { productListAnswer, resetProducts, summaryOf } from '../../test/products'
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -101,8 +100,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   localStorage.clear()
-  resetMockProducts()
-  resetMockCarts()
+  resetProducts()
+  runCartServer()
   signOut()
 })
 

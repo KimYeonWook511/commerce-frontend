@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type PaymentStart, type PaymentStartRequest } from '../../api/payments'
-import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore } from '../../store/paymentApprovalStore'
@@ -24,6 +23,7 @@ import {
 } from '../../test/app'
 import { answerWith, disconnect, handleWith, type Answer } from '../../test/authServer'
 import { historyOf } from '../../test/history'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import {
   GET_PAYMENT,
@@ -42,7 +42,7 @@ import {
   runOrderServer,
   startRequests,
 } from '../../test/orders'
-import { answerMockProducts } from '../../test/products'
+import { answerProducts, changeProduct, resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import {
   authenticateInCheckout,
@@ -165,7 +165,8 @@ async function returnFromPg(rendered: ReturnType<typeof renderPaymentPage>, url:
 }
 
 beforeEach(() => {
-  resetMockProducts()
+  resetProducts()
+  runCartServer()
   vi.useFakeTimers()
   localStorage.clear()
   resetTossSdk()
@@ -174,7 +175,7 @@ beforeEach(() => {
   handleWith(START_PAYMENT, async () => paymentAnswer(START))
   signIn(BUYER)
   answerAsMember()
-  answerMockProducts(1)
+  answerProducts(1)
 })
 
 afterEach(() => {
@@ -868,7 +869,7 @@ const clickLink = (name: string) =>
 describe('주문 금액', () => {
   it('주문 뒤 상품 가격이 바뀌어도 결제 화면을 새로고침하면 진행 중인 주문의 주문 금액이 보이고, 결제창 금액도 같으며 주문 생성은 나가지 않는다', async () => {
     const { paymentPath } = createRealOrder()
-    changeMockProduct(1, { price: 30000 })
+    changeProduct(1, { price: 30000 })
     const first = renderPaymentPage({ route: paymentPath })
     await advance(0)
     first.unmount()

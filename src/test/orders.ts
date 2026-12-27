@@ -11,8 +11,8 @@ import {
   type RefundSummary,
 } from '../api/orders'
 import type { PaymentApproveRequest, PaymentStart, PaymentStartRequest, PaymentStatus } from '../api/payments'
-import { useAuthStore } from '../store/authStore'
 import { NO_ANSWER, handleWith, sentRequests, type Answer, type Handler, type SentRequest } from './authServer'
+import { signedInEmail } from './member'
 import { orderLineOf } from './products'
 
 export const CREATE_ORDER = { method: 'POST', path: '/orders' }
@@ -56,13 +56,6 @@ export const canceledOrderAnswer = (result: unknown) => success(200, result)
 /** 결제 시작, 승인 요청, 결제 상태 조회의 성공 응답이다. */
 export const paymentAnswer = (payment: unknown) => success(200, payment)
 
-/** 요청에 실린 토큰은 회원마다 다르지 않아, 요청을 받은 때 로그인한 회원의 것으로 본다. */
-const memberEmail = () => {
-  const { user } = useAuthStore.getState()
-  if (!user) throw new Error('로그인하지 않았는데 요청을 보냈습니다')
-  return user.email
-}
-
 /** 이 기기의 시간대로 2026.11.18 10:05에 결제한 주문이다. */
 export const historyEntryOf = (orderId: number, change: Partial<OrderHistoryEntry> = {}): OrderHistoryEntry => ({
   orderId,
@@ -98,9 +91,9 @@ export const historyDetailOf = (orderId: number, change: Partial<OrderHistoryDet
 
 /** 지금 로그인한 회원의 주문이 `orders`일 때의 주문 상세 조회에 답한다. 남의 주문은 없는 주문과 같다. */
 export const answerOrderDetail = (...orders: OrderHistoryDetail[]) => {
-  const owner = memberEmail()
+  const owner = signedInEmail()
   handleWith(GET_ORDER_DETAIL, async ({ url }) => {
-    const order = memberEmail() === owner && orders.find(({ orderId }) => orderId === detailIdOf(url))
+    const order = signedInEmail() === owner && orders.find(({ orderId }) => orderId === detailIdOf(url))
     return order ? orderDetailAnswer(order) : orderErrorAnswer('ORDER_NOT_FOUND')
   })
 }
@@ -266,7 +259,7 @@ export const inProgressOrderOf = (email: string): InProgressOrder | null => {
 
 /** 같은 주문 멱등 키면 처음 주문을 돌려준다. 상품과 금액은 판정하지 않는다. */
 export const createInServer: Handler = async ({ body, headers }) => {
-  const email = memberEmail()
+  const email = signedInEmail()
   const idempotencyKey = headers['idempotency-key'] as string
   const bound = orders.find((order) => order.email === email && order.idempotencyKey === idempotencyKey)
   if (bound) return createdOrderAnswer(toCreatedOrder(bound))
@@ -289,7 +282,7 @@ export const startInServer: Handler = async ({ body }) => {
 
 /** 남의 결제는 없는 결제와 같다. */
 const answerPayment = (url: string, answer: (payment: ServerPayment, order: ServerOrder) => Answer): Answer => {
-  const email = memberEmail()
+  const email = signedInEmail()
   for (const order of orders.filter((o) => o.email === email)) {
     const payment = order.payments.find(({ paymentNumber }) => paymentNumber === paymentNumberOf(url))
     if (!payment) continue
@@ -379,14 +372,14 @@ const toHistoryDetail = (order: ServerOrder): OrderHistoryDetail | null => {
 
 /** 늦게 만든 주문부터 한 번에 모두 준다. */
 const historyInServer: Handler = async () => {
-  const email = memberEmail()
+  const email = signedInEmail()
   const entries = orders.filter((order) => order.email === email).map(toHistoryEntry)
   return orderHistoryAnswer({ orders: entries.filter((entry) => entry !== null).reverse(), nextCursor: null })
 }
 
 /** 남의 주문과 주문 내역에 보이지 않는 주문은 없는 주문과 같다. */
 export const detailInServer: Handler = async ({ url }) => {
-  const email = memberEmail()
+  const email = signedInEmail()
   const order = orders.find((o) => o.email === email && o.content.orderId === detailIdOf(url))
   const detail = order ? toHistoryDetail(order) : null
   return detail ? orderDetailAnswer(detail) : orderErrorAnswer('ORDER_NOT_FOUND')
@@ -394,7 +387,7 @@ export const detailInServer: Handler = async ({ url }) => {
 
 /** 같은 취소 멱등 키면 새로 취소하지 않고 처음 취소의 환불 금액과 지금 환불 상태를 돌려준다. */
 export const cancelInServer: Handler = async ({ url, headers }) => {
-  const email = memberEmail()
+  const email = signedInEmail()
   const cancelIdempotencyKey = headers['idempotency-key'] as string
   const order = orders.find((o) => o.email === email && o.content.orderId === canceledIdOf(url))
   if (!order) return orderErrorAnswer('ORDER_NOT_FOUND')
@@ -431,7 +424,7 @@ export const runOrderServer = () => {
   handleWith(GET_ORDER_HISTORY, historyInServer)
   handleWith(GET_ORDER_DETAIL, detailInServer)
   handleWith(CANCEL_ORDER, cancelInServer)
-  handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(inProgressOrderOf(memberEmail())))
+  handleWith(IN_PROGRESS_ORDER, async () => inProgressOrderAnswer(inProgressOrderOf(signedInEmail())))
   handleWith(ABANDON_ORDER, abandonInServer)
   handleWith(START_PAYMENT, startInServer)
   handleWith(APPROVE_PAYMENT, approveInServer)

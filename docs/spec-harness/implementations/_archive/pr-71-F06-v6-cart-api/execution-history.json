@@ -1,0 +1,126 @@
+{
+  "spec": "F06-v6-cart-api",
+  "exported_at": "2026-12-27T15:24:37.154340+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-27T02:03:59.352519+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "cart-request",
+          "status": "completed",
+          "summary": "src/api/cart.ts의 getCart·addCartItem·changeCartItemQuantity·removeCartItems가 requestData(resend: true)로 서버에 요청하고 응답을 검사하며, CartError 메시지에는 code가 없다. src/test/cart.ts에 네 요청의 경로(GET_CART 등)와 성공·오류 응답 함수(cartAnswer, cartErrorAnswer 등)가 있다. hook과 화면은 아직 mock을 쓴다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T01:49:29.515443+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": null
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "connect-cart",
+          "status": "completed",
+          "summary": "useCart의 조회·담기·수량 변경·삭제가 src/api/cart.ts로 서버에 요청하고, 로그인이 끝난 변경의 결과는 loginEnded다(useCartAddition의 isUnauthorized 임시 처리는 다음 step 몫으로 남음). src/test/cart.ts에 회원별 장바구니 가짜 서버(runCartServer, fillCart, holdNext, sentAdditions 등)가 있고, 장바구니 mock을 쓰던 테스트는 모두 보낸 요청을 본다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T01:58:47.372164+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "헤더가 이제 GET /cart를 실제로 보내므로, step 문서 목록에 없는 주문·결제 화면 테스트 5개(CancelResultPage, OrderDetailPage, OrdersPage, PaymentPage, PaymentResultPage)의 준비 코드에도 runCartServer()를 넣었다. CancelResultPage·OrderDetailPage의 '보낸 요청이 없다' 단언은 헤더의 장바구니 조회만 빼고 보게 바꿨다. src/test/orders.ts의 회원 찾기 함수는 함께 쓰려고 src/test/member.ts의 …"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "cart-addition-ended-login",
+          "status": "completed",
+          "summary": "useCartAddition은 담기가 loginEnded로 끝났을 때 누른 상품 상세가 떠 있고 로그인한 회원이 없으면 보낸 회원의 번호를 실어 로그인 화면으로 보내고(isUnauthorized 임시 처리는 없앰), AddToCartButton은 firstClickOnly로 더블클릭의 두 번째 클릭을 버린다. ProductDetailPage.test.tsx가 재발급 거부·회원 변경·로그아웃·화면 이동·더블클릭을 확인한다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T02:01:48.408002+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "로그인이 끝나면 회원이 바뀌어 기존 attemptRef가 먼저 비워지므로 그것만으로는 로그인 화면으로 보낼 수 없다. 회원이 바뀌어도 유지되고 상품이 바뀌거나 화면을 떠나면 달라지는 screenRef를 따로 두어 가른다. 설계에 없는 예외는 만나지 않아 common-handling-checks.md에 적은 것은 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "remove-mocks",
+          "status": "completed",
+          "summary": "src/mocks/를 지우고 테스트 상품 데이터와 resetProducts·addProduct·findProduct·changeProduct를 src/test/products.ts에 둔다. answerMockProducts는 answerProducts로 이름을 바꾸고, 테스트와 src/test/cart.ts는 모두 여기서 가져온다. 단언은 바뀌지 않는다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-27T02:03:53.569960+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "이관 표의 항목은 모두 옮긴 곳의 테스트에 이미 있어 더한 테스트가 없다. src/mocks/ 밖에서 쓰지 않는 deleted 표시, 재고 정보 없음, 상품 이름 바꾸기, 6·7번 상품은 옮기지 않았다. mockProductAnswer는 파일 안에서만 써서 export 없는 productAnswer로 바꿨다. 새로 따른 공통 처리는 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -4,10 +4,10 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderCancelResult, type OrderHistoryDetail } from '../../api/orders'
 import { cancelResultPath } from '../../components/order/cancelResult'
-import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { loggedText, restoreFromCache } from '../../test/app'
 import { answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, signIn } from '../../test/member'
 import {
   GET_ORDER_DETAIL,
@@ -20,6 +20,7 @@ import {
   placePaidOrder,
   runOrderServer,
 } from '../../test/orders'
+import { resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -161,7 +162,8 @@ const expectNoRefund = () => {
 
 beforeEach(() => {
   localStorage.clear()
-  resetMockProducts()
+  resetProducts()
+  runCartServer()
   signIn(BUYER)
   vi.useFakeTimers()
 })
@@ -453,7 +455,8 @@ describe('볼 수 없거나 잘못된 주소', () => {
     async (param) => {
       await renderAt(`/orders/${param}/cancel-result`)
 
-      expect(sentRequests()).toEqual([])
+      // 헤더의 장바구니 조회는 뺀다.
+      expect(sentRequests().filter(({ url }) => !url.endsWith('/cart'))).toEqual([])
       expect(screen.getByText('요청이 잘못됐습니다.')).toBeTruthy()
       expect(linkTargets()).toEqual([ORDERS_LINK])
       expectNoRefund()

@@ -3,41 +3,47 @@ import { focusManager, notifyManager, onlineManager } from '@tanstack/react-quer
 import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CartError, type CartItemChange } from '../../api/cart'
 import Header from '../../components/layout/Header'
+import { advance, fill, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
 import {
-  addMockCartItem,
-  changeMockCartItemQuantity,
-  fillMockCart,
-  getMockCart,
-  resetMockCarts,
-} from '../../mocks/cart'
-import { addMockProduct, changeMockProduct, findMockProduct, resetMockProducts } from '../../mocks/products'
-import { advance, goBack, openApp, press as pressElement, refresh, screenOf, type App } from '../../test/app'
-import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+  NO_ANSWER,
+  answerWith,
+  disconnect,
+  handleWith,
+  sentRequests,
+  type Answer,
+  type Handler,
+  type Path,
+} from '../../test/authServer'
+import {
+  ADD_CART_ITEM,
+  CHANGE_CART_ITEM_QUANTITY,
+  GET_CART,
+  addedCartItemAnswer,
+  cartErrorAnswer,
+  cartLinesOf,
+  fillCart,
+  holdNext as holdNextRequest,
+  runCartServer,
+  sentAdditions,
+} from '../../test/cart'
 import { answerAsMember, loginAnswer, memberIdOf, signIn, signOut } from '../../test/member'
 import { createRequests } from '../../test/orders'
 import {
   PRODUCT_NOT_FOUND,
-  answerMockProducts,
+  addProduct,
   answerProductList,
+  answerProducts,
+  changeProduct,
   detailOf,
+  findProduct,
   productDetailAnswer,
+  resetProducts,
 } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import CartPage from '../cart/CartPage'
 import ErrorPage from '../ErrorPage'
 import ProductDetailPage from './ProductDetailPage'
-
-vi.mock('../../mocks/cart', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../mocks/cart')>()
-  return {
-    ...actual,
-    getMockCart: vi.fn(actual.getMockCart),
-    addMockCartItem: vi.fn(actual.addMockCartItem),
-    changeMockCartItemQuantity: vi.fn(actual.changeMockCartItemQuantity),
-  }
-})
 
 vi.mock('sonner', () => ({ toast: { warning: vi.fn(), error: vi.fn() } }))
 
@@ -97,16 +103,13 @@ const quantity = () => screen.getByRole('button', { name: '수량 늘리기' }).
 beforeEach(() => {
   vi.useFakeTimers()
   localStorage.clear()
-  vi.mocked(getMockCart).mockReset()
-  vi.mocked(addMockCartItem).mockReset()
-  vi.mocked(changeMockCartItemQuantity).mockReset()
   vi.mocked(toast.warning).mockReset()
-  resetMockProducts()
-  resetMockCarts()
+  resetProducts()
+  runCartServer()
   signIn('buyer@example.com')
   answerAsMember()
   answerProductList()
-  answerMockProducts(1, 2)
+  answerProducts(1, 2)
 })
 
 afterEach(() => {
@@ -295,7 +298,7 @@ describe('서버가 준 상품', () => {
     }
     expect(quantity()).toBe('1')
     expect(screenOf(app).pathname).toBe(DETAIL)
-    expect(addMockCartItem).not.toHaveBeenCalled()
+    expect(sentAdditions()).toHaveLength(0)
     expect(screen.queryByText(/37/)).toBeNull()
   })
 
@@ -319,7 +322,7 @@ describe('서버가 준 상품', () => {
     expect(screen.getByText('사진 없음')).toBeTruthy()
     expect(screen.getByText('1,000원')).toBeTruthy()
     await pressElement(buttonOf('장바구니 담기'))
-    expect(addMockCartItem).toHaveBeenCalledTimes(1)
+    expect(sentAdditions()).toHaveLength(1)
     await pressElement(buttonOf('주문하기'))
     expect(screenOf(app).pathname).toBe('/order-sheet')
   })
@@ -424,19 +427,19 @@ describe('고른 수량과 다시 조회한 재고', () => {
     await click('수량 늘리기', 4)
     expect(quantity()).toBe('5')
 
-    changeMockProduct(1, { stockQuantity: 3 })
+    changeProduct(1, { stockQuantity: 3 })
     await returnToTab()
     expect(quantity()).toBe('3')
     await click('수량 줄이기')
     expect(quantity()).toBe('2')
 
-    changeMockProduct(1, { stockQuantity: 50 })
+    changeProduct(1, { stockQuantity: 50 })
     await returnToTab()
     expect(quantity()).toBe('2')
 
     await click('장바구니 담기')
     await advance(0)
-    expect(addMockCartItem).toHaveBeenCalledExactlyOnceWith('buyer@example.com', { productId: 1, quantity: 2 })
+    expect(sentAdditions()).toEqual([{ productId: 1, quantity: 2 }])
     await click('주문하기')
     expect(router.state.location.state.items).toEqual([{ productId: 1, quantity: 2 }])
   })
@@ -446,7 +449,7 @@ describe('고른 수량과 다시 조회한 재고', () => {
     await advance(0)
     await click('수량 늘리기', 4)
 
-    changeMockProduct(1, { stockQuantity: 0 })
+    changeProduct(1, { stockQuantity: 0 })
     await returnToTab()
 
     expect(quantity()).toBe('1')
@@ -459,10 +462,6 @@ describe('장바구니 담기', () => {
   const SHIRT = '오버핏 코튼 티셔츠'
   const ADDED = '장바구니에 담았습니다.'
   const RANGE = '한 상품은 1개에서 99개까지 담을 수 있습니다.'
-  const LOST = () => new Error('응답을 받지 못했습니다')
-
-  const getCart = vi.mocked(getMockCart)
-  const addItem = vi.mocked(addMockCartItem)
 
   const ROUTES: RouteObject[] = [
     {
@@ -484,7 +483,7 @@ describe('장바구니 담기', () => {
 
   type Rendered = Awaited<ReturnType<typeof renderRoutes>>
 
-  const goTo = async ({ router }: Rendered, path: string) => {
+  const goTo = async ({ router }: Pick<Rendered, 'router'>, path: string) => {
     await act(async () => {
       await router.navigate(path)
     })
@@ -493,22 +492,11 @@ describe('장바구니 담기', () => {
 
   const pathOf = ({ router }: Rendered) => router.state.location.pathname
 
-  /** 다음 부름의 답을 붙잡는다. 놓으면 그때 mock이 처리한 답이 온다. */
-  function holdNext<Args extends unknown[], Result>(mock: {
-    getMockImplementation: () => ((...args: Args) => Promise<Result>) | undefined
-    mockImplementationOnce: (implementation: (...args: Args) => Promise<Result>) => unknown
-  }) {
-    const actual = mock.getMockImplementation()!
-    let release!: () => void
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    mock.mockImplementationOnce(async (...args) => {
-      await held
-      return actual(...args)
-    })
-    return async () => {
-      release()
+  /** 다음 요청의 답을 붙잡는다. 놓을 때 답을 주지 않으면 서버가 그때 처리한 답이 온다. */
+  const holdNext = (path: Path) => {
+    const release = holdNextRequest(path)
+    return async (answer?: Answer | Handler) => {
+      release(answer)
       await advance(0)
     }
   }
@@ -532,7 +520,7 @@ describe('장바구니 담기', () => {
 
     await press()
 
-    expect(addItem).toHaveBeenCalledExactlyOnceWith(BUYER, { productId: 1, quantity: 2 })
+    expect(sentAdditions()).toEqual([{ productId: 1, quantity: 2 }])
     expect(pathOf(rendered)).toBe('/products/1')
     expect(alertText()).toContain(ADDED)
     expect(cartLink()?.getAttribute('href')).toBe('/cart')
@@ -540,16 +528,30 @@ describe('장바구니 담기', () => {
     expect(addButton().disabled).toBe(false)
   })
 
+  it('응답의 장바구니 상품 수가 0이면 담았다고 보고 헤더에 0을 보였다가 다시 조회한 수로 바꾼다', async () => {
+    fillCart(BUYER, [{ productId: 1, quantity: 2 }])
+    await renderRoutes()
+    answerWith(ADD_CART_ITEM, addedCartItemAnswer({ productId: 1, quantity: 3, itemCount: 0 }))
+    const releaseCart = holdNext(GET_CART)
+
+    await press()
+    expect(alertText()).toContain(ADDED)
+    expect(headerLabel()).toBe('장바구니, 상품 0개')
+
+    await releaseCart()
+    expect(headerLabel()).toBe('장바구니, 상품 1개')
+  })
+
   it('답을 기다리는 동안 진행 표시가 보이고, 담았다는 안내가 보인 뒤에도 다시 조회가 끝나기 전에는 막혀 있다', async () => {
     await renderRoutes()
-    const releaseAdd = holdNext(addItem)
+    const releaseAdd = holdNext(ADD_CART_ITEM)
 
     await press()
     expect(isSpinning()).toBe(true)
     expect(addButton().disabled).toBe(true)
     expect(alertText()).toBeNull()
 
-    const releaseCart = holdNext(getCart)
+    const releaseCart = holdNext(GET_CART)
     await releaseAdd()
     expect(alertText()).toContain(ADDED)
     expect(headerLabel()).toBe('장바구니, 상품 1개')
@@ -571,16 +573,34 @@ describe('장바구니 담기', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
 
-    expect(addItem).toHaveBeenCalledTimes(1)
+    expect(sentAdditions()).toHaveLength(1)
     expect(alertText()).toContain(ADDED)
-    expect((await getCart(BUYER)).items[0].quantity).toBe(1)
+    expect(cartLinesOf(BUYER)).toEqual([{ productId: 1, quantity: 1 }])
+  })
+
+  it('더블클릭의 두 번째 클릭은 첫 담기와 다시 조회가 끝난 뒤에 와도 보내지 않고, 다시 누른 것은 보낸다', async () => {
+    await renderRoutes()
+    const clickNth = async (detail: number) => {
+      fireEvent.click(addButton(), { detail })
+      await advance(0)
+    }
+
+    await clickNth(1)
+    expect(addButton().disabled).toBe(false)
+    await clickNth(2)
+    await advance(60_000)
+    expect(sentAdditions()).toHaveLength(1)
+    expect(alertText()).toContain(ADDED)
+
+    await clickNth(1)
+    expect(sentAdditions()).toHaveLength(2)
   })
 
   it('다시 누르면 앞 결과를 지운다', async () => {
     await renderRoutes()
     await press()
     expect(alertText()).toContain(ADDED)
-    const release = holdNext(addItem)
+    const release = holdNext(ADD_CART_ITEM)
 
     await press()
     expect(alertText()).toBeNull()
@@ -590,24 +610,24 @@ describe('장바구니 담기', () => {
   })
 
   it('재고가 5면 5까지, 200이면 99까지 골라 담는다', async () => {
-    changeMockProduct(1, { stockQuantity: 5 })
-    changeMockProduct(2, { stockQuantity: 200 })
+    changeProduct(1, { stockQuantity: 5 })
+    changeProduct(2, { stockQuantity: 200 })
     const rendered = await renderRoutes()
     await click('수량 늘리기', 200)
     await press()
-    expect(addItem).toHaveBeenLastCalledWith(BUYER, { productId: 1, quantity: 5 })
+    expect(sentAdditions().at(-1)).toEqual({ productId: 1, quantity: 5 })
 
     await goTo(rendered, '/')
     await goTo(rendered, '/products/2')
     await click('수량 늘리기', 200)
     await press()
-    expect(addItem).toHaveBeenLastCalledWith(BUYER, { productId: 2, quantity: 99 })
+    expect(sentAdditions().at(-1)).toEqual({ productId: 2, quantity: 99 })
   })
 
   describe('거부', () => {
     it('요청이 잘못됐다는 응답을 받으면 그렇게 보인다', async () => {
       await renderRoutes()
-      addItem.mockRejectedValueOnce(new CartError('INVALID_REQUEST'))
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('INVALID_REQUEST'))
 
       await press()
 
@@ -616,11 +636,13 @@ describe('장바구니 담기', () => {
 
     it('화면을 연 뒤 품절되거나 판매가 중지됐으면 이유를 보인다', async () => {
       await renderRoutes()
-      changeMockProduct(1, { status: 'SOLD_OUT' })
+      changeProduct(1, { status: 'SOLD_OUT' })
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_PRODUCT_SOLD_OUT'))
       await press()
       expect(alertText()).toBe('품절된 상품이라 담을 수 없습니다.')
 
-      changeMockProduct(1, { status: 'STOPPED' })
+      changeProduct(1, { status: 'STOPPED' })
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_PRODUCT_NOT_FOR_SALE'))
       await press()
       expect(alertText()).toBe('판매하지 않는 상품이라 담을 수 없습니다.')
       expect(cartLink()).toBeNull()
@@ -628,9 +650,10 @@ describe('장바구니 담기', () => {
 
     it('장바구니가 가득 찼으면 그 이유와 장바구니 링크를 보인다', async () => {
       const productIds = Array.from({ length: 20 }, (_, i) => 100 + i)
-      for (const productId of productIds) addMockProduct({ ...findMockProduct(1)!, productId })
-      fillMockCart(BUYER, productIds.map((productId) => ({ productId, quantity: 1 })))
+      for (const productId of productIds) addProduct({ ...findProduct(1)!, productId })
+      fillCart(BUYER, productIds.map((productId) => ({ productId, quantity: 1 })))
       await renderRoutes()
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_FULL'))
 
       await press()
 
@@ -640,22 +663,23 @@ describe('장바구니 담기', () => {
     })
 
     it('수량이 범위 밖이면 범위를 먼저 보이고 다시 조회가 끝나면 지금 장바구니 수량을 더한다', async () => {
-      fillMockCart(BUYER, [{ productId: 1, quantity: 98 }])
+      fillCart(BUYER, [{ productId: 1, quantity: 98 }])
       await renderRoutes()
       await click('수량 늘리기')
-      const releaseCart = holdNext(getCart)
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_QUANTITY_OUT_OF_RANGE'))
+      const releaseCart = holdNext(GET_CART)
 
       await press()
       expect(alertText()).toBe(RANGE)
 
-      fillMockCart(BUYER, [{ productId: 1, quantity: 99 }])
+      fillCart(BUYER, [{ productId: 1, quantity: 99 }])
       await releaseCart()
       expect(alertText()).toBe(`${RANGE} 지금 장바구니에 99개 있습니다.`)
     })
 
     it('수량이 범위 밖이고 장바구니에 없는 상품이면 0개라고 보인다', async () => {
       await renderRoutes()
-      addItem.mockRejectedValueOnce(new CartError('CART_QUANTITY_OUT_OF_RANGE'))
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_QUANTITY_OUT_OF_RANGE'))
 
       await press()
 
@@ -663,9 +687,10 @@ describe('장바구니 담기', () => {
     })
 
     it('수량이 범위 밖이고 다시 조회가 실패하면 앞서 받은 장바구니가 있어도 범위만 보인다', async () => {
-      fillMockCart(BUYER, [{ productId: 1, quantity: 99 }])
+      fillCart(BUYER, [{ productId: 1, quantity: 99 }])
       await renderRoutes()
-      getCart.mockRejectedValue(LOST())
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('CART_QUANTITY_OUT_OF_RANGE'))
+      handleWith(GET_CART, disconnect)
 
       await press()
       await advance(9_000)
@@ -673,55 +698,60 @@ describe('장바구니 담기', () => {
       expect(addButton().disabled).toBe(false)
       expect(alertText()).toBe(RANGE)
     })
-
-    it('로그인 필요 응답을 받으면 오류 화면을 보인다', async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-      await renderRoutes()
-      addItem.mockRejectedValueOnce(new CartError('UNAUTHORIZED'))
-
-      await press()
-
-      expect(screen.getByText('문제가 생겼습니다')).toBeTruthy()
-      expect(addItem).toHaveBeenCalledTimes(1)
-    })
   })
 
   describe('결과를 모름', () => {
     const UNKNOWN = '담았는지 확인하지 못했습니다. 장바구니를 확인해 주세요.'
 
-    it.each([
-      ['계약에 없는 code', () => Promise.reject(new CartError('CART_ITEM_NOT_FOUND')), 1],
-      ['모양이 어긋난 응답', () => Promise.resolve({ productId: 1 } as unknown as CartItemChange), 1],
-      ['INTERNAL_ERROR', () => Promise.reject(new CartError('INTERNAL_ERROR')), 0],
-    ])('%s를 받으면 장바구니로 옮겨 다시 조회한 장바구니와 toast를 보이고 다시 보내지 않는다', async (_, respond, logged) => {
+    it.each<[string, Answer | Handler, number, number]>([
+      ['계약에 없는 code를 받으면', cartErrorAnswer('CART_ITEM_NOT_FOUND'), 0, 1],
+      ['모양이 어긋난 응답을 받으면', addedCartItemAnswer({ productId: 1 }), 0, 1],
+      ['INTERNAL_ERROR를 받으면', cartErrorAnswer('INTERNAL_ERROR'), 0, 0],
+      ['10초 안에 응답이 없으면', NO_ANSWER, 10_000, 0],
+      ['연결이 끊기면', disconnect, 0, 0],
+    ])('%s 장바구니로 옮겨 다시 조회한 장바구니와 toast를 보이고 다시 보내지 않는다', async (_, answer, waitMs, logged) => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       const rendered = await renderRoutes()
-      fillMockCart(BUYER, [{ productId: 1, quantity: 4 }])
-      addItem.mockImplementationOnce(respond)
+      fillCart(BUYER, [{ productId: 1, quantity: 4 }])
+      answerWith(ADD_CART_ITEM, answer)
 
       await press()
+      await advance(waitMs)
+      expect(pathOf(rendered)).toBe('/cart')
       await advance(60_000)
 
       expect(pathOf(rendered)).toBe('/cart')
       expect(rendered.router.state.location.state).toBeNull()
       expect(screen.getByText(SHIRT)).toBeTruthy()
       expect(toast.warning).toHaveBeenCalledExactlyOnceWith(UNKNOWN)
-      expect(addItem).toHaveBeenCalledTimes(1)
+      expect(sentAdditions()).toHaveLength(1)
       expect(consoleError).toHaveBeenCalledTimes(logged)
+      expect(consoleError.mock.calls.join('\n')).not.toMatch(/access-token|Bearer|@example\.com/)
+    })
+
+    it('로그인 필요 응답을 받고 재발급의 답을 받지 못하면 장바구니로 옮겨 알리고 다시 보내지 않는다', async () => {
+      const rendered = await renderRoutes()
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('UNAUTHORIZED'))
+      handleWith('/auth/reissue', async () => NO_ANSWER)
+
+      await press()
+      await advance(120_000)
+
+      expect(pathOf(rendered)).toBe('/cart')
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(UNKNOWN)
+      expect(sentAdditions()).toHaveLength(1)
     })
 
     it('답을 기다리는 동안 상품을 다시 불러오지 못했어도 장바구니로 옮겨 알린다', async () => {
       const rendered = await renderRoutes()
-      let fail!: (error: unknown) => void
-      addItem.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      const release = holdNext(ADD_CART_ITEM)
       await press()
       handleWith(DETAIL, async () => SERVER_ERROR)
       await returnToTab()
       await advance(UNTIL_GIVEN_UP)
       expect(screen.getByText(FAILED)).toBeTruthy()
 
-      fail(LOST())
-      await advance(0)
+      await release(disconnect)
 
       expect(pathOf(rendered)).toBe('/cart')
       expect(toast.warning).toHaveBeenCalledTimes(1)
@@ -758,7 +788,7 @@ describe('장바구니 담기', () => {
 
     it.each(FAILURES)('담기의 답을 기다리고 있었으면 답이 온 뒤 결과를 보인다 (%s)', async (_, answer, message) => {
       await renderRoutes()
-      const release = holdNext(addItem)
+      const release = holdNext(ADD_CART_ITEM)
       await press()
       await failRefetch(answer)
       expect(screen.getByText(message)).toBeTruthy()
@@ -767,7 +797,7 @@ describe('장바구니 담기', () => {
       await release()
       expect(screen.getByText(message)).toBeTruthy()
       expect(alertText()).toContain(ADDED)
-      expect(addItem).toHaveBeenCalledTimes(1)
+      expect(sentAdditions()).toHaveLength(1)
     })
 
     it.each([FAILURES[0], FAILURES[2]])('다시 불러오는 동안과 다시 받은 뒤에도 담기의 안내가 남는다 (%s)', async (_, answer) => {
@@ -789,7 +819,7 @@ describe('장바구니 담기', () => {
 
     it('다시 불러오는 동안 온 담기의 답도 보인다', async () => {
       await renderRoutes()
-      const release = holdNext(addItem)
+      const release = holdNext(ADD_CART_ITEM)
       await press()
       await failRefetch(SERVER_ERROR)
       holdDetail()
@@ -805,27 +835,40 @@ describe('장바구니 담기', () => {
   })
 
   describe('응답 전에 화면이나 회원이 바뀜', () => {
-    it.each([
-      ['성공', undefined],
-      ['응답 없음', LOST()],
-    ])('상세를 떠난 뒤 온 답(%s)은 안내하지 않고 화면도 옮기지 않으며 헤더의 수만 따른다', async (_, error) => {
+    it.each<[string, Answer | Handler | undefined, number]>([
+      ['성공', undefined, 1],
+      ['거부', cartErrorAnswer('CART_FULL'), 0],
+      ['결과를 모름', disconnect, 0],
+    ])('상세를 떠난 뒤 온 답(%s)은 안내하지 않고 화면도 옮기지 않으며 헤더의 수만 따른다', async (_, answer, itemCount) => {
       const rendered = await renderRoutes()
-      const release = holdNext(addItem)
+      const release = holdNext(ADD_CART_ITEM)
       await press()
       await goTo(rendered, '/')
-      if (error) getCart.mockRejectedValue(error)
 
-      await release()
+      await release(answer)
 
       expect(pathOf(rendered)).toBe('/')
-      expect(headerLabel()).toBe('장바구니, 상품 1개')
+      expect(headerLabel()).toBe(`장바구니, 상품 ${itemCount}개`)
       expect(alertText()).toBeNull()
       expect(toast.warning).not.toHaveBeenCalled()
     })
 
+    it('상세를 떠난 뒤 담기가 성공했으면 다시 조회가 실패해도 헤더의 수는 응답의 수다', async () => {
+      const rendered = await renderRoutes()
+      const release = holdNext(ADD_CART_ITEM)
+      await press()
+      await goTo(rendered, '/')
+      handleWith(GET_CART, disconnect)
+
+      await release()
+
+      expect(headerLabel()).toBe('장바구니, 상품 1개')
+      expect(alertText()).toBeNull()
+    })
+
     it('다른 상품의 상세로 옮기면 앞 담기가 다시 조회까지 끝날 때까지 막히고, 앞 상품으로 돌아와도 결과를 보이지 않는다', async () => {
       const rendered = await renderRoutes()
-      const releaseAdd = holdNext(addItem)
+      const releaseAdd = holdNext(ADD_CART_ITEM)
       await press()
 
       await goTo(rendered, '/products/2')
@@ -835,26 +878,25 @@ describe('장바구니 담기', () => {
       expect(addButton().disabled).toBe(true)
       expect(isSpinning()).toBe(false)
 
-      const releaseCart = holdNext(getCart)
+      const releaseCart = holdNext(GET_CART)
       await releaseAdd()
+      expect(headerLabel()).toBe('장바구니, 상품 1개')
       expect(addButton().disabled).toBe(true)
       expect(alertText()).toBeNull()
 
       await releaseCart()
       expect(addButton().disabled).toBe(false)
       expect(alertText()).toBeNull()
-      expect(addItem).toHaveBeenCalledTimes(1)
+      expect(sentAdditions()).toHaveLength(1)
     })
 
     it('결과를 모르는 채로 다른 상품의 상세로 옮겼으면 장바구니로 옮기지 않는다', async () => {
       const rendered = await renderRoutes()
-      let fail!: (error: unknown) => void
-      addItem.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      const release = holdNext(ADD_CART_ITEM)
       await press()
       await goTo(rendered, '/products/2')
 
-      fail(LOST())
-      await advance(0)
+      await release(disconnect)
 
       expect(pathOf(rendered)).toBe('/products/2')
       expect(alertText()).toBeNull()
@@ -863,7 +905,7 @@ describe('장바구니 담기', () => {
 
     it('로그아웃하면 결과를 보이지 않고, 같은 회원으로 다시 로그인해도 보이지 않는다', async () => {
       await renderRoutes()
-      const release = holdNext(addItem)
+      const release = holdNext(ADD_CART_ITEM)
       await press()
       act(() => signOut())
       expect(isSpinning()).toBe(false)
@@ -894,11 +936,154 @@ describe('장바구니 담기', () => {
     })
   })
 
+  describe('로그인이 끝남', () => {
+    const OTHER = 'other@example.com'
+    /** 목록에서 연 상품 상세 */
+    const PRODUCT = { pathname: DETAIL, search: '', hash: '', state: { listSearch: '?page=2' } }
+    const REISSUE_REJECTED = fail(401, 'REFRESH_TOKEN_REJECTED')
+    /** 거부된 재발급을 두 번 더 보내 볼 때까지 */
+    const UNTIL_REJECTED = 2_000
+
+    /** 재발급이 거부되는 로그인으로 담기를 누른다. */
+    const pressWithRejectedLogin = async () => {
+      answerWith(ADD_CART_ITEM, cartErrorAnswer('UNAUTHORIZED'))
+      handleWith('/auth/reissue', async () => REISSUE_REJECTED)
+      await press()
+    }
+
+    const logIn = async (email: string) => {
+      answerWith('/auth/login', loginAnswer(email))
+      fill({ 이메일: email, 비밀번호: 'password' })
+      await pressElement(buttonOf('로그인'))
+    }
+
+    const expectLoginScreen = (app: App, returnTo: object) => {
+      expect(screenOf(app)).toMatchObject({ pathname: '/login', state: { returnTo } })
+      expect(buttonOf('로그인')).toBeTruthy()
+      expect(toast.warning).not.toHaveBeenCalled()
+    }
+
+    const expectNothingShown = (app: App, pathname = DETAIL) => {
+      expect(screenOf(app).pathname).toBe(pathname)
+      expect(alertText()).toBeNull()
+      expect(toast.warning).not.toHaveBeenCalled()
+    }
+
+    it('재발급이 거부되면 로그인 화면이 열리고, 같은 회원으로 로그인하면 돌아오며 다시 누를 때만 담는다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      await advance(UNTIL_REJECTED)
+      expectLoginScreen(app, { ...PRODUCT, memberId: memberIdOf(BUYER) })
+
+      await logIn(BUYER)
+      await advance(60_000)
+      expect(screenOf(app)).toEqual(PRODUCT)
+      expect(alertText()).toBeNull()
+      expect(sentAdditions()).toHaveLength(1)
+      expect(cartLinesOf(BUYER)).toEqual([])
+
+      await press()
+      expect(sentAdditions()).toHaveLength(2)
+      expect(alertText()).toContain(ADDED)
+    })
+
+    it('로그인 화면에서 다른 회원으로 로그인하면 그 상품 상세로 돌아오지 않는다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      await advance(UNTIL_REJECTED)
+
+      await logIn(OTHER)
+
+      expect(screenOf(app).pathname).toBe('/')
+      expect(sentAdditions()).toHaveLength(1)
+    })
+
+    it('로그인하지 않고 누르면 돌아갈 화면에 회원 번호를 싣지 않고, 담기를 보내지 않는다', async () => {
+      signOut()
+      const app = await openApp(PRODUCT)
+
+      await press()
+
+      expect(screenOf(app)).toMatchObject({ pathname: '/login', state: { returnTo: PRODUCT } })
+      expect(screenOf(app).state).not.toHaveProperty('returnTo.memberId')
+      expect(sentAdditions()).toHaveLength(0)
+    })
+
+    it('재발급을 기다리는 동안 다른 회원으로 바뀌면 화면을 옮기지 않고, 앞 회원의 결과를 보이지 않으며 다시 보내지 않는다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      act(() => signIn(OTHER))
+      await advance(60_000)
+
+      expectNothingShown(app)
+      expect(sentAdditions()).toHaveLength(1)
+      expect(cartLinesOf(OTHER)).toEqual([])
+      expect(addButton().disabled).toBe(false)
+    })
+
+    it.each<[string, Answer | Handler | undefined]>([
+      ['성공', undefined],
+      ['거부', cartErrorAnswer('CART_FULL')],
+      ['결과를 모름', disconnect],
+    ])('답을 기다리는 동안 다른 회원으로 바뀌거나 로그아웃하면 결과(%s)를 보이지 않고 화면도 옮기지 않는다', async (_, answer) => {
+      const app = await openApp(PRODUCT)
+      for (const changeMember of [signOut, () => signIn(OTHER)]) {
+        act(() => signIn(BUYER))
+        await advance(0)
+        const release = holdNext(ADD_CART_ITEM)
+        await press()
+        act(changeMember)
+
+        await release(answer)
+        await advance(60_000)
+
+        expectNothingShown(app)
+      }
+      expect(sentAdditions()).toHaveLength(2)
+    })
+
+    it('로그인 필요 응답이 오기 전에 로그아웃했으면 로그인 화면이 열린다', async () => {
+      const app = await openApp(PRODUCT)
+      const release = holdNext(ADD_CART_ITEM)
+      await press()
+      act(signOut)
+      expectNothingShown(app)
+
+      await release(cartErrorAnswer('UNAUTHORIZED'))
+
+      expectLoginScreen(app, { ...PRODUCT, memberId: memberIdOf(BUYER) })
+      expect(sentAdditions()).toHaveLength(1)
+    })
+
+    it('재발급을 기다리는 동안 로그아웃해 담기가 나가지 못했으면 로그인 화면이 열린다', async () => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      act(signOut)
+      await advance(UNTIL_REJECTED)
+
+      expectLoginScreen(app, { ...PRODUCT, memberId: memberIdOf(BUYER) })
+      expect(sentAdditions()).toHaveLength(1)
+    })
+
+    it.each([
+      ['목록', '/'],
+      ['다른 상품의 상세', '/products/2'],
+    ])('재발급이 거부되기 전에 %s로 옮겼으면 로그인 화면으로 가지 않는다', async (_, path) => {
+      const app = await openApp(PRODUCT)
+      await pressWithRejectedLogin()
+      await goTo(app, path)
+      await advance(UNTIL_REJECTED)
+
+      expect(screen.getByRole('link', { name: '로그인' })).toBeTruthy()
+      expectNothingShown(app, path)
+    })
+  })
+
   describe('장바구니 화면과 오가기', () => {
     it('수량 변경의 응답과 다시 조회를 기다리는 동안 상품 상세의 담기가 막혀 있다', async () => {
-      fillMockCart(BUYER, [{ productId: 1, quantity: 2 }])
+      fillCart(BUYER, [{ productId: 1, quantity: 2 }])
       const rendered = await renderRoutes('/cart')
-      const releaseChange = holdNext(vi.mocked(changeMockCartItemQuantity))
+      const releaseChange = holdNext(CHANGE_CART_ITEM_QUANTITY)
       await click(`${SHIRT} 수량 늘리기`)
       await advance(0)
 
@@ -906,26 +1091,26 @@ describe('장바구니 담기', () => {
       expect(addButton().disabled).toBe(true)
       expect(isSpinning()).toBe(false)
 
-      const releaseCart = holdNext(getCart)
+      const releaseCart = holdNext(GET_CART)
       await releaseChange()
       expect(addButton().disabled).toBe(true)
 
       await releaseCart()
       expect(addButton().disabled).toBe(false)
-      expect(addItem).not.toHaveBeenCalled()
+      expect(sentAdditions()).toHaveLength(0)
     })
 
     it('담기의 응답이 장바구니 화면의 새 조회보다 먼저 오면 새 조회가 끝날 때까지 불러오는 중이고 담기 전의 목록을 보이지 않는다', async () => {
-      fillMockCart(BUYER, [{ productId: 2, quantity: 1 }])
+      fillCart(BUYER, [{ productId: 2, quantity: 1 }])
       const rendered = await renderRoutes()
-      const releaseAdd = holdNext(addItem)
+      const releaseAdd = holdNext(ADD_CART_ITEM)
       await press()
-      holdNext(getCart)
+      holdNext(GET_CART)
       await goTo(rendered, '/cart')
       const isLoading = () => screen.queryByRole('status', { name: '불러오는 중' }) !== null
       expect(isLoading()).toBe(true)
 
-      const releaseCart = holdNext(getCart)
+      const releaseCart = holdNext(GET_CART)
       await releaseAdd()
       expect(isLoading()).toBe(true)
       expect(screen.queryByText('울 블렌드 크루넥 니트')).toBeNull()

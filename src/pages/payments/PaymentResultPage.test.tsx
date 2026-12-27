@@ -4,13 +4,13 @@ import { type InitialEntry, type RouteObject } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { type InProgressOrder } from '../../api/orders'
 import { type Payment, type PaymentStart } from '../../api/payments'
-import { changeMockProduct, resetMockProducts } from '../../mocks/products'
 import { useAuthStore } from '../../store/authStore'
 import { usePaymentApprovalStore, type ApprovalRecord } from '../../store/paymentApprovalStore'
 import { routes } from '../../router'
 import { alertText, fill, goBack, openApp, press, refresh, restoreFromCache, screenOf } from '../../test/app'
 import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler } from '../../test/authServer'
 import { historyOf } from '../../test/history'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, signIn } from '../../test/member'
 import {
   APPROVE_PAYMENT,
@@ -37,6 +37,7 @@ import {
   startRequests,
   type PaymentOutcome,
 } from '../../test/orders'
+import { changeProduct, resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import {
   authenticateInCheckout,
@@ -237,7 +238,8 @@ async function payInCheckout(rendered: ReturnType<typeof renderResult>, outcome:
 const searchOf = (router: Router) => new URLSearchParams(router.state.location.search)
 
 beforeEach(() => {
-  resetMockProducts()
+  resetProducts()
+  runCartServer()
   resetTossSdk()
   vi.useFakeTimers()
   localStorage.clear()
@@ -1628,7 +1630,7 @@ describe('진행 중인 주문의 주문 금액', () => {
   it('주문 뒤 상품 가격이 바뀌어도 결제 결과 화면에서 다시 결제하면 진행 중인 주문의 주문 금액이 보이고, 결제창 금액도 같으며 주문 생성은 나가지 않는다', async () => {
     runOrderServer()
     const { withKey } = startRealPayment()
-    changeMockProduct(1, { price: 30000 })
+    changeProduct(1, { price: 30000 })
     renderResult({ route: withKey('FAILED_WITHOUT_REASON') })
     await advance(0)
     expect(shown(TEXT.failedWithoutReason)).toBe(true)

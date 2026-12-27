@@ -4,11 +4,11 @@ import { type RouteObject } from 'react-router-dom'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type OrderHistoryDetail } from '../../api/orders'
-import { resetMockProducts } from '../../mocks/products'
 import PrivateRoute from '../../router/guards/PrivateRoute'
 import { useAuthStore } from '../../store/authStore'
 import { loggedText } from '../../test/app'
 import { NO_ANSWER, answerWith, disconnect, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
+import { runCartServer } from '../../test/cart'
 import { answerAsMember, signIn, signOut } from '../../test/member'
 import {
   CANCEL_ORDER,
@@ -29,6 +29,7 @@ import {
   placePaidOrder,
   runOrderServer,
 } from '../../test/orders'
+import { resetProducts } from '../../test/products'
 import { renderWithProviders } from '../../test/render'
 import ErrorPage from '../ErrorPage'
 import CancelResultPage from './CancelResultPage'
@@ -164,7 +165,8 @@ const rowOf = (productName: string) => screen.getByText(productName).closest('tr
 
 beforeEach(() => {
   localStorage.clear()
-  resetMockProducts()
+  resetProducts()
+  runCartServer()
   vi.mocked(toast.success).mockReset()
   vi.mocked(toast.error).mockReset()
   vi.mocked(toast.warning).mockReset()
@@ -292,7 +294,8 @@ describe('요청이 잘못됨', () => {
     async (param) => {
       await renderDetail(param)
 
-      expect(sentRequests()).toEqual([])
+      // 헤더의 장바구니 조회는 뺀다.
+      expect(sentRequests().filter(({ url }) => !url.endsWith('/cart'))).toEqual([])
       expect(screen.getByText('요청이 잘못됐습니다.')).toBeTruthy()
       expect(ordersLink().getAttribute('href')).toBe('/orders')
       expect(cancelButton()).toBeNull()

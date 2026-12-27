@@ -40,3 +40,10 @@ export const answerAsMember = () => {
   })
   handleWith('/auth/logout', async () => LOGOUT_ANSWER)
 }
+
+/** 요청에 실린 토큰은 회원마다 다르지 않아, 요청을 받은 때 로그인한 회원의 것으로 본다. */
+export const signedInEmail = () => {
+  const { user } = useAuthStore.getState()
+  if (!user) throw new Error('로그인하지 않았는데 요청을 보냈습니다')
+  return user.email
+}

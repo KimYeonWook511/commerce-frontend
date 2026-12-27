@@ -14,7 +14,6 @@ import {
   type OrderHistoryPage,
 } from '../api/orders'
 import { type Payment } from '../api/payments'
-import { resetMockProducts } from '../mocks/products'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
 import { usePaymentApprovalStore } from '../store/paymentApprovalStore'
@@ -55,6 +54,7 @@ import {
   placePaidOrder,
   runOrderServer,
 } from '../test/orders'
+import { resetProducts } from '../test/products'
 import { renderHookWithProviders } from '../test/render'
 import {
   orderFailureOf,
@@ -1770,7 +1770,7 @@ describe('useCancelOrder와 취소를 처리하고 응답만 잃는 서버', () 
   const addPaidBoots = () => placePaidOrder(BUYER, [{ productId: 8, quantity: 1 }])
 
   beforeEach(() => {
-    resetMockProducts()
+    resetProducts()
     runOrderServer()
   })
 

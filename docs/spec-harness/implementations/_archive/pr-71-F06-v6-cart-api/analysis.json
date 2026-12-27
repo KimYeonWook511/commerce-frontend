@@ -1,0 +1,663 @@
+{
+  "generated_at": "2026-12-27T01:44:31.951144+09:00",
+  "closed_at": "2026-12-27T01:46:37.286070+09:00",
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "round": 1,
+  "kind": "첫 회차",
+  "findings": [
+    {
+      "id": "N1",
+      "category": "경합 테스트의 재현",
+      "severity": "LOW",
+      "location": "docs/spec-harness/implementations/F06-v6-cart-api/phases/1-main/step2.md#구현 지시 1",
+      "summary": "늦은 답을 만들 때 가짜 서버가 회원을 요청을 받은 때 정하는지 답을 놓을 때 정하는지 없어, 로그아웃 뒤 성공으로 끝난 담기의 테스트가 다른 결과로 통과할 수 있다",
+      "scenario": "흐름 안의 사람 행동(담기를 보낸 뒤 로그아웃)을 step3이 테스트로 만든다 → 테스트가 담기의 답을 붙잡고 로그아웃한 뒤 놓는다 → 답을 만드는 순간 로그인한 회원을 읽는 가짜 서버가 회원이 없어 Error를 던진다 → 담기가 성공이 아니라 결과를 모름으로 끝나고, 이때도 안내가 없어 테스트가 통과한다 → 로그아웃 뒤 성공 안내를 보이는 버그를 잡지 못한다",
+      "conditions": 2,
+      "evidence": "step2.md 구현 지시 1 '회원마다 장바구니를 기억해 … 늦은 답은 테스트가 answerWith로 정한다'에 회원을 정하는 때가 없다. 본보기인 src/test/orders.ts의 memberEmail()은 처리 함수가 도는 때의 user를 읽고 없으면 Error를 던진다. src/api/memberRequest.ts는 axios 오류가 아니면 그대로 던지고, src/api/cart.ts의 classifyCartChangeError는 이를 unknown으로 본다. step3.md 검증 대상 P-SCN-015 '성공·거부·결과를 모름 가운데 무엇으로 끝나도'. 코드를 읽어 판단했고 실행하지 않았다",
+      "same_kind": [
+        "step3 P-SCN-003의 '그사이 다른 회원으로 바뀌었으면': 늦게 만든 답이 바뀐 회원의 장바구니를 고칠 수 있다",
+        "step2에서 옮길 useCart.test.ts의 '응답 전에 회원이 바뀌면' 테스트"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "step2 구현 지시 1에 가짜 서버는 요청을 받은 때의 회원을 정해 두고, 늦은 답도 그 회원의 장바구니로 답한다고 한 문장 더한다. 회원이 바뀌거나 로그아웃한 뒤 답이 오는 테스트가 이것으로 의도한 결과를 확인한다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "가짜 서버가 회원을 요청을 받은 때 정한다고 step2에 적었다"
+      }
+    },
+    {
+      "id": "L1",
+      "category": "지시 해석 갈림",
+      "severity": "MEDIUM",
+      "location": "docs/spec-harness/implementations/F06-v6-cart-api/phases/1-main/step2.md#구현 지시 1, step4.md#주의사항, plan.md#구조 결정",
+      "summary": "가짜 장바구니 서버가 상품 상태로 '살 수 있는지'를 계산하는지, 테스트가 정하는지가 두 가지로 읽힌다.",
+      "scenario": "흐름 안의 사람 행동: step2 구현자가 '상품 데이터의 지금 상태로 바꿔 답한다'를 따라 mock의 toCartItem 판정을 src/test/cart.ts에 복사한다 → step4 구현자가 '서버의 판정을 흉내 내는 코드를 옮기기' 금지를 보고 그 판정을 걷어 내고 테스트의 준비 코드를 다시 쓴다. 처음부터 계산하지 않는 쪽으로 만들면 changeMockProduct에 기대던 재고 부족·품절·판매 종료 테스트의 준비를 answerWith로 바꿔야 해, 구현자마다 가짜 서버가 달라진다.",
+      "conditions": 1,
+      "evidence": "step2 '담은 상품은 상품 데이터의 지금 상태로 바꿔 답한다. … 어떤 요청을 거부할지 가짜 서버가 스스로 판정하지 않는다' / step4 '`src/test/`에 서버의 판정을 흉내 내는 코드를 옮기기' 금지 / plan.md '서버의 판정 순서는 흉내 내지 않는다' / src/pages/cart/CartPage.test.tsx의 changeMockProduct 뒤 '재고 부족 · 남은 수량 3개' 단언 / src/mocks/cart.ts toCartItem",
+      "same_kind": [
+        "step4 구현 지시 3의 '상품의 상태에 따라 살 수 있는지를 정하는 것'(빼는 것은 mock 테스트뿐인지, 가짜 서버의 계산도인지)"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "plan.md '구조 결정'에 가짜 서버가 상품 상태로 살 수 있는지·줄 금액·재고 수량을 채우는지 한 문장으로 정하고(기존 화면 테스트의 단언을 지키려면 '응답의 값은 채우고 요청의 거부는 판정하지 않는다'), step2와 step4가 같은 말로 따르게 한다.",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "답에 싣는 값(가격·줄 금액·살 수 있는지·재고 수량)은 상품 데이터로 채우고, 거부는 판정하지 않는다고 plan.md, step2, step4에 같은 말로 적었다"
+      }
+    },
+    {
+      "id": "L2",
+      "category": "지시와 AC의 범위 차이",
+      "severity": "LOW",
+      "location": "docs/spec-harness/implementations/F06-v6-cart-api/phases/1-main/step4.md#구현 지시 1, #Acceptance Criteria",
+      "summary": "AC의 grep에 걸리는 src/test의 기존 이름(mockProductAnswer, answerMockProducts)을 바꾸라는 지시가 없다.",
+      "scenario": "구현자가 옮기는 함수에서만 Mock을 뺀다 → AC의 grep이 실패해 그때 다시 이름을 바꾼다.",
+      "conditions": 1,
+      "evidence": "step4 '옮기면서 이름에서 `Mock`을 빼고' / AC 'MockProduct|MockCart|mockProduct' / src/test/products.ts의 mockProductAnswer, answerMockProducts",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "step4 구현 지시 1에 src/test에 이미 있는 이름에서도 Mock을 뺀다고 덧붙인다.",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        },
+        {
+          "inspector": "traceability",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "src/test/에 이미 있는 두 이름에서도 mock을 뺀다고 step4에 적었다"
+      }
+    },
+    {
+      "id": "L3",
+      "category": "설계와 다른 표현",
+      "severity": "LOW",
+      "location": "docs/spec-harness/implementations/F06-v6-cart-api/phases/1-main/step1.md#검증 대상 (P-SCN-009)",
+      "summary": "'던진 오류에 code가 없다'가 CartError(code)를 던지는 설계와 달리 오류 객체에 code가 없다는 뜻으로도 읽힌다.",
+      "scenario": "구현자가 검증 대상을 테스트로 옮기며 오류 객체 전체에 code 문자열이 없다고 단언한다 → CartError의 code 속성 때문에 실패해 다시 해석한다.",
+      "conditions": 1,
+      "evidence": "step1 '던진 오류에 `code`·토큰·이메일이 없다' / data-layer.md '오류' `CartError(code)`, '메시지에 `code`·토큰·이메일을 넣지 않는다'",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "step1 문장을 '던진 오류의 메시지와 stack에 없다'로 좁힌다.",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "던진 오류의 메시지와 stack에 없다고 좁혔다"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "`## 검증 대상`이 없는 step, 요구에 걸리지 않는 step: 없음. step1~4 모두 있고 걸린다",
+      "불변 시나리오의 AC 누락: 없음. 테스트로 확인하는 것은 step의 `npm test` AC에 걸린다. 서버 확인과 브라우저 확인만 적은 것은 step에 없는 것이 맞다",
+      "시나리오에 대응하지 않는 AC: window·document·navigator 검색과 내부 ID 검색은 저장소 규칙을 지키는 확인이라 발견으로 올리지 않았다",
+      "F01-FR-020: 확인 방법이 서버와 브라우저 확인이라 step이 없다",
+      "P-FR-009: 작업 절차 규칙이라 확인 시나리오 대상이 아니다",
+      "출시 뒤에야 알 수 있는 완료 기준: 없음. 가져온 SC는 모두 만들어서 확인할 수 있다",
+      "가져온 요구 자체의 옳고 그름: docs 저장소의 몫",
+      "활성 방법론: 없음"
+    ],
+    "domain": [
+      "미확정이나 임의 가정: 없음. 10초 제한, 로그인 필요 응답 뒤 한 번 다시 보내기, 더블클릭의 두 번째 담기를 보내지 않기가 spec.md Clarifications에 근거와 함께 있고, step 1~3의 지시가 같은 값을 쓴다",
+      "위험영역이 유동으로만 표시된 요구: 없음. 유동인 F06-SCN-025~029는 거부 안내이고, 관련 요구인 F06-FR-001·002·003·006·007에는 불변 시나리오가 따로 있다. P-SCN-014는 결제창 상품 이름, P-SCN-016은 mock 삭제라 돈·데이터·권한을 깨뜨리지 않는다",
+      "상태 전이 규칙이 비어 있음: 없음. 담기·수량 변경·삭제의 결과(성공, 거부, 로그인이 끝남, 결과를 모름, notSent)와 다음 화면이 data-layer.md '오류'·'hook'과 screens.md '담기의 결과를 보이는 조건'에 있고, step 2와 step 3이 그 표를 가리킨다",
+      "도달할 수 없거나 빠져나올 수 없는 상태: 찾지 못했다. 요청 10초, 재발급의 다시 보내기와 잠금 대기(session.ts), 조회 3번 다시 부르기에 모두 끝이 있다. 불러오지 못함과 오류 화면에는 링크가 있다. 재발급 중 로그아웃은 session.ts와 client.ts에서 ended로 끝나 step 3의 로그인 화면 이동을 만들 수 있다",
+      "금지할 전이를 막는 규칙: 있음. 회원이 바뀐 요청은 client.ts의 assertSameMember가, 앞 요청이 남은 동안의 새 요청은 useCart.ts의 hasPendingChange가 막는다. 여러 상품 삭제는 먼저 묻고, 더블클릭의 두 번째 담기는 step 3의 firstClickOnly가 버린다",
+      "식별·유일성 규칙: 있음. 계약 '식별'이 회원마다 장바구니 하나, 상품마다 한 줄로 정했고 parseCart가 같은 상품 번호가 두 번 오면 거절한다. step 2는 요청에 회원 번호를, query key와 mutation key에 이메일을 쓴다",
+      "spec.md와 data-model.md의 불일치: data-model.md가 없다. 웹은 장바구니를 기기에 저장하지 않고 서버의 값을 받아 보인다(data-layer.md '기기 저장' 해당 없음). 응답 조건은 upstream/openapi.yaml의 CartItem·CartItemChange·CartItemCount와 맞고, 가격이 양의 정수라는 조건은 보관된 F04-v5 계약의 가격 1원 이상과 맞는다",
+      "step 2가 끝난 때 로그인이 끝난 담기의 결과가 보이지 않는 것: step 3이 고치고 P-SCN-003·P-SCN-015로 확인하는 중간 상태라 발견으로 올리지 않았다",
+      "아이폰 Safari의 두 번 탭, 늦게 처리되는 담기·수량 변경·삭제: spec.md Edge Cases가 받아들였다. 새 실패 시나리오가 없어 다시 열지 않는다",
+      "가져온 요구 자체의 옳고 그름: docs 저장소의 몫이다. 변경을 요청할 만한 것은 찾지 못했다",
+      "두 사람이 한 브라우저를 나눠 쓰기, 탭 두 개에서 동시에 같은 버튼 누르기: 사용자가 다루지 않기로 했다",
+      "환경 전제 밖으로 뺀 발견: 없음",
+      "활성 방법론: 없음",
+      "확인하지 못한 것: 테스트·빌드·lint를 실행하지 않았다. src/pages/cart/CartPage.test.tsx, src/hooks/useCart.test.ts, src/components/layout/Header.test.tsx는 검색 결과로만 봤고, F01·F07 사본의 시나리오 전문은 읽지 않았다"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 반영 실패: 웹은 장바구니를 기기에 저장하지 않는다. 처리됐는데 응답을 잃거나 모양이 어긋나면 결과를 모름으로 알리고 다시 조회하며, step2의 F06-SCN-021·P-SCN-008·P-SCN-009가 확인한다",
+      "같은 자원의 동시 갱신: 서버가 하나씩 차례로 처리한 것과 같게 정했고(upstream/spec.md Edge Cases), 한 탭에서는 useCart.ts의 hasPendingChange가 앞 요청과 이어진 조회가 끝날 때까지 막는다. step2의 P-SCN-010·P-SCN-012가 확인한다",
+      "실제 경합을 재현하지 않는 AC: 서버 안의 경합(F06-SCN-020)은 verification.md가 서버 몫으로 적었다. 웹의 경합(연타, 먼저 나간 조회의 늦은 답, 재발급 중 회원 바뀜)은 가짜 서버의 늦은 답으로 재현할 수 있고 step1~3의 검증 대상에 있다",
+      "멱등성: 담기·수량 변경·삭제는 UNAUTHORIZED일 때만 한 번 다시 보내고 계약이 그 응답은 장바구니를 바꾸지 않는다고 정했다. step1의 P-SCN-001이 확인하고 step2가 그 밖의 자동 재전송을 금지한다",
+      "첫 담기가 끝난 뒤 온 더블클릭의 두 번째 클릭: step3 구현 지시 5와 P-SCN-012가 맡는다",
+      "재시도·타임아웃 정책: 네 요청 모두 10초 제한이고 조회만 3초 간격으로 3번 다시 부른다. 재발급은 횟수와 잠금 대기 시간이 session.ts에 정해져 있다",
+      "결제 완료 뒤 조회와 다른 조회가 겹침: refetchCart가 나가 있던 조회를 버리고 새로 조회하며, 장바구니 화면은 화면을 연 뒤의 조회가 끝나야 내용을 보인다(CartPage.tsx의 isFetchedAfterMount)",
+      "step 사이의 중간 상태: step2 뒤 step3 전에는 로그인이 끝난 담기가 로그인 화면으로 가지 않지만 요청이 두 번 나가지는 않는다. step3이 채운다",
+      "10초 뒤 늦게 처리되는 담기·수량 변경·삭제, 아이폰 Safari의 두 번 탭: spec.md Edge Cases가 받아들였다. 새 실패 시나리오가 없어 다시 열지 않는다",
+      "외부 호출이 DB 트랜잭션 안에 있음: 웹 앱에는 트랜잭션이 없다. 서버의 몫이다",
+      "step4(mock 삭제): 상태를 바꾸는 흐름을 고치지 않는다. 빼는 테스트 가운데 잇달아 온 담기의 처리는 서버의 판정이다",
+      "탭 두 개에서 동시에 같은 버튼 누르기, 두 사람이 한 브라우저 나눠 쓰기: 사용자가 다루지 않기로 했다",
+      "환경 전제 밖으로 뺀 발견: 없음",
+      "활성 방법론: 없음"
+    ],
+    "access": [
+      "호출 주체가 정해지지 않음: contract.md '엔드포인트'에서 네 요청 모두 '회원'이고 openapi.yaml도 모두 bearerAuth다. step2 구현 지시 3이 로그인하지 않은 호출을 LoginError('ended')로 끝낸다",
+      "신원 확인 방법이 없음: step1 구현 지시 3이 네 함수를 requestData(내부에서 requestAsMember)로 보내게 하고, src/api/client.ts의 prepareToSend가 처음 보내기 전·재발급 뒤·다시 보내기 전에 회원 번호를 비교한다. step1의 P-SCN-002가 네 요청 모두 확인한다",
+      "식별자만 알면 남의 데이터가 보임: 네 요청의 경로·본문·query에 회원이나 장바구니를 가리키는 값이 없다. 상품 번호는 요청한 회원의 장바구니 안에서만 쓰인다(F06-FR-010, F06-SCN-017은 서버가 확인)",
+      "목록이 소유자로 걸러지지 않음: GET /cart는 요청한 회원의 장바구니만 돌려준다. 웹의 조회 결과와 응답에서 받은 수는 이메일을 넣은 key로 나뉘고, step2의 P-SCN-004가 앞 회원의 장바구니와 상품 수가 보이지 않는 것을 확인한다",
+      "상태를 바꾸는 요청에 권한 검사가 없음: 담기·수량 변경·삭제 모두 로그인이 필요하고, 보내기 전이나 재발급 중에 회원이 바뀌면 보내지 않는다",
+      "앞 회원의 담기 결과가 다음 회원에게 보이거나 다른 회원이 앞 회원의 화면으로 돌아옴: step3 구현 지시 2가 screens.md '담기의 결과를 보이는 조건'을 따르고 담기를 보낸 회원의 번호를 authScreenStateFrom에 싣게 한다. returnTo.ts의 destinationOf가 같은 회원만 돌려보내고 P-SCN-003, P-SCN-015가 확인한다",
+      "로그인이 필요한 화면의 보호: src/router/index.tsx에서 /cart는 PrivateRoute 아래에 있다. step2가 CartPage의 임시 처리를 지워도 MemberOnly가 로그인 화면으로 보낸다",
+      "상품 상세의 공개: 상품 조회는 security: []인 공개 조회이고, 로그인하지 않은 담기는 서버로 나가지 않는다(step2의 F06-SCN-018)",
+      "필요 없는 응답 필드: 장바구니 응답에 회원 정보가 없고 재고 수량은 INSUFFICIENT_STOCK에만 실린다. toCartItem이 그 밖에 실려 온 값을 버린다",
+      "존재 여부가 새어 나감: 없는 상품·판매 중지·삭제가 같은 CART_PRODUCT_NOT_FOR_SALE이고, CART_ITEM_NOT_FOUND는 자기 장바구니에 대해서만 말한다",
+      "토큰·이메일이 console에 남음: 모든 step의 주의사항이 금지하고, memberRequest.ts가 axios 오류를 그대로 던지지 않으며, P-SCN-009가 step1과 step2에서 확인한다",
+      "테스트의 가짜 서버가 회원을 가르는 방법: 테스트 토큰은 회원마다 같지만 step2가 본보기로 삼는 src/test/orders.ts의 memberEmail()이 요청을 받은 때 로그인한 회원으로 이미 가른다. 구현을 막지 않아 발견으로 올리지 않는다",
+      "step4가 빼는 '다른 회원의 수량 변경과 삭제로 장바구니가 바뀌지 않는 것' 테스트: 서버의 소유 확인이라 웹 테스트로 확인할 수 없다. 웹의 몫인 회원마다 나뉜 장바구니는 useCart.test.ts와 CartPage.test.tsx에 남긴다",
+      "비회원 장바구니: 가져온 spec이 범위에서 뺐다",
+      "관리자 기능: 이번 범위에 없다. 관리자 화면 구현 spec이 맡는다",
+      "두 사람이 한 브라우저를 나눠 쓰는 상황과 탭 두 개에서 동시에 같은 버튼을 누르는 상황: 사용자가 다루지 않기로 했다",
+      "가져온 요구 자체의 옳고 그름: docs 저장소의 몫이다. 변경을 요청할 만한 것은 찾지 못했다",
+      "활성 방법론: 없음"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향 위반: 찾지 못했다. step 1의 네 함수가 회원 번호를 받아 requestData(안에서 requestAsMember)로 보내고, step 2는 hook만 그 함수를 부르게 한다. 화면 이동은 웹 전용 src/components/cart/에 남고 새 브라우저 저장소가 없다",
+      "플랫폼 독립 레이어 위반: step 넷 모두 window·document·navigator 금지와 확인 grep이 있고, 지금 src/api·src/hooks·src/store의 .ts 파일에 걸리는 곳이 없다",
+      "데모 단계 규칙('화면 코드는 고치지 않는다') 위반: 화면 변경은 임시 처리 삭제, 결과 이름 맞추기, Design Review에서 정한 M1·C1뿐이다. 새 실패 시나리오가 없어 다시 열지 않았다",
+      "예외 처리 규약 위반: 찾지 못했다. step 넷 모두 common-handling-checks.md를 먼저 읽으라고 쓰고, '코드를 쓰다 만난 예외' 표를 따르게 한다. 공통 처리 유형과 다르게 하는 두 곳과 이유는 spec.md Clarifications와 plan.md '원칙 점검'에 있다",
+      "금전 안전 원칙과 위험영역의 미확정: 찾지 못했다. 결제 요청을 바꾸는 step이 없고, 결과를 모르는 담기·수량 변경·삭제를 다시 보내지 말라는 지시가 step 2에 있다",
+      "핵심 산출물 없음: spec.md, plan.md, verification.md, step 문서 넷이 모두 있다",
+      "step이 spec·plan에 없는 파일·컴포넌트를 참조함: 찾지 못했다. 이미 있다고 적은 파일·함수·ADR은 확인한 범위에서 모두 있고, 새로 만드는 src/test/cart.ts는 plan.md '구조 결정'의 src/test/ 줄에 든다",
+      "ADR과의 충돌: 회원 번호로 보내기, query key의 이메일, 헤더의 수, 테스트가 볼 것 네 ADR과 step의 지시가 맞는다",
+      "규칙 문서끼리의 충돌: 이 작업에 걸리는 것을 찾지 못했다",
+      "루트 문서와 code-structure.md '데모 단계' 절을 step에서 고치지 않는 것: CLAUDE.md '루트 문서'가 Root Sync에서 한 번에 하라고 정했고, 고칠 대상과 사용자에게 물을 것이 plan.md에 있다",
+      "AC 명령의 실제 통과 여부: 읽기만 하는 검사라 실행하지 않았다",
+      "가져온 요구 자체의 옳고 그름: 검사 범위 밖이다(docs 저장소의 몫)",
+      "환경 전제 밖으로 뺀 발견: 없음",
+      "활성 방법론: 없음"
+    ],
+    "clarity": [
+      "거의 같은 요구의 중복, 서로 충돌하는 요구: 설계 문서는 Design Review 뒤 문장만 다듬었고, step 문서와 대조해 새로 찾은 것이 없다. step마다 되풀이되는 주의사항은 step을 따로 실행하기 위한 것이라 올리지 않았다",
+      "측정 기준 없는 보안·성능 형용사: 없다. 10초, 3초 간격 3번, 1~99처럼 값이 적혀 있다",
+      "미해소 표시(TODO, ???, NEEDS CLARIFICATION): 구현 spec과 step 문서에 없다(upstream/spec.md의 표시는 작성 규칙 설명이다)",
+      "step 순서 모순: 없다. API 함수, hook·화면 연결, 로그인이 끝난 담기, mock 삭제 순이고 step2가 상품 mock을 그대로 읽어 step4에서 옮긴다",
+      "plan.md와 spec.md의 엔티티 차이: 새 엔티티가 없다",
+      "step4의 빼는 테스트 목록과 src/mocks/cart.test.ts: describe·it 제목을 대조했고 L1 말고는 갈릴 곳을 찾지 못했다",
+      "가져온 요구 자체의 옳고 그름: docs 저장소의 몫이다",
+      "탭 두 개에서 동시에 같은 버튼 누르기, 두 사람이 한 브라우저 나눠 쓰기: 사용자가 다루지 않기로 했다",
+      "활성 방법론: 없음"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F06-FR-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-003",
+        "F06-SCN-020",
+        "F06-SCN-021",
+        "F06-SCN-022",
+        "F06-SCN-025",
+        "F06-SCN-026",
+        "F06-SCN-030"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-002",
+      "scenarios": [
+        "F06-SCN-004",
+        "F06-SCN-005",
+        "F06-SCN-010",
+        "F06-SCN-022",
+        "F06-SCN-027"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-003",
+      "scenarios": [
+        "F06-SCN-006",
+        "F06-SCN-020",
+        "F06-SCN-022",
+        "F06-SCN-028"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-004",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-023"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-005",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-010",
+        "F06-SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-006",
+      "scenarios": [
+        "F06-SCN-011",
+        "F06-SCN-012",
+        "F06-SCN-022",
+        "F06-SCN-025",
+        "F06-SCN-026",
+        "F06-SCN-029"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-007",
+      "scenarios": [
+        "F06-SCN-013",
+        "F06-SCN-025",
+        "F06-SCN-030"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-008",
+      "scenarios": [
+        "F06-SCN-014",
+        "F06-SCN-015",
+        "P-SCN-014"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "P-SCN-014는 브라우저 확인"
+    },
+    {
+      "key": "F06-FR-009",
+      "scenarios": [
+        "F06-SCN-016"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-010",
+      "scenarios": [
+        "F06-SCN-017",
+        "F06-SCN-018",
+        "P-SCN-003"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-011",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "F06-SCN-024"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-012",
+      "scenarios": [
+        "F06-SCN-019"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-FR-013",
+      "scenarios": [
+        "F06-SCN-008",
+        "F06-SCN-009",
+        "F06-SCN-030"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-FR-019",
+      "scenarios": [
+        "F01-SCN-056",
+        "F01-SCN-057",
+        "F01-SCN-058",
+        "F01-SCN-059",
+        "F01-SCN-063",
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "판정은 서버, 웹은 P-SCN-006"
+    },
+    {
+      "key": "F01-FR-020",
+      "scenarios": [
+        "F01-SCN-060",
+        "F01-SCN-064"
+      ],
+      "steps": [],
+      "note": "서버와 브라우저 확인"
+    },
+    {
+      "key": "F07-FR-014",
+      "scenarios": [
+        "F07-SCN-029",
+        "F07-SCN-049",
+        "F07-SCN-050",
+        "F07-SCN-051"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "F07-SCN-029는 브라우저 확인"
+    },
+    {
+      "key": "F06-SC-001",
+      "scenarios": [
+        "F06-SCN-001",
+        "F06-SCN-002",
+        "F06-SCN-007",
+        "F06-SCN-008",
+        "F06-SCN-011",
+        "F06-SCN-013"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-002",
+      "scenarios": [
+        "F06-SCN-005",
+        "F06-SCN-009",
+        "F06-SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-003",
+      "scenarios": [
+        "F06-SCN-015"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-004",
+      "scenarios": [
+        "F06-SCN-016"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F06-SC-005",
+      "scenarios": [
+        "F06-SCN-003",
+        "F06-SCN-004",
+        "F06-SCN-006",
+        "F06-SCN-019",
+        "F06-SCN-026",
+        "F06-SCN-027",
+        "F06-SCN-028"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F01-SC-011",
+      "scenarios": [
+        "F01-SCN-056",
+        "F01-SCN-057",
+        "F01-SCN-058",
+        "F01-SCN-059",
+        "F01-SCN-060",
+        "F01-SCN-063",
+        "F01-SCN-064",
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": "나머지는 서버와 브라우저 확인"
+    },
+    {
+      "key": "F07-SC-011",
+      "scenarios": [
+        "F07-SCN-049",
+        "F07-SCN-050",
+        "F07-SCN-051"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-002",
+        "P-SCN-003",
+        "P-SCN-004"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-007",
+        "F06-SCN-021"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-001",
+        "P-SCN-008"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-009"
+      ],
+      "steps": [
+        "step1",
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "P-SCN-010",
+        "P-SCN-012"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "P-SCN-006",
+        "P-SCN-011"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [
+        "P-SCN-016"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-008",
+      "scenarios": [
+        "P-SCN-003",
+        "P-SCN-005",
+        "P-SCN-007",
+        "P-SCN-008",
+        "P-SCN-009",
+        "P-SCN-012",
+        "P-SCN-013",
+        "P-SCN-015"
+      ],
+      "steps": [
+        "step2",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-009",
+      "scenarios": [],
+      "steps": [],
+      "note": "작업 절차 규칙"
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "79bf90ccd72a",
+    "verification.md": "7ef058514ec6",
+    "plan.md": "0a5912fe5078",
+    "screens.md": "c32507287a73",
+    "data-layer.md": "e314b9e3b9a8",
+    "phases/1-main/step1.md": "1eb38e0439e3",
+    "phases/1-main/step2.md": "59e6901b73db",
+    "phases/1-main/step3.md": "bfbb53c5e342",
+    "phases/1-main/step4.md": "fb52959286b6",
+    "upstream/contract.md": "42599f1fa5f9",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "65df5f6117ee",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "f30c3bd665c7",
+    "upstream/spec.md": "d364e53ce340"
+  },
+  "previous_rounds": [],
+  "edited_after_review": {
+    "files": [
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "plan.md"
+    ],
+    "reason": "작은 지적 네 가지 반영과 문장 다듬기",
+    "at": "2026-12-27T01:46:37.271750+09:00"
+  }
+}
