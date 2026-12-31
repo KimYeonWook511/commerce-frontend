@@ -14,6 +14,12 @@ export const advance = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms)
   })
 
+/** 내려받고 있는 관리자 화면의 코드를 다 받을 때까지 기다린다. */
+export const waitForAdminPages = async () => {
+  await act(() => vi.dynamicImportSettled())
+  await advance(0)
+}
+
 /** 앱의 실제 경로를 그린다. `entries`는 방문 기록이고 마지막 것을 연다. */
 export async function openApp(...entries: InitialEntry[]) {
   const router = createRouterWithHistory(routes, entries)
@@ -24,7 +30,7 @@ export async function openApp(...entries: InitialEntry[]) {
       </QueryClientProvider>
     </StrictMode>,
   )
-  await advance(0)
+  await waitForAdminPages()
   return { ...rendered, router }
 }
 

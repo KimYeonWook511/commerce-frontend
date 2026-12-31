@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRemoveCartItems } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
 import { adminProductOf, runAdminProductServer } from '../../test/adminProducts'
-import { button, fill, openApp, screenOf } from '../../test/app'
+import { button, fill, openApp, screenOf, waitForAdminPages } from '../../test/app'
 import {
   NO_ANSWER,
   answerWith,
@@ -211,6 +211,7 @@ describe('헤더의 상품 관리', () => {
     expect(linkNames(within(adminLink.parentElement!).getAllByRole('link'))).toEqual(['상품 관리', '주문내역'])
 
     await click(adminLink)
+    await waitForAdminPages()
     expect(screenOf(app)).toMatchObject({ pathname: '/admin/products', search: '' })
     expect(screen.getByRole('heading', { name: '상품 관리' })).toBeTruthy()
   })
