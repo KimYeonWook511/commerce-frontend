@@ -15,16 +15,18 @@ src/
 │   ├── cart.ts       # 장바구니 조회·담기·수량 변경·삭제 요청과 응답 검사
 │   ├── orders.ts     # 주문 생성·진행 중인 주문·기존 주문 포기·주문 내역·주문 상세·취소 요청과 응답 검사
 │   ├── payments.ts   # 결제 시작·승인·상태 조회 요청과 응답 검사
-│   ├── memberRequest.ts # 장바구니·주문·결제 요청을 10초 제한으로 보내고 오류에서 토큰을 걷어 낸다
+│   ├── admin/        # 관리자 API 함수. 상품 목록·상세·등록·수정·삭제 요청과 응답 검사
+│   ├── memberRequest.ts # 장바구니·주문·결제·관리자 요청을 10초 제한으로 보내고 오류에서 토큰을 걷어 낸다
 │   ├── session.ts    # 재발급. 하나씩 보내기, 다시 보내기
 │   └── client.ts     # 로그인이 필요한 요청(requestAsMember)과 필요 없는 요청(apiClient)
-├── hooks/            # TanStack Query 래핑 커스텀 훅
+├── hooks/            # TanStack Query 래핑 커스텀 훅. 관리자 hook은 admin/
 ├── store/            # Zustand 클라이언트 상태
-├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품·장바구니·주문·결제 서버, 가짜 결제창 SDK)
-├── components/       # 재사용 가능한 UI 컴포넌트
-├── pages/            # 라우트 단위 페이지 컴포넌트
+├── test/             # 테스트 도우미(StrictMode·QueryClient·메모리 라우터로 그리기, 가짜 인증·상품·관리자 상품·장바구니·주문·결제 서버, 가짜 결제창 SDK)
+├── components/       # 재사용 가능한 UI 컴포넌트. 관리자 화면만 쓰는 것은 admin/
+├── pages/            # 라우트 단위 페이지 컴포넌트. 관리자 화면은 admin/
 └── router/
     ├── index.tsx
+    ├── AdminLoading.tsx # 관리자 화면을 내려받는 동안과 내려받지 못했을 때의 화면
     └── guards/       # PrivateRoute, AdminRoute, GuestRoute
 ```
 
@@ -43,8 +45,8 @@ src/
 | access token | Zustand (`authStore.ts`), 메모리에만 둔다 |
 | 결제 승인 요청 기록 | Zustand (`paymentApprovalStore.ts`), `localStorage`에 결제 번호별로 저장([ADR](adr/20261223-pr69-approval-record-with-not-processed.md)) |
 | 주문서의 상품·수량·주문 경로와 고른 회원의 회원 번호 | 브라우저 방문 기록의 state. 웹 전용 레이어에서만 읽고 쓴다. 지금 회원이 고른 것이 아니면 없는 것으로 본다([ADR](adr/20261223-pr69-order-items-not-in-payment-result.md)) |
-| 상품 목록의 검색어·정렬·페이지 | 주소의 `?` 뒤(`keyword`, `sort`, `page`). 잘못된 값도 그대로 서버에 보내고, 거부되면 화면에 알린다 |
-| 상품 상세에서 돌아갈 목록 | 브라우저 방문 기록의 state. 없으면 조건 없는 목록으로 간다 |
+| 구매자·관리자 상품 목록의 검색어·정렬·페이지 | 주소의 `?` 뒤(`keyword`, `sort`, `page`). 잘못된 값도 그대로 서버에 보내고, 거부되면 화면에 알린다 |
+| 상품 상세와 관리자 상품 등록·상세에서 돌아갈 목록 | 브라우저 방문 기록의 state. 없으면 조건 없는 목록으로 간다 |
 | 로그인한 뒤 돌아갈 화면 | 로그인·가입 화면의 방문 기록의 state |
 | 결과를 모르는 주문 취소의 취소 멱등 키 | Zustand (`cancelKeyStore.ts`), `localStorage`에 키마다 항목 하나로 저장([ADR](adr/20261222-pr65-cancel-key-record-in-local-storage.md)). 취소를 보낸 페이지는 `useCancelOrder`의 ref에도 기억해 먼저 쓴다 |
 | 취소 결과 화면에 넘기는 취소 응답 | 브라우저 방문 기록의 state. 취소 결과 화면이 받은 뒤 방문 기록에서 지우고, 화면을 다시 열면 주문 상세를 조회해 보인다 |
@@ -56,13 +58,17 @@ src/
 
 장바구니 조회는 헤더와 장바구니 화면이 cache 하나를 함께 쓴다. 헤더가 있는 화면끼리 옮기면 앞서 받은 장바구니가 지워지지 않는다. 헤더의 수는 새 결과가 올 때까지 앞서 받은 수를 보이고, 장바구니 화면은 화면을 연 뒤 받은 결과만 보인다([ADR](adr/20261222-pr63-header-cart-count-keeps-last-value.md)). 담기·수량 변경·삭제가 끝났을 때와 결제 결과 화면에서 결제 완료를 처음 봤을 때는 아직 답이 오지 않은 장바구니 조회를 버리고 다시 조회한다. 담기·수량 변경·삭제는 이 조회까지 끝나야 끝난 것으로 보고, 그 전에는 같은 회원의 다른 담기·수량 변경·삭제를 보내지 않는다.
 
-주문 내역과 주문 상세도 결제 승인 요청이나 취소가 끝나면, 아직 답이 오지 않은 조회를 버리고 다시 조회한다.
+주문 내역과 주문 상세도 결제 승인 요청이나 취소가 끝나면, 아직 답이 오지 않은 조회를 버리고 다시 조회한다. 관리자 상품 목록도 등록·수정·삭제가 끝나면 그렇게 한다.
+
+관리자 상품 상세는 고치던 값이 사라지지 않도록 탭으로 돌아오거나 인터넷이 이어져도 다시 조회하지 않는다. 저장에 성공하면 서버가 돌려준 상품을 그 화면의 조회 결과로 쓴다.
 
 회원의 것을 조회하는 query key는 앞부분에 회원 이메일을 넣는다. 로그아웃한 뒤 같은 탭에서 다른 회원이 로그인해도 앞 회원의 결과를 읽지 않는다.
 
-조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문·장바구니·상품 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`, `hooks/useCart.ts`, `hooks/useProducts.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
+조회가 실패하면 `queryClient.ts`의 기본값대로 4xx가 아닐 때만 3초 간격으로 3번 다시 부른다. 결제·주문·장바구니·상품·관리자 상품 hook(`hooks/usePayments.ts`, `hooks/useOrders.ts`, `hooks/useCart.ts`, `hooks/useProducts.ts`, `hooks/admin/useAdminProducts.ts`)은 계약에 맞춰 다시 부르는 방법을 따로 정한다.
 
 주문 취소는 응답을 받지 못하면 같은 취소 멱등 키로 3번까지 다시 보내고, 취소하기를 누른 지 1분이 지나면 보내지 않는다([ADR](adr/20261223-pr70-stop-sending-cancel-after-one-minute.md)).
+
+관리자 상품의 수정과 삭제는 결과를 모르면 3번까지 다시 보내고, 화면을 떠나면 남은 것을 보내지 않는다. 등록은 다시 보내면 상품이 둘 생길 수 있어 한 번만 보내고, 결과를 모르면 상품 목록에서 확인하라고 안내한다. 셋 다 누른 지 1분이 지나면 보내지 않는다.
 
 ## 인증 흐름
 
@@ -90,7 +96,9 @@ src/
 | `/`, `/products/:id` | 공개 |
 | `/login`, `/signup` | 로그인하지 않았을 때만. 로그인돼 있으면 돌아갈 화면으로 옮긴다 |
 | `/cart`, `/orders`, `/orders/:orderId`, `/orders/:orderId/cancel-result`, `/order-sheet`, `/orders/:orderId/payment`, `/orders/:orderId/payments/:paymentNumber` | 로그인 필요. 로그인하지 않았으면 로그인 화면으로 보낸다 |
-| `/admin/*` | 로그인 필요. ROLE_ADMIN이 아니면 권한이 없다는 화면을 보인다 |
+| `/admin/products`, `/admin/products/new`, `/admin/products/:productId`, `/admin/stocks` | 로그인 필요. ROLE_ADMIN이 아니면 권한이 없다는 화면을 보인다 |
 | `*` | 404 |
+
+관리자 화면의 코드는 파일 하나로 묶어 `AdminRoute`를 통과한 뒤에 내려받는다. 구매자가 받는 파일에 관리자 코드가 들지 않게 하려는 것이다. 내려받지 못하면 새로고침하라고 안내한다. `/admin/stocks`는 아직 비어 있다.
 
 모든 경로는 `AuthRoot`가 감싸고, 화면을 그리다 난 오류는 그 안의 route의 오류 화면(`ErrorPage`)이 받는다. console에는 토큰이 남지 않도록 `logError`로 stack만 남긴다.

@@ -22,7 +22,7 @@
 
 ## 데모 단계 (mock 데이터)
 
-서버 API를 연결하기 전까지 화면은 mock 데이터로 돈다. 지금 mock으로 도는 화면은 없고 `src/mocks/` 폴더도 없다. 아직 비어 있는 관리자 화면을 mock으로 만들 때 이 절을 따른다. 데모는 별도 앱이나 브랜치를 두지 않고 같은 앱을 mock 데이터로 채우는 단계다.
+서버 API를 연결하기 전까지 화면은 mock 데이터로 돈다. 지금 mock으로 도는 화면은 없고 `src/mocks/` 폴더도 없다. 아직 비어 있는 관리자 재고 화면을 mock으로 만들 때 이 절을 따른다. 데모는 별도 앱이나 브랜치를 두지 않고 같은 앱을 mock 데이터로 채우는 단계다.
 
 - 화면은 데모 단계에도 hook으로만 데이터를 받는다. `src/mocks/`를 화면에서 가져오지 않는다.
 - 데모 단계의 hook은 `src/mocks/`의 데이터를 돌려준다. mock은 `src/api/`의 응답 타입을 쓴다.
@@ -38,6 +38,14 @@
 
 - 이 세 폴더와 hook이 가져오는 `src/mocks/`에서 `window`, `document`를 직접 참조하지 않는다.
 - `localStorage` 같은 브라우저 저장소는 `src/store/authStore.ts`, `src/store/paymentApprovalStore.ts`, `src/store/cancelKeyStore.ts`에서만 접근한다. 저장소를 바꿀 때 이 세 파일만 고치면 되게 하려는 것이다. `paymentApprovalStore.ts`는 결제 승인 요청 기록만, `cancelKeyStore.ts`는 결과를 모르는 취소의 취소 멱등 키만 다룬다.
+
+---
+
+## 관리자 코드
+
+- 관리자만 쓰는 코드는 `src/api/`, `src/hooks/`, `src/components/`, `src/pages/` 아래의 `admin/` 폴더에 둔다.
+- 관리자 화면은 `src/pages/admin/index.ts`에서 내보내고, `src/router/index.tsx`가 `import()`로 내려받는다.
+- `admin/` 폴더 밖의 코드는 `admin/` 폴더의 것을 `import`로 가져오지 않는다. 가져오면 구매자가 받는 파일에 관리자 코드가 든다. 라우터의 `import()`와 테스트는 예외다.
 
 ---
 
