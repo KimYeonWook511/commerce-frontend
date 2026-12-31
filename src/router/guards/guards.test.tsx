@@ -1,6 +1,7 @@
 import { act, screen } from '@testing-library/react'
 import { notifyManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { adminProductOf, runAdminProductServer } from '../../test/adminProducts'
 import { advance, button, openApp, screenOf } from '../../test/app'
 import { runCartServer } from '../../test/cart'
 import { answerAsMember, memberIdOf, signIn, signOut } from '../../test/member'
@@ -99,10 +100,11 @@ describe('관리자 화면', () => {
 
   it('운영자에게는 관리자 화면을 보인다', async () => {
     signIn(BUYER, 'ROLE_ADMIN')
+    runAdminProductServer(adminProductOf(1))
     const app = await openApp('/admin/products')
 
     expect(screenOf(app).pathname).toBe('/admin/products')
-    expect(screen.getByText(/관리자 상품 관리/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '상품 관리' })).toBeTruthy()
     expect(screen.queryByText('권한이 없습니다')).toBeNull()
   })
 })
