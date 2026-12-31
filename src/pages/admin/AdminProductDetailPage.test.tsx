@@ -1,15 +1,18 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { focusManager, notifyManager, onlineManager } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  DELETE_ADMIN_PRODUCT,
   GET_ADMIN_PRODUCT,
   GET_ADMIN_PRODUCTS,
   UPDATE_ADMIN_PRODUCT,
   adminProductAnswer,
   adminProductErrorAnswer,
   adminProductOf,
+  adminProductPageAnswer,
   adminProductRequests,
+  deleteInServer,
   runAdminProductServer,
   updateInServer,
 } from '../../test/adminProducts'
@@ -18,6 +21,7 @@ import {
   alertText,
   button,
   fill,
+  goBack,
   loggedText,
   openApp,
   press,
@@ -27,7 +31,7 @@ import {
   valueOf,
   type App,
 } from '../../test/app'
-import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler } from '../../test/authServer'
+import { NO_ANSWER, answerWith, disconnect, handleWith, type Answer, type Handler, type Path } from '../../test/authServer'
 import { runCartServer } from '../../test/cart'
 import { answerAsMember, loginAnswer, signIn, signOut } from '../../test/member'
 
@@ -46,6 +50,9 @@ const NOT_FOUND = '삭제됐거나 없는 상품입니다.'
 const SAVED = '저장했습니다.'
 const UNKNOWN = '저장됐는지 확인하지 못했습니다.'
 const UNKNOWN_NOTICE = `${UNKNOWN} 다시 저장하거나 상품 목록에서 이 상품을 열어 확인해 주세요.상품 목록 열기`
+const DELETED = '상품을 삭제했습니다.'
+const DELETE_UNKNOWN = '삭제됐는지 확인하지 못했습니다.'
+const DELETE_UNKNOWN_NOTICE = `${DELETE_UNKNOWN} 다시 삭제하거나 상품 목록에서 확인해 주세요.상품 목록 열기`
 const CHECK_INPUT = '입력한 값을 확인해 주세요.'
 /** 처음 보낸 뒤 3번 다시 보낼 때까지 */
 const UNTIL_GIVEN_UP = 9_000
@@ -57,12 +64,15 @@ const LOGIN_REFUSED: Answer = { status: 401, body: { code: 'REFRESH_TOKEN_REJECT
 const MALFORMED = adminProductAnswer({ ...adminProductOf(3), status: 'HIDDEN' })
 const NEW_CODE = adminProductErrorAnswer('SOMETHING_NEW', { name: '받은 값' })
 
+const CONDITIONS = '?keyword=상품&sort=PRICE_ASC&page=1'
+
 const PRODUCT = adminProductOf(3)
 const OTHER = adminProductOf(4)
 
 const listRequests = () => adminProductRequests(GET_ADMIN_PRODUCTS)
 const detailRequests = () => adminProductRequests(GET_ADMIN_PRODUCT)
 const saves = () => adminProductRequests(UPDATE_ADMIN_PRODUCT)
+const deletions = () => adminProductRequests(DELETE_ADMIN_PRODUCT)
 const savedBodies = () => saves().map(({ body }) => body)
 
 const link = (name: string) => screen.getByRole<HTMLAnchorElement>('link', { name })
@@ -70,15 +80,22 @@ const title = () => screen.getByRole('heading', { level: 1 }).textContent
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const values = () => FIELDS.map(valueOf)
 const reasons = () => FIELDS.map(reasonOf)
-const saveButton = () => screen.queryByRole<HTMLButtonElement>('button', { name: '저장' })
+const changeButtons = () => screen.queryAllByRole('button', { name: /^(저장|삭제)$/ })
 const save = () => press(button('저장'))
+const confirmDialog = () => screen.queryByRole<HTMLDialogElement>('dialog', { name: '상품을 삭제할까요?' })
+const inDialog = (name: string) => within(confirmDialog()!).getByRole<HTMLButtonElement>('button', { name })
+const deleteProduct = async () => {
+  await press(button('삭제'))
+  await press(inDialog('삭제'))
+}
 const hasText = (text: string) => screen.queryByText(text) !== null
 const addressOf = (app: App) => {
   const { pathname, search } = screenOf(app)
   return pathname + decodeURIComponent(search)
 }
-const expectOpen = () => expect([...FIELDS.map(field), button('저장')].map(({ disabled }) => disabled)).not.toContain(true)
-const expectBlocked = () => expect([...FIELDS.map(field), button('저장')].map(({ disabled }) => disabled)).not.toContain(false)
+const blocked = () => [...FIELDS.map(field), button('저장'), button('삭제')].map(({ disabled }) => disabled)
+const expectOpen = () => expect(blocked()).not.toContain(true)
+const expectBlocked = () => expect(blocked()).not.toContain(false)
 
 const go = async ({ router }: App, to: string) => {
   await act(async () => {
@@ -87,13 +104,13 @@ const go = async ({ router }: App, to: string) => {
   await advance(0)
 }
 
-/** 앞으로 보내는 저장이 답하기를 돌려준 함수를 부를 때까지 붙잡는다. */
-const holdSave = () => {
+/** 다음에 `target`으로 보내는 요청의 답을 `release`를 부를 때까지 붙잡는다. */
+const hold = (target: Path) => {
   let answer!: () => void
   const released = new Promise<void>((resolve) => (answer = resolve))
   return {
     with: (handler: Handler) =>
-      answerWith(UPDATE_ADMIN_PRODUCT, async (request) => {
+      answerWith(target, async (request) => {
         await released
         return handler(request)
       }),
@@ -172,7 +189,7 @@ describe('상품을 보인다', () => {
 
     expect(detailRequests()).toHaveLength(0)
     expect(hasText(NOT_FOUND)).toBe(true)
-    expect(saveButton()).toBeNull()
+    expect(changeButtons()).toEqual([])
     await press(link('← 목록으로'))
     expect(addressOf(app)).toBe(LIST)
   })
@@ -237,8 +254,8 @@ describe('저장', () => {
     expect(values()).toEqual(['상품 3', '3000', 'ON_SALE', '', ''])
   })
 
-  it('연달아 눌러도 한 번만 보내고, 처리하는 동안 칸과 저장을 막고 목록으로는 막지 않는다', async () => {
-    const held = holdSave()
+  it('연달아 눌러도 한 번만 보내고, 처리하는 동안 칸과 저장·삭제를 막고 목록으로는 막지 않는다', async () => {
+    const held = hold(UPDATE_ADMIN_PRODUCT)
     held.with(updateInServer)
     await openApp(DETAIL)
     fill({ '상품 이름': '새 이름' })
@@ -258,8 +275,6 @@ describe('저장', () => {
 })
 
 describe('목록으로', () => {
-  const CONDITIONS = '?keyword=상품&sort=PRICE_ASC&page=1'
-
   it.each([
     ['저장한 뒤', async (app: App) => app],
     ['새로고침하고 저장한 뒤', refresh],
@@ -449,8 +464,183 @@ describe('저장의 결과를 모름', () => {
   })
 })
 
+describe('삭제', () => {
+  it('누르면 무엇을 삭제하는지 묻고, 확인하기 전에는 보내지 않는다', async () => {
+    await openApp(DETAIL)
+    expect(confirmDialog()).toBeNull()
+    fill({ '상품 이름': '적던 이름' })
+    await press(button('삭제'))
+    await advance(60_000)
+
+    expect(confirmDialog()!.textContent).toBe(
+      '상품을 삭제할까요?상품 3삭제하면 되돌릴 수 없습니다. 지난 주문에는 상품 이름이 남습니다.취소삭제',
+    )
+    expect(deletions()).toHaveLength(0)
+  })
+
+  it.each([
+    ['취소를 누르면', () => fireEvent.click(inDialog('취소'))],
+    // 브라우저는 Esc를 받으면 창을 닫는다.
+    ['Esc로 닫으면', () => confirmDialog()!.close()],
+  ])('%s 보내지 않고 적던 값이 남으며, 다시 삭제를 누르면 또 묻는다', async (_, cancel) => {
+    await openApp(DETAIL)
+    fill({ '상품 이름': '적던 이름' })
+    await press(button('삭제'))
+    cancel()
+    await advance(60_000)
+
+    expect(confirmDialog()).toBeNull()
+    expect(deletions()).toHaveLength(0)
+    expect(valueOf('상품 이름')).toBe('적던 이름')
+    expectOpen()
+
+    await press(button('삭제'))
+    expect(confirmDialog()).not.toBeNull()
+  })
+
+  it.each([
+    ['바로', async (app: App) => app],
+    ['새로고침하고', refresh],
+  ])('목록에서 열어 %s 삭제하면 같은 조건의 목록으로 가서 알리고 새로 조회한 목록이 보인다', async (_, before) => {
+    const listApp = await openApp(`${LIST}${CONDITIONS}`)
+    await press(screen.getByRole('link', { name: /상품 3/ }))
+    const app = await before(listApp)
+    const asked = detailRequests().length
+    await deleteProduct()
+
+    expect(deletions().map(({ url }) => url)).toEqual([expect.stringMatching(/\/admin\/products\/3$/)])
+    expect(addressOf(app)).toBe(`${LIST}${CONDITIONS}`)
+    expect(toasts()).toEqual({ ...NO_TOAST, success: [DELETED] })
+    expect(hasText('상품 4')).toBe(true)
+    expect(hasText('상품 3')).toBe(false)
+    expect(detailRequests()).toHaveLength(asked)
+  })
+
+  it('삭제한 뒤 뒤로 가면 삭제한 상품이 아니라 보던 목록이 보인다', async () => {
+    const app = await openApp(`${LIST}${CONDITIONS}`)
+    await press(screen.getByRole('link', { name: /상품 3/ }))
+    await deleteProduct()
+    await goBack(app)
+
+    expect(addressOf(app)).toBe(`${LIST}${CONDITIONS}`)
+    expect(hasText('상품 4')).toBe(true)
+    expect(hasText('상품 3')).toBe(false)
+  })
+
+  it('목록으로 가기 전에 찾을 수 없다는 안내가 스치지 않는다', async () => {
+    await openApp(DETAIL)
+    let flashed = false
+    const observer = new MutationObserver(() => (flashed ||= hasText(NOT_FOUND)))
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+    await deleteProduct()
+    observer.disconnect()
+
+    expect(hasText('상품 4')).toBe(true)
+    expect(flashed).toBe(false)
+  })
+
+  it('삭제하기 전에 나간 목록 조회가 늦게 답해도 삭제한 뒤 조회한 목록이 보인다', async () => {
+    const oldList = hold(GET_ADMIN_PRODUCTS)
+    oldList.with(async () => adminProductPageAnswer([OTHER, PRODUCT]))
+    const app = await openApp(LIST)
+    await go(app, DETAIL)
+    await deleteProduct()
+    await oldList.release()
+
+    expect(addressOf(app)).toBe(LIST)
+    expect(listRequests()).toHaveLength(2)
+    expect(hasText('상품 4')).toBe(true)
+    expect(hasText('상품 3')).toBe(false)
+  })
+
+  it('연달아 확인해도 창을 닫고 한 번만 보내며, 처리하는 동안 칸과 저장·삭제를 막고 목록으로는 막지 않는다', async () => {
+    const held = hold(DELETE_ADMIN_PRODUCT)
+    held.with(deleteInServer)
+    const app = await openApp(DETAIL)
+    fill({ '상품 이름': '적던 이름' })
+    await press(button('삭제'))
+    const confirm = inDialog('삭제')
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await advance(0)
+
+    expect(confirmDialog()).toBeNull()
+    expectBlocked()
+    expect(link('← 목록으로')).toBeTruthy()
+    expect(valueOf('상품 이름')).toBe('적던 이름')
+
+    await held.release()
+    expect(deletions()).toHaveLength(1)
+    expect(saves()).toHaveLength(0)
+    expect(addressOf(app)).toBe(LIST)
+    expect(toasts()).toEqual({ ...NO_TOAST, success: [DELETED] })
+  })
+})
+
+describe('삭제의 결과를 모름', () => {
+  it.each<[string, Answer]>([
+    ['서버 오류를 받으면', SERVER_ERROR],
+    ['계약의 모양과 다른 응답을 받으면', { status: 200, body: '받은 값' }],
+    ['계약에 없는 code를 받으면', NEW_CODE],
+  ])('%s 칸을 막은 채 3번 다시 보낸 뒤 확인하지 못했다고 보이고 다시 삭제할 수 있다', async (_, answer) => {
+    handleWith(DELETE_ADMIN_PRODUCT, async () => answer)
+    const app = await openApp(DETAIL)
+    fill({ '상품 이름': '적던 이름' })
+    await deleteProduct()
+    await advance(UNTIL_GIVEN_UP - 1)
+    expect(deletions()).toHaveLength(3)
+    expectBlocked()
+    expect(alertText()).toBeUndefined()
+
+    await advance(1)
+    expect(deletions()).toHaveLength(4)
+    expect(alertText()).toBe(DELETE_UNKNOWN_NOTICE)
+    expect(link('상품 목록 열기').getAttribute('href')).toBe(LIST)
+    expect(link('상품 목록 열기').target).toBe('_blank')
+    expect(valueOf('상품 이름')).toBe('적던 이름')
+    expect(addressOf(app)).toBe(DETAIL)
+    expect(toasts()).toEqual(NO_TOAST)
+    expectOpen()
+    await advance(60_000)
+    expect(deletions()).toHaveLength(4)
+
+    const held = hold(DELETE_ADMIN_PRODUCT)
+    held.with(deleteInServer)
+    await deleteProduct()
+    expect(alertText()).toBeUndefined()
+    await held.release()
+    expect(addressOf(app)).toBe(LIST)
+    expect(toasts().success).toEqual([DELETED])
+    expect(loggedText(vi.mocked(console.error).mock.calls)).not.toMatch(/test-access-token|받은 값|SOMETHING_NEW/)
+  })
+
+  it('네 번 모두 답이 없으면 확인하지 못했다고 보인다', async () => {
+    handleWith(DELETE_ADMIN_PRODUCT, async () => NO_ANSWER)
+    await openApp(DETAIL)
+    await deleteProduct()
+    await advance(49_000)
+
+    expect(deletions()).toHaveLength(4)
+    expect(alertText()).toBe(DELETE_UNKNOWN_NOTICE)
+  })
+
+  it('처리하고 답만 잃은 삭제를 다시 보내 찾을 수 없다는 응답을 받으면 삭제됐거나 없는 상품이라고 보인다', async () => {
+    answerWith(DELETE_ADMIN_PRODUCT, async (request) => {
+      await deleteInServer(request)
+      return SERVER_ERROR
+    })
+    await openApp(DETAIL)
+    await deleteProduct()
+    await advance(3_000)
+
+    expect(deletions()).toHaveLength(2)
+    expect(hasText(NOT_FOUND)).toBe(true)
+    expect(toasts()).toEqual(NO_TOAST)
+  })
+})
+
 describe('불러오기 실패', () => {
-  it('3번 다시 부른 뒤 알리고, 저장 없이 다시 불러오기와 목록으로를 보인다', async () => {
+  it('3번 다시 부른 뒤 알리고, 저장과 삭제 없이 다시 불러오기와 목록으로를 보인다', async () => {
     handleWith(GET_ADMIN_PRODUCT, async () => SERVER_ERROR)
     const app = await openApp({ pathname: DETAIL, state: { listSearch: '?page=2' } })
     await advance(UNTIL_GIVEN_UP - 1)
@@ -459,7 +649,7 @@ describe('불러오기 실패', () => {
     await advance(1)
     expect(detailRequests()).toHaveLength(4)
     expect(hasText(LOAD_FAILED)).toBe(true)
-    expect(saveButton()).toBeNull()
+    expect(changeButtons()).toEqual([])
 
     handleWith(GET_ADMIN_PRODUCT, async () => adminProductAnswer(PRODUCT))
     await press(button('다시 불러오기'))
@@ -481,7 +671,7 @@ describe('불러오기 실패', () => {
 
     expect(detailRequests()).toHaveLength(1)
     expect(hasText('문제가 생겼습니다')).toBe(true)
-    expect(saveButton()).toBeNull()
+    expect(changeButtons()).toEqual([])
     const logged = vi.mocked(console.error).mock.calls
     expect(logged).toHaveLength(1)
     expect(loggedText(logged)).not.toMatch(/test-access-token|HIDDEN|받은 값|SOMETHING_NEW|상품 3/)
@@ -492,13 +682,15 @@ describe('찾을 수 없음', () => {
   it.each([
     ['조회', GET_ADMIN_PRODUCT],
     ['저장', UPDATE_ADMIN_PRODUCT],
+    ['삭제', DELETE_ADMIN_PRODUCT],
   ])('%s에서 상품을 찾을 수 없다는 응답을 받으면 알리고 보던 목록으로 갈 수 있다', async (_, target) => {
     handleWith(target, async () => PRODUCT_NOT_FOUND)
     const app = await openApp({ pathname: DETAIL, state: { listSearch: '?sort=PRICE_ASC' } })
     if (target === UPDATE_ADMIN_PRODUCT) await save()
+    if (target === DELETE_ADMIN_PRODUCT) await deleteProduct()
 
     expect(hasText(NOT_FOUND)).toBe(true)
-    expect(saveButton()).toBeNull()
+    expect(changeButtons()).toEqual([])
     expect(toasts()).toEqual(NO_TOAST)
     await press(link('← 목록으로'))
     expect(addressOf(app)).toBe(`${LIST}?sort=PRICE_ASC`)
@@ -525,15 +717,17 @@ describe('권한', () => {
   it.each([
     ['조회', GET_ADMIN_PRODUCT],
     ['저장', UPDATE_ADMIN_PRODUCT],
+    ['삭제', DELETE_ADMIN_PRODUCT],
   ])('%s에서 권한이 없다는 응답을 받으면 다시 보내지 않고 권한이 없다고 보인다', async (_, target) => {
     handleWith(target, async () => FORBIDDEN)
     await openApp(DETAIL)
     if (target === UPDATE_ADMIN_PRODUCT) await save()
+    if (target === DELETE_ADMIN_PRODUCT) await deleteProduct()
     await advance(60_000)
 
     expect(adminProductRequests(target)).toHaveLength(1)
     expect(hasText('권한이 없습니다')).toBe(true)
-    expect(saveButton()).toBeNull()
+    expect(changeButtons()).toEqual([])
   })
 })
 
@@ -582,6 +776,48 @@ describe('저장이 로그인 필요 응답을 받음', () => {
   })
 })
 
+describe('삭제가 로그인 필요 응답을 받음', () => {
+  it('로그인을 이어 간 뒤 한 번 다시 보내 삭제한다', async () => {
+    answerWith(DELETE_ADMIN_PRODUCT, UNAUTHORIZED)
+    const app = await openApp(DETAIL)
+    await deleteProduct()
+
+    expect(deletions()).toHaveLength(2)
+    expect(addressOf(app)).toBe(LIST)
+    expect(toasts()).toEqual({ ...NO_TOAST, success: [DELETED] })
+  })
+
+  it('로그인을 이어 가지 못했지만 끝나지 않았으면 다시 보내지 않고 확인하지 못했다고 보인다', async () => {
+    await openApp(DETAIL)
+    answerWith(DELETE_ADMIN_PRODUCT, UNAUTHORIZED)
+    handleWith(REISSUE, disconnect)
+    await deleteProduct()
+    await advance(60_000)
+
+    expect(deletions()).toHaveLength(1)
+    expect(alertText()).toBe(DELETE_UNKNOWN_NOTICE)
+    expectOpen()
+  })
+
+  it('로그인이 끝났으면 로그인 화면으로 가고, 로그인하면 그 상세로 돌아와 삭제를 저절로 보내지 않는다', async () => {
+    const app = await openApp(DETAIL)
+    answerWith(DELETE_ADMIN_PRODUCT, UNAUTHORIZED)
+    handleWith(REISSUE, async () => LOGIN_REFUSED)
+    await deleteProduct()
+    await advance(60_000)
+    expect(screenOf(app).pathname).toBe('/login')
+    expect(toasts()).toEqual(NO_TOAST)
+
+    answerWith('/auth/login', loginAnswer(ADMIN, 'ROLE_ADMIN'))
+    fill({ 이메일: ADMIN, 비밀번호: 'password' })
+    await press(button('로그인'))
+    await advance(60_000)
+    expect(addressOf(app)).toBe(DETAIL)
+    expect(confirmDialog()).toBeNull()
+    expect(deletions()).toHaveLength(1)
+  })
+})
+
 it('고치다가 탭에 다녀오거나 인터넷이 이어져도 다시 조회하지 않고 고치던 값이 남는다', async () => {
   await openApp(DETAIL)
   fill({ '상품 이름': '적던 이름', 설명: '적던 설명' })
@@ -599,7 +835,7 @@ it('고치다가 탭에 다녀오거나 인터넷이 이어져도 다시 조회�
 describe('저장하는 동안 화면을 떠남', () => {
   /** 이름을 고쳐 저장을 누르고 답을 받기 전에 `to`로 옮긴다. 돌려준 함수가 `handler`로 답한다. */
   const leaveWhileSaving = async (to: string, handler: Handler) => {
-    const held = holdSave()
+    const held = hold(UPDATE_ADMIN_PRODUCT)
     held.with(handler)
     const app = await openApp(DETAIL)
     fill({ '상품 이름': '새 이름' })
@@ -713,7 +949,7 @@ describe('저장하는 동안 화면을 떠남', () => {
   })
 
   it('로그인을 이어 가느라 아직 나가지 못한 저장은 그대로 보내고 결과를 알린다', async () => {
-    const held = holdSave()
+    const held = hold(UPDATE_ADMIN_PRODUCT)
     held.with(async () => UNAUTHORIZED)
     const app = await openApp(DETAIL)
     fill({ '상품 이름': '새 이름' })
@@ -725,4 +961,77 @@ describe('저장하는 동안 화면을 떠남', () => {
     expect(toasts()).toEqual({ ...NO_TOAST, success: [SAVED] })
     expect(hasText('새 이름')).toBe(true)
   })
+})
+
+describe('삭제하는 동안 화면을 떠남', () => {
+  /** 삭제를 확인하고 답을 받기 전에 `to`로 옮긴다. 돌려준 함수가 `handler`로 답한다. */
+  const leaveWhileDeleting = async (to: string, handler: Handler) => {
+    const held = hold(DELETE_ADMIN_PRODUCT)
+    held.with(handler)
+    const app = await openApp(DETAIL)
+    await deleteProduct()
+    await go(app, to)
+    return { app, release: held.release }
+  }
+
+  it('성공하면 화면을 옮기지 않고 알리고, 보고 있는 목록을 새로 조회한다', async () => {
+    const { app, release } = await leaveWhileDeleting(`${LIST}?page=1`, deleteInServer)
+    expect(hasText('상품 3')).toBe(true)
+    await release()
+
+    expect(toasts()).toEqual({ ...NO_TOAST, success: [DELETED] })
+    expect(addressOf(app)).toBe(`${LIST}?page=1`)
+    expect(listRequests()).toHaveLength(2)
+    expect(hasText('상품 3')).toBe(false)
+  })
+
+  it('떠난 뒤 나간 목록 조회가 삭제보다 늦게 답해도 삭제한 뒤 조회한 목록이 보인다', async () => {
+    const oldList = hold(GET_ADMIN_PRODUCTS)
+    oldList.with(async () => adminProductPageAnswer([OTHER, PRODUCT]))
+    const { release } = await leaveWhileDeleting(LIST, deleteInServer)
+    await release()
+    await oldList.release()
+
+    expect(listRequests()).toHaveLength(2)
+    expect(hasText('상품 4')).toBe(true)
+    expect(hasText('상품 3')).toBe(false)
+  })
+
+  it.each<[string, Answer, ReturnType<typeof toasts>]>([
+    ['찾을 수 없으면', PRODUCT_NOT_FOUND, { ...NO_TOAST, error: [NOT_FOUND] }],
+    ['권한이 없으면', FORBIDDEN, { ...NO_TOAST, error: ['삭제하지 못했습니다.'] }],
+    ['결과를 모르면', SERVER_ERROR, { ...NO_TOAST, warning: [DELETE_UNKNOWN] }],
+  ])('%s 다시 보내지 않고 알리며, 보던 화면은 그대로다', async (_, answer, expected) => {
+    const { app, release } = await leaveWhileDeleting(LIST, async () => answer)
+    await release()
+    await advance(60_000)
+
+    expect(toasts()).toEqual(expected)
+    expect(deletions()).toHaveLength(1)
+    expect(addressOf(app)).toBe(LIST)
+    expect(hasText('상품 4')).toBe(true)
+    expect(listRequests()).toHaveLength(2)
+  })
+
+  it('다른 상품의 상세로 바로 옮기면 그 화면은 그대로이고 그 상품을 삭제하지 않는다', async () => {
+    const { app, release } = await leaveWhileDeleting(`${LIST}/4`, deleteInServer)
+    expectOpen()
+    fill({ '상품 이름': '적던 이름' })
+    await release()
+    await advance(60_000)
+
+    expect(deletions().map(({ url }) => url)).toEqual([expect.stringMatching(/\/admin\/products\/3$/)])
+    expect(toasts()).toEqual({ ...NO_TOAST, success: [DELETED] })
+    expect(addressOf(app)).toBe(`${LIST}/4`)
+    expect(valueOf('상품 이름')).toBe('적던 이름')
+  })
+})
+
+it('확인 창이 열렸을 때 다른 상품의 상세로 옮기면 창이 없다', async () => {
+  const app = await openApp(DETAIL)
+  await press(button('삭제'))
+  await go(app, `${LIST}/4`)
+
+  expect(title()).toBe('상품 4')
+  expect(confirmDialog()).toBeNull()
 })
