@@ -26,6 +26,8 @@ interface ProductFormValues {
 /** 화면에 놓인 순서다. */
 const FIELDS = ['name', 'price', 'status', 'description', 'imageUrl'] as const satisfies (keyof ProductFormValues)[]
 
+const EMPTY_VALUES: ProductFormValues = { name: '', price: '', status: '', description: '', imageUrl: '' }
+
 const toValues = ({ name, price, status, description, imageUrl }: AdminProduct): ProductFormValues => ({
   name,
   price: String(price),
@@ -50,11 +52,11 @@ const checkPrice = (value: string) => {
 }
 
 interface ProductFormProps {
-  /** 처음에만 읽는다. 그 뒤에 바뀌어도 적던 값을 바꾸지 않는다 */
-  product: AdminProduct
+  /** 처음에만 읽는다. 그 뒤에 바뀌어도 적던 값을 바꾸지 않는다. 없으면 빈칸으로 시작한다 */
+  product?: AdminProduct
   /** 처리하는 동안 모든 칸과 버튼을 막는다 */
   isSending: boolean
-  /** 같은 화면의 다른 변경을 처리하는 동안에도 막는다 */
+  /** 같은 화면의 다른 변경을 처리하는 동안이나, 등록한 뒤 화면이 바뀌기 전에도 막는다 */
   isBlocked?: boolean
   submitLabel: string
   /** 칸을 가리키지 않는 안내 */
@@ -81,7 +83,7 @@ export default function ProductForm({
     setError,
     setFocus,
     formState: { errors },
-  } = useForm<ProductFormValues>({ defaultValues: toValues(product) })
+  } = useForm<ProductFormValues>({ defaultValues: product ? toValues(product) : EMPTY_VALUES })
 
   /** 서버가 거부해 초점을 옮길 칸. 막힌 칸에는 초점이 가지 않아 칸이 다시 열릴 때까지 둔다 */
   const rejectedFieldRef = useRef<keyof ProductFormValues | null>(null)

@@ -9,6 +9,11 @@ import {
 import { ADMIN_PRODUCTS_PATH } from './paths'
 
 export const CHANGE_MESSAGES = {
+  create: {
+    succeeded: '상품을 등록했습니다.',
+    unknown: '상품이 등록됐는지 확인하지 못했습니다.',
+    failed: '상품을 등록하지 못했습니다.',
+  },
   update: {
     succeeded: '저장했습니다.',
     unknown: '저장됐는지 확인하지 못했습니다.',

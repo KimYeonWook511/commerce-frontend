@@ -1,8 +1,9 @@
 import { motion } from 'framer-motion'
 import { useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import type { AdminProductInput } from '../../api/admin/products'
+import ListLink from '../../components/admin/ListLink'
 import ProductForm from '../../components/admin/ProductForm'
 import ProductStatusBadges from '../../components/admin/ProductStatusBadges'
 import UnknownResultNotice from '../../components/admin/UnknownResultNotice'
@@ -25,14 +26,6 @@ function WithoutProduct({ children }: { children: ReactNode }) {
     <PageLayout>
       <div className="flex flex-col items-center gap-4 py-20 text-center">{children}</div>
     </PageLayout>
-  )
-}
-
-function ListLink({ to }: { to: string }) {
-  return (
-    <Link to={to} className="text-sm text-(--color-muted) transition-colors hover:text-(--color-primary)">
-      ← 목록으로
-    </Link>
   )
 }
 
