@@ -1,7 +1,11 @@
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { useRefreshAdminProducts, type AdminProductSaveOutcome } from '../../hooks/admin/useAdminProducts'
+import {
+  useRefreshAdminProducts,
+  type AdminProductDeleteOutcome,
+  type AdminProductSaveOutcome,
+} from '../../hooks/admin/useAdminProducts'
 import { ADMIN_PRODUCTS_PATH } from './paths'
 
 export const CHANGE_MESSAGES = {
@@ -10,12 +14,18 @@ export const CHANGE_MESSAGES = {
     unknown: '저장됐는지 확인하지 못했습니다.',
     failed: '저장하지 못했습니다.',
   },
+  delete: {
+    succeeded: '상품을 삭제했습니다.',
+    unknown: '삭제됐는지 확인하지 못했습니다.',
+    failed: '삭제하지 못했습니다.',
+  },
 }
 
 export const PRODUCT_NOT_FOUND_MESSAGE = '삭제됐거나 없는 상품입니다.'
 
 /** 화면에 보일 결과다. */
-export type SaveResult = Exclude<AdminProductSaveOutcome, { kind: 'notSent' }>
+type ShownResult<Outcome> = Exclude<Outcome, { kind: 'notSent' }>
+export type SaveResult = ShownResult<AdminProductSaveOutcome>
 
 /**
  * 변경의 결과 가운데 떠 있는 화면이 보일 것만 돌려주는 함수를 준다.
@@ -27,9 +37,11 @@ export function useChangeResult(change: keyof typeof CHANGE_MESSAGES) {
   const refreshProducts = useRefreshAdminProducts()
 
   return useCallback(
-    (outcome: AdminProductSaveOutcome): SaveResult | null => {
+    <Outcome extends AdminProductSaveOutcome | AdminProductDeleteOutcome>(
+      outcome: Outcome,
+    ): ShownResult<Outcome> | null => {
       if (outcome.kind === 'notSent' || !outcome.bySignedInMember) return null
-      if (outcome.isOnScreen) return outcome
+      if (outcome.isOnScreen) return outcome as ShownResult<Outcome>
 
       const messages = CHANGE_MESSAGES[change]
       switch (outcome.kind) {

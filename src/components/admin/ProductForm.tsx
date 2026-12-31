@@ -54,6 +54,8 @@ interface ProductFormProps {
   product: AdminProduct
   /** 처리하는 동안 모든 칸과 버튼을 막는다 */
   isSending: boolean
+  /** 같은 화면의 다른 변경을 처리하는 동안에도 막는다 */
+  isBlocked?: boolean
   submitLabel: string
   /** 칸을 가리키지 않는 안내 */
   notice: ReactNode
@@ -65,11 +67,13 @@ interface ProductFormProps {
 export default function ProductForm({
   product,
   isSending,
+  isBlocked = false,
   submitLabel,
   notice,
   onNoticeChange,
   onSubmit,
 }: ProductFormProps) {
+  const isDisabled = isSending || isBlocked
   const {
     register,
     handleSubmit,
@@ -82,7 +86,7 @@ export default function ProductForm({
   /** 서버가 거부해 초점을 옮길 칸. 막힌 칸에는 초점이 가지 않아 칸이 다시 열릴 때까지 둔다 */
   const rejectedFieldRef = useRef<keyof ProductFormValues | null>(null)
   useEffect(() => {
-    if (isSending || rejectedFieldRef.current === null) return
+    if (isDisabled || rejectedFieldRef.current === null) return
     setFocus(rejectedFieldRef.current)
     rejectedFieldRef.current = null
   })
@@ -114,7 +118,7 @@ export default function ProductForm({
       <Input
         label="상품 이름"
         type="text"
-        disabled={isSending}
+        disabled={isDisabled}
         error={errors.name?.message}
         {...register('name', { validate: (value) => !isBlank(value) || '상품 이름을 입력해 주세요' })}
       />
@@ -122,13 +126,13 @@ export default function ProductForm({
         label="가격(원)"
         type="text"
         inputMode="numeric"
-        disabled={isSending}
+        disabled={isDisabled}
         error={errors.price?.message}
         {...register('price', { validate: checkPrice })}
       />
       <Select
         label="판매 상태"
-        disabled={isSending}
+        disabled={isDisabled}
         error={errors.status?.message}
         {...register('status', { required: '판매 상태를 선택해 주세요' })}
       >
@@ -142,7 +146,7 @@ export default function ProductForm({
       <Textarea
         label="설명"
         rows={6}
-        disabled={isSending}
+        disabled={isDisabled}
         error={errors.description?.message}
         {...register('description')}
       />
@@ -150,7 +154,7 @@ export default function ProductForm({
         label="대표 사진 주소"
         type="text"
         inputMode="url"
-        disabled={isSending}
+        disabled={isDisabled}
         error={errors.imageUrl?.message}
         {...register('imageUrl')}
       />
@@ -159,7 +163,7 @@ export default function ProductForm({
           {notice}
         </div>
       )}
-      <Button type="submit" loading={isSending}>
+      <Button type="submit" loading={isSending} disabled={isBlocked}>
         {submitLabel}
       </Button>
     </form>
