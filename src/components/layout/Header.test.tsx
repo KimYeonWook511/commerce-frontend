@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRemoveCartItems } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
-import { button, fill, openApp, screenOf } from '../../test/app'
+import { adminProductOf, runAdminProductServer } from '../../test/adminProducts'
+import { button, fill, openApp, screenOf, waitForAdminPages } from '../../test/app'
 import {
   NO_ANSWER,
   answerWith,
@@ -189,6 +190,52 @@ describe('헤더의 장바구니', () => {
 
     await advance(60_000)
     expect(cartLabel()).toBe('장바구니, 상품 2개')
+  })
+})
+
+describe('헤더의 상품 관리', () => {
+  const adminLinks = () => screen.queryAllByRole('link', { name: '상품 관리' })
+  const accountMenu = () => within(button('계정').parentElement!)
+  const linkNames = (elements: HTMLElement[]) => elements.map(({ textContent }) => textContent)
+
+  beforeEach(() => {
+    answerAsMember()
+    answerProductList()
+    runAdminProductServer(adminProductOf(1))
+  })
+
+  it('운영자에게는 주문내역 앞에 보이고, 누르면 관리자 목록이 열린다', async () => {
+    signIn(BUYER, 'ROLE_ADMIN')
+    const app = await openApp('/')
+    const [adminLink] = adminLinks()
+    expect(linkNames(within(adminLink.parentElement!).getAllByRole('link'))).toEqual(['상품 관리', '주문내역'])
+
+    await click(adminLink)
+    await waitForAdminPages()
+    expect(screenOf(app)).toMatchObject({ pathname: '/admin/products', search: '' })
+    expect(screen.getByRole('heading', { name: '상품 관리' })).toBeTruthy()
+  })
+
+  it('운영자의 모바일 메뉴에도 주문내역 앞에 보이고, 누르면 메뉴가 닫히며 관리자 목록이 열린다', async () => {
+    signIn(BUYER, 'ROLE_ADMIN')
+    const app = await openApp('/')
+    await click(button('계정'))
+    expect(linkNames(accountMenu().getAllByRole('link'))).toEqual(['상품 관리', '주문내역'])
+
+    await click(accountMenu().getByRole('link', { name: '상품 관리' }))
+    expect(screenOf(app).pathname).toBe('/admin/products')
+    expect(accountMenu().queryAllByRole('link')).toHaveLength(0)
+  })
+
+  it('운영자가 아닌 회원과 로그인하지 않은 사람에게는 없다', async () => {
+    await openApp('/')
+    await click(button('계정'))
+    expect(accountMenu().getByRole('link', { name: '주문내역' })).toBeTruthy()
+    expect(adminLinks()).toHaveLength(0)
+
+    act(() => signOut())
+    expect(screen.getByRole('link', { name: '로그인' })).toBeTruthy()
+    expect(adminLinks()).toHaveLength(0)
   })
 })
 

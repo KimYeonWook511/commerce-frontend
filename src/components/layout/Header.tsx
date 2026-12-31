@@ -13,6 +13,7 @@ export default function Header() {
   const navigate = useNavigate()
   const authScreenState = useAuthScreenState()
   const user = useAuthStore((state) => state.user)
+  const isAdmin = user?.role === 'ROLE_ADMIN'
   const { logout, isLoggingOut } = useLogout()
   const cartItemCount = useCartItemCount()
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -63,6 +64,14 @@ export default function Header() {
           {/* 데스크톱 — 인증 버튼 */}
           {user ? (
             <div className="hidden md:flex items-center gap-2">
+              {isAdmin && (
+                <Link
+                  to="/admin/products"
+                  className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors"
+                >
+                  상품 관리
+                </Link>
+              )}
               <Link to="/orders" className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors">
                 주문내역
               </Link>
@@ -113,6 +122,15 @@ export default function Header() {
             </button>
             {dropdownOpen && (
               <div className="absolute right-0 top-9 w-36 bg-white border border-(--color-border) rounded-(--radius-md) shadow-(--shadow-elevated) py-1">
+                {isAdmin && (
+                  <Link
+                    to="/admin/products"
+                    onClick={() => setDropdownOpen(false)}
+                    className="block px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface)"
+                  >
+                    상품 관리
+                  </Link>
+                )}
                 <Link
                   to="/orders"
                   onClick={() => setDropdownOpen(false)}

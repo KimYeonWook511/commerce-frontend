@@ -6,8 +6,8 @@ const TIMEOUT_MS = 10_000
 
 interface MemberRequestOptions extends RequestAsMemberOptions {
   successStatus: number
-  /** 서버가 `code`를 실어 거절한 응답을 던질 오류로 바꾼다. */
-  toError: (code: string) => Error
+  /** 서버가 `code`를 실어 거절한 응답을 던질 오류로 바꾼다. `data`는 검사하지 않은 값이다. */
+  toError: (code: string, data: unknown) => Error
 }
 
 /** 로그인이 필요한 요청을 보내고 성공 응답의 `data`를 돌려준다. `data`의 모양은 부르는 쪽이 검사한다. */
@@ -29,9 +29,9 @@ export async function requestData(
   return body.data
 }
 
-function toSafeError(body: unknown, toError: (code: string) => Error): Error {
+function toSafeError(body: unknown, toError: MemberRequestOptions['toError']): Error {
   if (!isRecord(body) || typeof body.code !== 'string' || body.code === '') return new NoResponseError()
-  return body.code === 'UNAUTHORIZED' ? new LoginError('unavailable') : toError(body.code)
+  return body.code === 'UNAUTHORIZED' ? new LoginError('unavailable') : toError(body.code, body.data)
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

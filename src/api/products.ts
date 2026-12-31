@@ -106,7 +106,8 @@ function toProductQueryError(
   return new ProductQueryError({ kind: 'other' }, '상품 조회가 계약에 없는 code를 받았습니다')
 }
 
-function toKeywordReason(data: unknown): string | null {
+/** 목록의 `INVALID_REQUEST`에 실려 온 `data`에서 검색어가 거부된 이유를 읽는다. 검색어 때문이 아니면 `null`이다. */
+export function toKeywordReason(data: unknown): string | null {
   if (!isRecord(data) || !('keyword' in data)) return null
   return typeof data.keyword === 'string' ? data.keyword : DEFAULT_KEYWORD_REASON
 }
@@ -132,7 +133,8 @@ function parseProductDetail(data: unknown, productId: number): ProductDetail | n
   return { ...summary, description, stockQuantity }
 }
 
-function parseProductSummary(value: unknown): ProductSummary | null {
+/** 상품 하나에서 계약의 항목만 옮겨 담는다. 모양이 어긋나면 `null`이다. */
+export function parseProductSummary(value: unknown): ProductSummary | null {
   if (!isRecord(value)) return null
   const { productId, name, price, imageUrl, soldOut } = value
   if (!isPositiveInteger(productId) || !isPositiveInteger(price)) return null

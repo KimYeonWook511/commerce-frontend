@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { v4 as uuidv4 } from 'uuid'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { Member } from '../api/auth'
@@ -22,6 +22,7 @@ import {
 import { logError } from '../logError'
 import { useAuthStore } from '../store/authStore'
 import { useCancelKeyStore } from '../store/cancelKeyStore'
+import { useMountedRef } from './useMountedRef'
 
 const RETRY_LIMIT = 3
 const RETRY_DELAY_MS = 3_000
@@ -82,20 +83,6 @@ export function useInProgressOrder(enabled: boolean, retry: InProgressOrderRetry
     /** 계약에 없는 `code`를 받았거나 응답의 모양이 어긋났다. */
     isOther: query.error !== null && orderFailureOf('inProgress', query.error).kind === 'other',
   }
-}
-
-/** 이 hook을 쓰는 화면이 떠 있는지다. 화면이 사라진 뒤에는 남은 재시도를 보내지 않는 데 쓴다. */
-function useMountedRef() {
-  const mountedRef = useRef(false)
-
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  return mountedRef
 }
 
 /** 상품은 다른 화면이 열릴 때 새로 부르므로, 결제창이 떠 있는 주문서의 상품은 다시 부르지 않는다. */

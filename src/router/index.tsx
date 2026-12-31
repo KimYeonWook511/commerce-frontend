@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import PrivateRoute from './guards/PrivateRoute'
 import AdminRoute from './guards/AdminRoute'
@@ -13,14 +14,28 @@ import CancelResultPage from '../pages/orders/CancelResultPage'
 import OrderSheetPage from '../pages/orders/OrderSheetPage'
 import PaymentPage from '../pages/payments/PaymentPage'
 import PaymentResultPage from '../pages/payments/PaymentResultPage'
-import AdminProductsPage from '../pages/admin/AdminProductsPage'
-import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import ErrorPage from '../pages/ErrorPage'
 import AuthRoot from '../components/auth/AuthRoot'
 import { LOGIN_PATH, SIGNUP_PATH } from '../components/auth/returnTo'
 import { CART_PATH } from '../components/cart/paths'
 import { ORDER_SHEET_PATH } from '../components/order/orderSheet'
+import { AdminErrorPage, AdminLoading } from './AdminLoading'
+import { AdminLoadError } from './adminLoadError'
+
+/** 관리자 화면은 처음 그릴 때 내려받는다. 하나로 묶어, 한 번 내려받으면 다른 관리자 화면은 기다리지 않는다. */
+// eslint-disable-next-line react-refresh/only-export-components -- 경로 표라서 고치면 어차피 페이지를 다시 연다.
+const AdminPage = lazy(async () => {
+  const pages = await import('../pages/admin').catch((error: unknown) => {
+    throw new AdminLoadError(error)
+  })
+  return {
+    default: ({ name }: { name: keyof typeof pages }) => {
+      const Page = pages[name]
+      return <Page />
+    },
+  }
+})
 
 /** 화면을 그리다 난 오류는 안쪽 route의 오류 화면이 받는다. 그동안에도 `AuthRoot`는 남아 로그인을 다시 확인하지 않는다. */
 export const routes: RouteObject[] = [
@@ -54,8 +69,16 @@ export const routes: RouteObject[] = [
           {
             element: <AdminRoute />,
             children: [
-              { path: '/admin/products', element: <AdminProductsPage /> },
-              { path: '/admin/stocks', element: <AdminStocksPage /> },
+              {
+                element: <AdminLoading />,
+                errorElement: <AdminErrorPage />,
+                children: [
+                  { path: '/admin/products', element: <AdminPage name="AdminProductsPage" /> },
+                  { path: '/admin/products/new', element: <AdminPage name="AdminProductCreatePage" /> },
+                  { path: '/admin/products/:productId', element: <AdminPage name="AdminProductDetailPage" /> },
+                  { path: '/admin/stocks', element: <AdminPage name="AdminStocksPage" /> },
+                ],
+              },
             ],
           },
           { path: '*', element: <NotFoundPage /> },

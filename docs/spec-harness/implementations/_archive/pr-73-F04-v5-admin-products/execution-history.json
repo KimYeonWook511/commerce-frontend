@@ -1,0 +1,244 @@
+{
+  "spec": "F04-v5-admin-products",
+  "exported_at": "2027-01-01T00:35:15.722698+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2026-12-31T23:55:54.744679+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "admin-product-api",
+          "status": "completed",
+          "summary": "src/api/admin/products.ts가 관리자 상품 목록·상세·등록·수정·삭제를 requestData로 보내고 응답을 검사하며, AdminProductError와 classifyAdminProductQueryError('list'|'detail', error)·classifyAdminProductChangeError('create'|'update'|'delete', error)로 실패를 분류한다. PRODUCT_STATUSES·AdminProduct·AdminProductPage·AdminProductInput·AdminProductRejectionReasons 타입도 내보낸다. requestData의 toError는 거절 응답의 data도 받고, products.ts는 parseProductSummary·toKeywordReason을 내보낸다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:16:51.341505+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "AdminProductError의 code와 data는 console에 펼쳐지지 않게 private 필드와 getter로 두었다. 다른 기능의 오류 클래스(CartError 등)는 code를 공개 필드로 둔다. 서버가 준 이유가 빈 문자열이어도 설계대로 reasons에 담으므로, 폼 step에서 빈 이유를 어떻게 보일지 확인이 필요하다. 공통 처리를 새로 따른 예외는 없어 common-handling-checks.md에 적은 것이 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "admin-product-hooks",
+          "status": "completed",
+          "summary": "src/hooks/admin/useAdminProducts.ts가 useAdminProducts(conditions)·useAdminProduct(productId)(query + failure·reload), useCreateAdminProduct의 create(input)·useUpdateAdminProduct의 update(input)·useDeleteAdminProduct의 remove()(각각 isSending, 결과는 succeeded/실패/notSent와 bySignedInMember·isOnScreen), useRefreshAdminProducts()를 제공한다. useMountedRef는 src/hooks/useMountedRef.ts로 옮겨 주문 hook과 함께 쓰고, src/test/adminProducts.ts의 runAdminProductServer(...)가 등록·수정·삭제를 목록과 상세 조회에 반영하는 가짜 서버를 준다.",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:23:05.447358+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "설계에 없는 예외는 만나지 않아 common-handling-checks.md에 적은 것이 없다. 다시 보내기를 기다리는 동안 화면이 사라지면 결과는 바로가 아니라 3초 대기가 끝난 때(탭이 가려져 있으면 돌아온 때) unknown으로 돌아온다. 상세의 refetchOnReconnect: false는 networkMode 'always'에서 이미 기본값이라 빼도 테스트가 깨지지 않지만, 의도를 드러내려고 useCancelResultDetail처럼 명시했다. 등록·수정·삭제 hook은 저마다 자기 요청만 하나로 막으므로 같은 상세에서…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "product-list-view",
+          "status": "completed",
+          "summary": "src/components/product/ProductListView.tsx가 제목·전체 상품 수·검색·정렬·상태별 안내·페이지 이동·맨 위로 올리기를 맡고 title·headerAction(제목 줄 오른쪽 끝)·listPath·conditions·data·failure(ProductQueryFailure, forbidden은 받지 않아 먼저 걸러야 함)·reload·renderProducts(products)를 받는다. productListPath(conditions, listPath?)와 listPathOf(state, listPath?)는 목록 주소를 선택 인자로 받고(기본 '/'), ProductListPage는 구매자 상품 카드 격자를 renderProducts로 넘긴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:25:13.050683+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "step 문서의 받는 값 목록에 없는 conditions도 ProductListView가 받게 했다. 화면이 주소를 다시 읽지 않고, 페이지가 조회에 쓴 조건과 검색 칸·정렬·페이지 표시가 늘 같게 하려는 것이다. 새로 받는 listPath(’/’ 아닌 값)와 headerAction은 아직 쓰는 화면이 없어 테스트로 확인하지 않았고, 다음 step의 관리자 목록 테스트가 확인해야 한다. 공통 처리를 따른 새 예외는 없어 common-handling-checks.md는 그대로다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "admin-product-list",
+          "status": "completed",
+          "summary": "AdminProductsPage가 ProductListView로 관리자 목록(한 줄 상품, 판매 상태, 상품 등록 링크, forbidden은 ForbiddenPage, other는 ErrorPage)을 보이고, Header의 넓은 화면·모바일 메뉴가 운영자에게만 주문내역 앞에 상품 관리를 보인다. src/components/admin/paths.ts(ADMIN_PRODUCTS_PATH·NEW_ADMIN_PRODUCT_PATH·adminProductPath)와 ProductStatusBadges.tsx(status·soldOut을 받아 Badge만 돌려주므로 감싸는 배치는 쓰는 쪽이 정함)를 상세·등록 화면이 함께 쓴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:29:01.413014+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌이나 새로 따른 공통 처리는 없어 common-handling-checks.md는 그대로다. 목록 조회의 실패 타입에 notFound가 있어(실제로는 상세에만 옴) 타입을 맞추려고 other와 함께 ErrorPage로 보냈다. 상세와 등록 화면의 route는 아직 없어 목록의 상품·상품 등록 링크는 다음 step 전까지 NotFoundPage로 간다. 넓은 화면과 375px의 모양은 브라우저로 보지 않았다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 5,
+          "name": "admin-product-edit",
+          "status": "completed",
+          "summary": "관리자 상세(/admin/products/:productId)가 상품 값을 폼에 채워 저장한다. src/components/admin/의 ProductForm(product·isSending·submitLabel·notice·onNoticeChange·onSubmit을 받고 거부된 칸의 이유·초점과 확인 요청 안내를 맡음), useChangeResult(change)(떠 있는 화면이 보일 결과만 돌려주고, 떠났으면 toast로 알리며, 문구는 CHANGE_MESSAGES에 더함), UnknownResultNotice(message), PRODUCT_NOT_FOUND_MESSAGE, productStatus.ts의 PRODUCT_STATUS_LABELS와 ui의 Textarea·Select를 삭제·등록 화면이 함께 쓴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:36:17.798698+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 새로 적을 공통 처리는 없다. React Hook Form의 setFocus는 0초 타이머로 초점을 옮겨, 초점 테스트는 1ms를 더 흘린 뒤 본다. 그래서 칸이 다시 열린 뒤에 초점을 옮기는 조건(isSending)은 빼도 테스트가 통과한다. 이 조건은 브라우저에서 확인해야 한다. ProductForm의 product는 지금 필수라 등록 step에서 선택으로 바꿔야 한다. 알림의 ’상품 목록’은 이미 그 목록을 보고 있어도 방문 기록을 하나 더 쌓는다(주문 취소 알림과 같은 방식)."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 6,
+          "name": "admin-product-delete",
+          "status": "completed",
+          "summary": "관리자 상세에 삭제 버튼과 확인 창(src/components/ui/ConfirmDialog.tsx: title·children·confirmLabel·onConfirm·onClose, 놓이면 열리고 onClose에서 부르는 쪽이 치움)이 있어, 삭제에 성공하면 방문 기록을 보던 목록으로 바꾸고 알린다. useChangeResult는 'delete' 문구와 삭제 결과도 받고, ProductForm은 다른 변경을 처리하는 동안 막는 isBlocked를 받으며, src/test/setup.ts가 showModal·close 대역을 둔다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:40:38.165897+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "ADR 충돌과 새로 적용한 공통 처리는 없다. 문서에 없어 정한 것: 결과를 모른다는 안내는 삭제 버튼을 누를 때가 아니라 창에서 확인할 때 지운다(취소하면 안내가 남는다). ’취소’ 문구는 ConfirmDialog 안에 고정했다. 처음 초점은 showModal이 첫 버튼에 두는 동작에 맡겨 취소를 앞에 뒀다. 초점, 실제 Esc 키, 어두워지는 뒤는 jsdom에서 볼 수 없어 브라우저 확인이 남아 있다(테스트의 Esc는 close() 호출로 대신했다)."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 7,
+          "name": "admin-product-create",
+          "status": "completed",
+          "summary": "관리자 상품 등록 화면(/admin/products/new, src/pages/admin/AdminProductCreatePage.tsx)이 빈 ProductForm으로 상품을 등록하고, 성공하면 방문 기록을 새 상품의 상세로 바꾸며 목록 조건 state를 넘기고 알린다. ProductForm의 product는 선택 값이 되고(없으면 빈칸), useChangeResult·CHANGE_MESSAGES는 'create'를 받으며, 상세에 있던 '목록으로' 링크는 src/components/admin/ListLink.tsx로 옮겨 두 화면이 함께 쓴다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:44:53.280997+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "등록에 성공한 뒤 라우터가 상세로 바꾸기 전에 등록 버튼이 잠깐 다시 열리는 것을 테스트로 확인했다. 그때 누르면 상품이 둘 생길 수 있어, 성공하면 폼을 계속 막는 isCreated를 두었다. 이 테스트만 TanStack Query의 알림 순서를 실제 앱과 같게(setTimeout 0) 두고 보며, 막는 코드를 빼면 실패한다. 설계에 없는 예외는 만나지 않아 common-handling-checks.md에 적은 것은 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 8,
+          "name": "admin-lazy-loading",
+          "status": "completed",
+          "summary": "라우터가 src/pages/admin/index.ts 하나를 React.lazy(AdminPage)로 가져와 운영자가 관리자 주소를 열 때만 관리자 코드를 내려받고, src/router/AdminLoading.tsx가 내려받는 동안 스피너를, 실패(AdminLoadError)하면 '화면을 불러오지 못했습니다.'와 새로고침을, 다른 오류는 ErrorPage를 보인다. 테스트는 src/test/app.tsx의 openApp과 waitForAdminPages가 관리자 코드를 기다린다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2026-12-31T23:55:49.272870+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "1) AdminPage는 import가 라우터에 있어야 해서 routes와 같은 파일에 두었고, react-refresh/only-export-components를 그 한 줄만 사유를 적어 껐다. 2) lazy를 화면마다 넷이 아니라 하나로 두고 name으로 화면을 고른다. 한 번 내려받으면 다른 관리자 화면은 기다리지 않는다. 3) 처음 쓴 ’내려받는 동안’ 테스트가 전체 실행에서 가끔 실패했다. 대역 안에서 원본을 불러오면 vi.dynamicImportSettled가 기다리지 않아서였고, 원본을 미리 불러오게 고친 뒤 전체 테스…"
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            },
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
