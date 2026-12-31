@@ -13,6 +13,7 @@ import CancelResultPage from '../pages/orders/CancelResultPage'
 import OrderSheetPage from '../pages/orders/OrderSheetPage'
 import PaymentPage from '../pages/payments/PaymentPage'
 import PaymentResultPage from '../pages/payments/PaymentResultPage'
+import AdminProductDetailPage from '../pages/admin/AdminProductDetailPage'
 import AdminProductsPage from '../pages/admin/AdminProductsPage'
 import AdminStocksPage from '../pages/admin/AdminStocksPage'
 import NotFoundPage from '../pages/NotFoundPage'
@@ -55,6 +56,7 @@ export const routes: RouteObject[] = [
             element: <AdminRoute />,
             children: [
               { path: '/admin/products', element: <AdminProductsPage /> },
+              { path: '/admin/products/:productId', element: <AdminProductDetailPage /> },
               { path: '/admin/stocks', element: <AdminStocksPage /> },
             ],
           },
