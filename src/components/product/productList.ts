@@ -20,12 +20,10 @@ export interface ProductDetailState {
 }
 
 /** 상품 상세에서 돌아갈 목록이다. 방문 기록의 값은 무엇이든 올 수 있어, 쓸 수 없으면 처음 목록이다. */
-export const listPathOf = (state: unknown): string => {
+export const listPathOf = (state: unknown, listPath = PRODUCT_LIST_PATH): string => {
   const listSearch =
     typeof state === 'object' && state !== null && 'listSearch' in state ? state.listSearch : undefined
-  return typeof listSearch === 'string' && listSearch.startsWith('?')
-    ? `${PRODUCT_LIST_PATH}${listSearch}`
-    : PRODUCT_LIST_PATH
+  return typeof listSearch === 'string' && listSearch.startsWith('?') ? `${listPath}${listSearch}` : listPath
 }
 
 /** 잘못된 값도 그대로 읽는다. 서버가 거부한다. */
@@ -37,14 +35,14 @@ export const conditionsOf = (searchParams: URLSearchParams): ProductConditions =
 
 export const hasKeyword = ({ keyword }: ProductConditions) => keyword !== undefined && !isBlank(keyword)
 
-export const productListPath = (conditions: ProductConditions): string => {
+export const productListPath = (conditions: ProductConditions, listPath = PRODUCT_LIST_PATH): string => {
   const { keyword, sort, page } = conditions
   const searchParams = new URLSearchParams()
   if (keyword !== undefined && hasKeyword(conditions)) searchParams.set('keyword', keyword)
   if (sort !== undefined) searchParams.set('sort', sort)
   if (page !== undefined && page !== '1') searchParams.set('page', page)
   const search = searchParams.toString()
-  return search === '' ? PRODUCT_LIST_PATH : `${PRODUCT_LIST_PATH}?${search}`
+  return search === '' ? listPath : `${listPath}?${search}`
 }
 
 /** 정렬 칸에 보일 값이다. */
