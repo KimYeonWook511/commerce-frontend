@@ -1,0 +1,721 @@
+{
+  "generated_at": "2027-01-01T15:10:30+09:00",
+  "closed_at": "2027-01-01T15:24:08.406485+09:00",
+  "round": 3,
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "clarify_decisions": [
+    {
+      "id": "CD1",
+      "summary": "결과를 모르는 늘리기·줄이기 → 저절로 다시 보내지 않고, 운영자가 같은 내용으로 다시 누르면 같은 재고 멱등 키로 보낸다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "저절로 다시 보내지 않고, 운영자가 같은 내용으로 다시 누르면 같은 재고 멱등 키로 보낸다",
+        "reason": "결과를 모르는 늘리기·줄이기",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/interview.md:42",
+            "quote": "늘리기·줄이기를 저절로 다시 보낼지. 사용자가 바란 것은 저절로 다시 보내지 않는 것이다."
+          },
+          {
+            "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/contract.md:50",
+            "quote": "그사이 다른 변경을 보냈어도 그 변경의 재고 멱등 키를 쓴다"
+          }
+        ],
+        "relies_on": [
+          "서버는 같은 재고 멱등 키와 같은 내용을 두 번 반영하지 않는다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T15:10:30+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T15:13:45+09:00"
+        },
+        "rechecked_at": "2027-01-01T15:18:15+09:00",
+        "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+      }
+    },
+    {
+      "id": "CD2",
+      "summary": "응답을 기다리는 동안의 칸과 버튼 → 칸은 열어 두고, 칸의 내용이 기다리는 변경과 같을 때만 버튼을 막는다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "칸은 열어 두고, 칸의 내용이 기다리는 변경과 같을 때만 버튼을 막는다",
+        "reason": "응답을 기다리는 동안의 칸과 버튼",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/scenarios.md:25",
+            "quote": "응답 전에 변경 수량을 10에서 20으로 바꿔 누르면 새 변경으로 받아들여져 두 변경이 모두 반영된다"
+          },
+          {
+            "source": "docs/conventions/common-handling.md:5",
+            "quote": "기능 spec과 계약이 정한 동작이 있으면 그것이 먼저다"
+          }
+        ],
+        "relies_on": [
+          "내용이 다른 두 변경은 서로 다른 재고 멱등 키로 나간다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T15:10:30+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T15:13:45+09:00"
+        },
+        "rechecked_at": "2027-01-01T15:18:15+09:00",
+        "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+      }
+    },
+    {
+      "id": "CD3",
+      "summary": "멈췄던 늘리기·줄이기가 늦게 나가는 것 → 확인한 지 1분이 지나면 보내지 않고 결과를 모르는 것으로 끝낸다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "확인한 지 1분이 지나면 보내지 않고 결과를 모르는 것으로 끝낸다",
+        "reason": "멈췄던 늘리기·줄이기가 늦게 나가는 것",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/contract.md:50",
+            "quote": "관리자 상세를 다시 열면 그 재고 멱등 키를 더 쓰지 않는다"
+          }
+        ],
+        "relies_on": [
+          "보내지 않은 것을 결과를 모르는 것으로 보여도, 같은 내용으로 다시 누르면 한 번만 반영된다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T15:10:30+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T15:13:45+09:00"
+        },
+        "rechecked_at": "2027-01-01T15:18:15+09:00",
+        "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+      }
+    },
+    {
+      "id": "CD4",
+      "summary": "화면에 보이는 재고 수량 → 늘리기·줄이기의 응답이 아니라 그 뒤 새로 조회한 값을 보인다",
+      "disposition": {
+        "kind": "decided",
+        "decision": "늘리기·줄이기의 응답이 아니라 그 뒤 새로 조회한 값을 보인다",
+        "reason": "화면에 보이는 재고 수량",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/glossary.md:159",
+            "quote": "이력과 늘리기·줄이기 응답에 실리고 지금 재고 수량과 다를 수 있다"
+          },
+          {
+            "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/contract.md:99",
+            "quote": "그 변경의 요청이 성공 응답을 받은 뒤 보낸 조회부터 보인다"
+          }
+        ],
+        "relies_on": [
+          "응답을 받은 뒤 보낸 조회에는 그 변경이 들어 있다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T15:10:30+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T15:13:45+09:00"
+        },
+        "rechecked_at": "2027-01-01T15:18:15+09:00",
+        "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+      }
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "step·AC는 아직 없다",
+      "F05-FR-009와 서버의 판정은 서버 몫"
+    ],
+    "domain": [
+      "위험영역이 유동으로만 표시된 것이 없다",
+      "전이 규칙의 빈칸과 탈출 불가 상태가 없다"
+    ],
+    "concurrency": [
+      "자동 재전송은 로그인 필요 응답 뒤 한 번뿐이고 같은 키를 쓴다",
+      "겹치는 변경은 내용마다 키와 안내가 따로다"
+    ],
+    "access": [
+      "네 요청 모두 운영자이고 AdminRoute와 requestAsMember가 지킨다",
+      "남는 알림에 상품과 수량이 없고 다른 회원이 로그인하면 사라진다"
+    ],
+    "rules": [
+      "레이어·의존 방향·관리자 코드 위치 위반이 없다"
+    ],
+    "clarity": [
+      "미해소 표시와 충돌하는 요구가 없다"
+    ]
+  },
+  "coverage": [],
+  "fingerprint": {
+    "spec.md": "ec9e6fe38b2e",
+    "verification.md": "268683ea1c13",
+    "plan.md": "572f33ec4971",
+    "screens.md": "b6d3f9f85615",
+    "data-layer.md": "3d35e6f949b0",
+    "upstream/contract.md": "dd91a051f66b",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "34d5c7fb7dbf",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "97d69ece5767",
+    "upstream/spec.md": "a58c2101e6c8"
+  },
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "DR1",
+          "category": "안내",
+          "severity": "HIGH",
+          "location": "screens.md#안내",
+          "summary": "결과를 모르고 끝난 변경을 다시 보내거나 그것이 거부된 뒤 안내를 지우는지 두 가지로 읽힌다",
+          "scenario": "입고 10의 결과를 모름 → 다시 보내 거부됨 → 다른 변경을 보냄 → 한 구현은 입고 10의 안내를 지운다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH",
+              "id": "C1"
+            },
+            {
+              "inspector": "domain",
+              "severity": "HIGH",
+              "id": "D1"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "HIGH",
+              "id": "C1"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "안내를 지울지는 그 내용이 결과를 모르고 끝난 적이 있는지로 정한다. 있으면 다시 보내 기다리는 동안에도, 거부된 뒤에도, 다른 변경을 보내도 성공할 때까지 남긴다. 그 밖의 안내는 새로 보낼 때 지운다",
+            "reason": "재고 멱등 키를 기억하는 기간과 같게 둔다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/interview.md:69",
+                "quote": "지우지 않는다. 앞서 보낸 같은 변경이 그 뒤 받아들여질 수 있다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/scenarios.md:34",
+                "quote": "앞서 보낸 변경이 반영됐는지 모른다는 것이 화면에 보인다"
+              }
+            ],
+            "relies_on": [
+              "결과를 모르고 끝난 내용의 키는 성공할 때까지 같은 화면에서 다시 쓴다"
+            ],
+            "money_data": true,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2027-01-01T15:13:45+09:00"
+            },
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR2",
+          "category": "안내를 놓을 자리",
+          "severity": "HIGH",
+          "location": "data-layer.md#재고 영역의 상태",
+          "summary": "화면이 권한 없음이나 로그인으로 바뀌면 결과를 모른다는 것이 보이지 않는다",
+          "scenario": "입고 10의 결과를 모름 → 다시 보내거나 조회한 것이 FORBIDDEN을 받거나 로그인이 끝남 → 화면이 바뀌어 안내가 사라짐",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH",
+              "id": "T1"
+            },
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C3"
+            },
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D2"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "C3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "결과를 모르고 끝난 변경이 있는데 화면이 권한 없음을 보이거나 로그인으로 바뀌면, 원인과 순서에 상관없이 상품과 수량 없는 알림 하나를 직접 닫을 때까지 보인다. 다른 회원이 로그인하면 지운다. 운영자가 스스로 로그아웃한 때에도 알린다",
+            "reason": "확인하라는 말이 사라지면 운영자가 다시 넣어 재고가 두 번 바뀔 수 있다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/scenarios.md:25",
+                "quote": "화면에 반영됐는지 모른다고 보이고"
+              },
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/scenarios.md:34",
+                "quote": "그 응답에 맞는 결과와 함께 앞서 보낸 변경이 반영됐는지 모른다는 것이 화면에 보인다"
+              },
+              {
+                "source": "docs/spec-harness/implementations/_archive/pr-66-F03-v6-auth-api/upstream/spec.md:47",
+                "quote": "앞 회원의 것은 더 보이지 않는다"
+              }
+            ],
+            "relies_on": [
+              "알림은 화면이 바뀌어도 남는다",
+              "알림에 상품과 수량이 없어 다음 사람이 봐도 재고 정보가 드러나지 않는다",
+              "회원이 바뀐 것을 authStore로 알 수 있다"
+            ],
+            "money_data": true,
+            "decided_at": "2027-01-01T15:13:45+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2027-01-01T15:18:15+09:00"
+            },
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR3",
+          "category": "어긋난 문서",
+          "severity": "HIGH",
+          "location": "spec.md#P-FR-012",
+          "summary": "재고 영역의 품절로 보임이 어느 값을 따르는지 두 문서가 다르다",
+          "scenario": "판매 상태를 바꿔 저장 → 재고를 새로 조회하기 전까지 구현마다 다르게 보인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "HIGH",
+              "id": "C2"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "제목 옆만 나중에 받은 값을 따르고 재고 영역은 재고의 값을 보인다",
+            "reason": "저장 뒤 재고를 새로 조회해 곧 맞춰진다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/screens.md:22",
+                "quote": "상품과 재고 가운데 나중에 받은 `soldOut`을 쓴다"
+              }
+            ],
+            "relies_on": [
+              "상품 저장에 성공하면 재고를 새로 조회한다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR4",
+          "category": "문구",
+          "severity": "MEDIUM",
+          "location": "screens.md#답을 기다리는 동안 화면을 떠났을 때",
+          "summary": "찾을 수 없음 toast에 상품 이름이 없다",
+          "scenario": "다른 상품으로 옮긴 뒤 앞 상품이 삭제됐다는 응답이 오면 어느 상품인지 모른다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C4"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "상품 이름을 붙인다",
+            "reason": "P-FR-010이 상품 이름과 함께 알린다고 정했다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/spec.md:60",
+                "quote": "결과를 상품 이름과 함께 알림으로 보인다"
+              }
+            ],
+            "relies_on": [
+              "보낼 때 상품 이름을 알고 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR5",
+          "category": "상태 조건",
+          "severity": "MEDIUM",
+          "location": "screens.md#이력",
+          "summary": "조회가 실패했을 때와 그 뒤 다시 조회하는 동안 옛 값을 보이는지 정해지지 않았다",
+          "scenario": "재조회가 실패 → 옛 이력 줄이 남아 반영되지 않은 것처럼 보인다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "MEDIUM",
+              "id": "C5"
+            },
+            {
+              "inspector": "domain",
+              "severity": "LOW",
+              "id": "D5"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "재고와 이력 모두 마지막으로 끝난 조회가 실패면 옛 값을 보이지 않고, 다시 조회하는 동안 스피너만 보인다",
+            "reason": "재고 수량에 이미 정한 것과 같게 한다",
+            "evidence": [
+              {
+                "source": "docs/conventions/common-handling.md:19",
+                "quote": "안 되면 불러오지 못했다고 보인다"
+              }
+            ],
+            "relies_on": [
+              "다시 조회해 성공하면 새 값이 보인다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR6",
+          "category": "가져온 시나리오",
+          "severity": "MEDIUM",
+          "location": "data-layer.md#hook",
+          "summary": "상세를 다시 연 뒤 같은 내용을 보내 거부되면 앞선 변경을 모른다는 것이 보이지 않는다",
+          "scenario": "폐기 5의 결과를 모름 → 상세를 다시 열고 폐기 5를 또 보냄 → 재고가 모자라다는 거부만 보인다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM",
+              "id": "D3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "rejected",
+            "reason": "계약과 불변 시나리오가 상세를 다시 연 뒤의 변경을 다시 보낸 것이 아니라 새 변경으로 정했다. upstream/contract.md '식별' \"관리자 상세를 다시 열면 그 재고 멱등 키를 더 쓰지 않는다. 그 밖의 변경은 새 재고 멱등 키로 보낸다\", F05-SCN-015 \"관리자 상세를 다시 연 뒤 넣으면 새 변경으로 한 번 더 는다\". F05-SCN-024는 다시 보낸 것에만 적용된다"
+          }
+        },
+        {
+          "id": "DR7",
+          "category": "문구",
+          "severity": "LOW",
+          "location": "screens.md#관리자 상세에서 바뀌는 것",
+          "summary": "찾을 수 없음 화면의 안내가 그 화면에 없는 이력과 버튼을 쓰라고 한다",
+          "scenario": "결과를 모르는 변경이 있는데 다른 탭에서 상품을 삭제",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW",
+              "id": "D4"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "그 화면에서는 어느 변경이 반영됐는지 확인하지 못했다는 문장만 보인다",
+            "reason": "할 수 없는 일을 권하지 않는다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/scenarios.md:31",
+                "quote": "화면에 삭제됐거나 없는 상품이라는 것이 보인다"
+              }
+            ],
+            "relies_on": [
+              "삭제된 상품의 재고는 더 바꿀 수 없다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR8",
+          "category": "공통 처리 예외",
+          "severity": "MEDIUM",
+          "location": "plan.md#복잡도·예외 기록",
+          "summary": "재고를 받은 뒤 조회가 실패했을 때 폼을 남기는 것이 예외로 적히지 않았고 버튼을 여는지도 없다",
+          "scenario": "줄이기 뒤 재고 조회가 모두 실패 → 구현마다 버튼을 막거나 연다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "R1"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "재고를 받지 못했거나 조회가 실패해도 늘리기·줄이기 칸과 버튼을 그대로 쓴다",
+            "reason": "재고가 모자라거나 상한을 넘는지는 서버가 판정해 재고 데이터가 있어야 하는 동작이 아니다. 인터넷이 끊기면 결과 모름과 조회 실패가 함께 생기는데 칸을 없애면 같은 키로 다시 보낼 길이 없어진다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/contract.md:50",
+                "quote": "그사이 다른 변경을 보냈어도 그 변경의 재고 멱등 키를 쓴다"
+              },
+              {
+                "source": "docs/conventions/common-handling.md:5",
+                "quote": "기능 spec과 계약이 정한 동작이 있으면 그것이 먼저다"
+              }
+            ],
+            "relies_on": [
+              "재고가 모자라거나 상한을 넘는지는 서버가 판정한다"
+            ],
+            "money_data": true,
+            "decided_at": "2027-01-01T15:13:45+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "challenge": {
+              "verdict": "passed",
+              "found": [],
+              "at": "2027-01-01T15:18:15+09:00"
+            },
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR9",
+          "category": "관리자 코드 위치",
+          "severity": "MEDIUM",
+          "location": "plan.md#구조 결정",
+          "summary": "이력만 쓰는 버튼식 페이지 이동을 구매자와 함께 쓰는 파일에 넣는다",
+          "scenario": "구매자가 상품 목록을 열면 관리자만 쓰는 버튼 분기도 내려받는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "MEDIUM",
+              "id": "R2"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "버튼식 페이지 이동은 admin 폴더에 두고 번호 계산과 모양만 함께 쓴다",
+            "reason": "저장소 규칙을 그대로 따른다",
+            "evidence": [
+              {
+                "source": "docs/conventions/code-structure.md:46",
+                "quote": "관리자만 쓰는 코드는 `src/api/`, `src/hooks/`, `src/components/`, `src/pages/` 아래의 `admin/` 폴더에 둔다"
+              }
+            ],
+            "relies_on": [
+              "상품 목록의 페이지 이동 동작이 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR10",
+          "category": "초점",
+          "severity": "MEDIUM",
+          "location": "screens.md#재고를 바꾸는 폼",
+          "summary": "늦은 거부가 다른 칸을 적고 있는 운영자의 초점을 옮긴다",
+          "scenario": "입고 10,001을 보내고 상품 설명을 적는 중 거부가 와 초점이 변경 수량으로 옮겨진다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "C2"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "초점이 재고 폼 밖의 칸에 있으면 옮기지 않는다. 상품 정보 폼은 이번 범위에서 관리자 상품의 동작을 바꾸지 않기로 해 그대로 둔다",
+            "reason": "적던 글자가 다른 칸에 들어가지 않게 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/spec.md:34",
+                "quote": "관리자 상품의 목록·상세·등록·수정·삭제: 관리자 상품 화면의 구현 spec. 이미 구현돼 있다"
+              }
+            ],
+            "relies_on": [
+              "초점을 옮기지 않아도 이유는 칸 아래에 보인다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR11",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md#F05-SCN-007",
+          "summary": "키를 가르는 조건 가운데 늘리기·줄이기와 사유, 거부 뒤 키를 버리는 것을 확인하지 않는다",
+          "scenario": "조정 늘리기 10의 결과를 모름 → 조정 줄이기 10이 같은 키로 나가 거부된다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "id": "T2"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "hook 테스트에 더한다",
+            "reason": "계약이 정한 같은 내용의 다섯 값을 모두 확인한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/contract.md:52",
+                "quote": "같은 내용은 상품, 늘리기인지 줄이기인지, 사유, 변경 수량, 다듬은 메모가 모두 같은 것이다"
+              }
+            ],
+            "relies_on": [
+              "hook 테스트가 나가는 요청의 키를 볼 수 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        },
+        {
+          "id": "DR12",
+          "category": "검증 누락",
+          "severity": "MEDIUM",
+          "location": "verification.md",
+          "summary": "성공 뒤 칸 비우기, 조회를 3번 다시 부르기, 다른 상품으로 바로 옮기기를 확인하지 않는다",
+          "scenario": "성공 뒤 칸을 비우지 않는 구현이 통과해 남은 값을 한 번 더 누르면 재고가 두 번 는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM",
+              "id": "T3"
+            }
+          ],
+          "external": null,
+          "origin": null,
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "화면 테스트에 더한다",
+            "reason": "이미 정한 동작의 확인만 더한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/spec.md:41",
+                "quote": "변경 수량과 메모 칸은 비운다"
+              }
+            ],
+            "relies_on": [
+              "화면 테스트로 시간을 앞당길 수 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:10:30+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "DR13",
+          "category": "안내를 놓을 자리",
+          "severity": "MEDIUM",
+          "location": "screens.md#화면이 바뀌어 안내를 놓을 자리가 없을 때",
+          "summary": "권한 없음으로 먼저 바뀐 뒤 결과를 모르고 끝난 변경은 보이지 않는다",
+          "scenario": "입고 10의 답을 기다림 → 조회가 FORBIDDEN → 입고가 결과를 모르고 끝남 → 알릴 자리가 없다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW",
+              "id": "D6"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM",
+              "id": "C4"
+            }
+          ],
+          "external": null,
+          "origin": "changed",
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "바뀌는 순간이 아니라 권한 없음을 보이는 동안으로 적는다",
+            "reason": "DR2와 같은 규칙의 빈 순서를 메운다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/upstream/scenarios.md:25",
+                "quote": "화면에 반영됐는지 모른다고 보이고"
+              }
+            ],
+            "relies_on": [
+              "관리자 상세가 권한 없음을 보이는 동안에도 떠 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:13:45+09:00",
+            "rechecked_at": "2027-01-01T15:18:15+09:00",
+            "confirmed_at": "2027-01-01T15:24:08.323212+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "문장 다듬기, 화면을 떠난 뒤의 거부 알림에 이유를 더함",
+    "at": "2027-01-01T15:24:08.394382+09:00"
+  }
+}
