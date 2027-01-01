@@ -6,9 +6,11 @@ import type { AdminProductInput } from '../../api/admin/products'
 import ListLink from '../../components/admin/ListLink'
 import ProductForm from '../../components/admin/ProductForm'
 import ProductStatusBadges from '../../components/admin/ProductStatusBadges'
+import StockSection from '../../components/admin/StockSection'
 import UnknownResultNotice from '../../components/admin/UnknownResultNotice'
 import { ADMIN_PRODUCTS_PATH } from '../../components/admin/paths'
 import { CHANGE_MESSAGES, PRODUCT_NOT_FOUND_MESSAGE, useChangeResult } from '../../components/admin/useChangeResult'
+import { useStockSection } from '../../components/admin/useStockSection'
 import PageLayout from '../../components/layout/PageLayout'
 import ProductImage from '../../components/product/ProductImage'
 import { productIdOf } from '../../components/product/productIdParam'
@@ -31,7 +33,8 @@ function WithoutProduct({ children }: { children: ReactNode }) {
 
 function AdminProductDetail({ productId }: { productId: number }) {
   const listPath = listPathOf(useLocation().state, ADMIN_PRODUCTS_PATH)
-  const { data: product, failure: queryFailure, reload } = useAdminProduct(productId)
+  const { data: product, dataUpdatedAt: productReceivedAt, failure: queryFailure, reload } = useAdminProduct(productId)
+  const stockSection = useStockSection(productId)
   const navigate = useNavigate()
   const { update, isSending: isSaving } = useUpdateAdminProduct(productId)
   const { remove, isSending: isDeleting } = useDeleteAdminProduct(productId)
@@ -46,6 +49,8 @@ function AdminProductDetail({ productId }: { productId: number }) {
     const result = toSaveResult(await update(input))
     switch (result?.kind) {
       case 'succeeded':
+        // 판매 상태를 바꾸면 품절로 보이는지가 달라진다.
+        void stockSection.refresh()
         toast.success(CHANGE_MESSAGES.update.succeeded)
         break
       case 'unknown':
@@ -84,7 +89,7 @@ function AdminProductDetail({ productId }: { productId: number }) {
     }
   }
 
-  const failure = changeFailure ?? queryFailure
+  const failure = changeFailure ?? stockSection.blockingFailure ?? queryFailure
   if (failure) {
     switch (failure.kind) {
       case 'forbidden':
@@ -121,6 +126,10 @@ function AdminProductDetail({ productId }: { productId: number }) {
     )
   }
 
+  /** 상품과 재고 가운데 나중에 받은 값이다. */
+  const { lastSoldOut } = stockSection
+  const soldOut = lastSoldOut && lastSoldOut.receivedAt >= productReceivedAt ? lastSoldOut.soldOut : product.soldOut
+
   return (
     <PageLayout>
       <motion.div
@@ -132,7 +141,7 @@ function AdminProductDetail({ productId }: { productId: number }) {
         <ListLink to={listPath} />
         <div className="mb-6 mt-6 flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 break-words text-xl font-bold">{product.name}</h1>
-          <ProductStatusBadges status={product.status} soldOut={product.soldOut} />
+          <ProductStatusBadges status={product.status} soldOut={soldOut} />
         </div>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-[12rem_1fr] md:gap-8">
           <div className="aspect-[3/4] w-40 overflow-hidden rounded-(--radius-lg) bg-(--color-surface) md:w-full">
@@ -153,6 +162,7 @@ function AdminProductDetail({ productId }: { productId: number }) {
             </Button>
           </div>
         </div>
+        <StockSection section={stockSection} />
       </motion.div>
       {isConfirming && (
         <ConfirmDialog
