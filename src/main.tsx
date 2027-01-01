@@ -8,7 +8,7 @@ import { logError } from './logError'
 createRoot(document.getElementById('root')!, { onCaughtError: logError, onUncaughtError: logError }).render(
   <StrictMode>
     <App />
-    <Toaster position="top-center" richColors />
+    <Toaster position="top-center" richColors toastOptions={{ closeButtonAriaLabel: '닫기' }} />
   </StrictMode>,
 )
 

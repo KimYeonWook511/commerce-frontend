@@ -13,6 +13,7 @@ import {
   createdAdminProductAnswer,
   runAdminProductServer,
 } from '../../test/adminProducts'
+import { runAdminStockServer } from '../../test/adminStocks'
 import {
   advance,
   alertText,
@@ -114,6 +115,7 @@ beforeEach(() => {
   localStorage.clear()
   runCartServer()
   runAdminProductServer(PRODUCT)
+  runAdminStockServer()
   signIn(ADMIN, 'ROLE_ADMIN')
   answerAsMember()
 })

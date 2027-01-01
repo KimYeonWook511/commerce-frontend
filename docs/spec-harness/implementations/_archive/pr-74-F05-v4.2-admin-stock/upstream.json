@@ -1,0 +1,18 @@
+{
+  "feature": "F05",
+  "version": "F05-v4.2",
+  "folder": "features/F05-stock",
+  "source": {
+    "commit": "9706da7896667c80e2dc8bd8a6e0cba02546139f",
+    "remote": "git@github.com:KimYeonWook511/commerce-docs.git"
+  },
+  "files": {
+    "contract.md": "dd91a051f66b",
+    "glossary.md": "c9fa5c3d8cf0",
+    "interview.md": "34d5c7fb7dbf",
+    "openapi.yaml": "688e6d04fa16",
+    "scenarios.md": "97d69ece5767",
+    "spec.md": "a58c2101e6c8"
+  },
+  "imported_at": "2027-01-01T14:53:11.743652+09:00"
+}

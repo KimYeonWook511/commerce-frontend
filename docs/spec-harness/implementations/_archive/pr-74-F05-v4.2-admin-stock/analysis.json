@@ -1,0 +1,916 @@
+{
+  "generated_at": "2027-01-01T15:35:52+09:00",
+  "closed_at": "2027-01-01T15:39:48.468942+09:00",
+  "round": 3,
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [],
+  "previous_rounds": [
+    {
+      "round": 1,
+      "kind": "첫 회차",
+      "findings": [
+        {
+          "id": "AN1",
+          "category": "시나리오 일부의 AC 누락",
+          "severity": "HIGH",
+          "location": "phases/1-main/step6.md",
+          "summary": "다시 보낸 뒤 화면을 떠난 경우 앞서 보낸 변경을 모른다는 문장이 붙는지 확인하는 곳이 없다",
+          "recommendation": "step6의 검증 대상에 더한다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "step6의 검증 대상과 구현 지시에 그 경우를 더한다",
+            "reason": "화면 문서가 이미 정한 것을 확인하게 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/screens.md:121",
+                "quote": "위 문구 뒤에 \"앞서 보낸 같은 변경이 반영됐는지는 확인하지 못했습니다.\"를 붙인다"
+              }
+            ],
+            "relies_on": [
+              "verification.md의 F05-SCN-024가 이 경우를 포함한다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN2",
+          "category": "검증 대상 축약",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md, step4.md, step6.md",
+          "summary": "검증 대상이 시나리오를 줄여 적어 조회 3번 다시 부르기, 칸 비우기, 취소 뒤 값, 성공 toast, 다시 연 상세의 새 조회가 빠졌다",
+          "recommendation": "빠진 결과를 적는다",
+          "reported_by": [
+            {
+              "inspector": "traceability",
+              "severity": "MEDIUM"
+            },
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "빠진 결과를 step의 검증 대상에 모두 적는다",
+            "reason": "verification.md와 screens.md가 이미 정한 것이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/verification.md:46",
+                "quote": "재고와 이력을 새로 조회하고 적던 값은 바꾸지 않는다"
+              }
+            ],
+            "relies_on": [
+              "verification.md는 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN3",
+          "category": "조회 상태",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md",
+          "summary": "받지 못한 이력 페이지를 다시 불러오는 동안 앞 페이지의 옛 줄이 다시 보일 수 있다",
+          "recommendation": "step3에 확인을 더한다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "스피너만 보이는지를 step3의 검증 대상과 주의사항에 더한다",
+            "reason": "화면 문서가 스피너만 보인다고 정했다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/screens.md:93",
+                "quote": "스피너만. 이전 줄과 전체 이력 수는 보이지 않는다"
+              }
+            ],
+            "relies_on": [
+              "받은 값이 없는 query를 다시 조회하면 placeholderData가 다시 보인다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN4",
+          "category": "경합 재현",
+          "severity": "MEDIUM",
+          "location": "phases/1-main/step3.md, step4.md, step5.md",
+          "summary": "가짜 재고 서버가 언제 읽고 언제 반영하는지 정해지지 않아 잘못된 구현도 통과할 수 있다",
+          "recommendation": "읽는 때와 반영하는 때를 적는다",
+          "reported_by": [
+            {
+              "inspector": "concurrency",
+              "severity": "MEDIUM"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "늦은 조회는 요청이 온 때의 값을 싣고, 변경은 반영하는 때와 반영 여부를 고를 수 있게 한다",
+            "reason": "먼저 나간 조회가 옛 값으로 답하는 것을 실제로 만들어야 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/verification.md:41",
+                "quote": "먼저 나간 재고·이력 조회가 늦게 옛 값으로 답해도"
+              }
+            ],
+            "relies_on": [
+              "가짜 서버는 테스트에서만 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN5",
+          "category": "지시 충돌",
+          "severity": "HIGH",
+          "location": "phases/1-main/step3.md, plan.md",
+          "summary": "이미 있는 테스트를 그대로 두라는 지시가 두 번째 \"품절로 보임\"과 /admin/stocks 삭제와 부딪힌다",
+          "recommendation": "고쳐도 되는 범위를 좁혀 적는다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "HIGH"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "찾는 범위를 제목 옆으로 좁히는 것과 /admin/stocks만 보던 테스트를 지우는 것을 허락한다",
+            "reason": "상품의 동작에 대한 기대는 그대로 지킨다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/screens.md:22",
+                "quote": "상품과 재고 가운데 나중에 받은 `soldOut`을 쓴다"
+              }
+            ],
+            "relies_on": [
+              "관리자 상품의 동작은 바뀌지 않는다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN6",
+          "category": "쓰이지 않는 코드",
+          "severity": "LOW",
+          "location": "phases/1-main/step3.md",
+          "summary": "폼이 없는 step3에서 가짜 서버의 변경 기능까지 만든다",
+          "recommendation": "쓰는 step으로 옮긴다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "늘리기·줄이기는 step4, 반영한 뒤 응답을 잃는 것은 step5에서 만든다",
+            "reason": "쓰는 곳에서 만든다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/plan.md:45",
+                "quote": "늘리기·줄이기를 반영하고 재고 멱등 키를 계약대로 다루는 가짜 재고 서버"
+              }
+            ],
+            "relies_on": [
+              "step4와 step5가 같은 파일을 이어 고친다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN7",
+          "category": "구조 표 누락",
+          "severity": "LOW",
+          "location": "plan.md",
+          "summary": "가짜 상품 서버를 고쳐야 할 수 있는데 구조 표에 없다",
+          "recommendation": "구조 표에 더한다",
+          "reported_by": [
+            {
+              "inspector": "rules",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "src/test/adminProducts.ts를 구조 표와 step3에 더한다",
+            "reason": "두 가짜 서버의 soldOut이 어긋나지 않게 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/plan.md:44",
+                "quote": "가짜 상품 서버가 재고와 판매 상태를 가짜 재고 서버와 함께 쓴다"
+              }
+            ],
+            "relies_on": [
+              "계약에서 두 soldOut의 뜻이 같다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN8",
+          "category": "미룬 범위 표현",
+          "severity": "LOW",
+          "location": "phases/1-main/step4.md",
+          "summary": "\"두 결과\"가 무엇인지 적혀 있지 않다",
+          "recommendation": "풀어 쓴다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "결과 모름과 떠난 뒤의 결과로 나눠 적는다",
+            "reason": "미룬 것을 분명히 한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/phases/1-main/step4.md:56",
+                "quote": "화면을 떠난 뒤에 온 결과도 보이지 않는다"
+              }
+            ],
+            "relies_on": [
+              "step5와 step6이 만든다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN9",
+          "category": "검증 대상과 설계의 차이",
+          "severity": "LOW",
+          "location": "phases/1-main/step6.md",
+          "summary": "\"거부된 이유\"가 화면 문서보다 넓다",
+          "recommendation": "표를 가리킨다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "screens.md의 표를 가리키게 한다",
+            "reason": "문구를 한 곳에서 정한다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/phases/1-main/step6.md:32",
+                "quote": "떠난 뒤의 결과를 `screens.md`의 표대로 알림으로만 보인다"
+              }
+            ],
+            "relies_on": [
+              "표는 screens.md에만 있다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN10",
+          "category": "문서 간 표현 차이",
+          "severity": "LOW",
+          "location": "screens.md",
+          "summary": "삭제 중에 막는 것을 다르게 적었다",
+          "recommendation": "P-FR-013에 맞춘다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "screens.md를 P-FR-013의 말로 맞춘다",
+            "reason": "막는 것은 재고를 바꾸는 폼이다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/spec.md:63",
+                "quote": "상품을 삭제하는 동안에는 재고를 바꾸는 칸과 버튼을 막는다"
+              }
+            ],
+            "relies_on": [
+              "verification.md는 바꾸지 않아도 같은 뜻으로 읽힌다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:31:09+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        },
+        {
+          "id": "AN11",
+          "category": "안내의 수명",
+          "severity": "LOW",
+          "location": "screens.md",
+          "summary": "재발급으로 역할이 바뀌어 상세가 사라지면 남는 알림의 조건에 들지 않는다",
+          "recommendation": "기록만 남긴다",
+          "reported_by": [
+            {
+              "inspector": "domain",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        },
+        {
+          "id": "AN12",
+          "category": "앞 회원의 정보",
+          "severity": "LOW",
+          "location": "phases/1-main/step6.md",
+          "summary": "상품 이름이 든 짧은 toast가 로그아웃 직후 잠깐 남는다",
+          "recommendation": "기록만 남긴다",
+          "reported_by": [
+            {
+              "inspector": "access",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "deferred"
+          }
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "kind": "이어 보기",
+      "findings": [
+        {
+          "id": "AN13",
+          "category": "시점 표현",
+          "severity": "LOW",
+          "location": "phases/1-main/step4.md",
+          "summary": "가짜 재고 서버가 반영하는 때의 두 선택이 잘 구별되지 않는다",
+          "recommendation": "요청이 온 때와 답할 때로 적는다",
+          "reported_by": [
+            {
+              "inspector": "clarity",
+              "severity": "LOW"
+            }
+          ],
+          "carried_disposition": null,
+          "disposition": {
+            "kind": "decided",
+            "decision": "요청이 온 때와 답할 때로 적는다",
+            "reason": "두 때를 분명히 가른다",
+            "evidence": [
+              {
+                "source": "docs/spec-harness/implementations/F05-v4.2-admin-stock/phases/1-main/step4.md:51",
+                "quote": "재고를 요청이 온 때와 답할 때 가운데 언제 반영할지"
+              }
+            ],
+            "relies_on": [
+              "가짜 서버는 테스트에서만 쓴다"
+            ],
+            "money_data": false,
+            "decided_at": "2027-01-01T15:32:08+09:00",
+            "rechecked_at": "2027-01-01T15:35:52+09:00",
+            "confirmed_at": "2027-01-01T15:39:48.397184+09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "not_applicable": {
+    "traceability": [
+      "서버만 확인하는 시나리오와 F05-FR-009는 step이 없다",
+      "P-FR-017은 작업 절차다"
+    ],
+    "domain": [
+      "키의 수명, 결과 분류, 안내의 수명, 조회 상태가 설계와 같다",
+      "상세를 다시 연 뒤의 변경은 계약이 새 변경으로 정했다"
+    ],
+    "concurrency": [
+      "겹친 요청과 늦은 답을 가짜 재고 서버로 재현한다",
+      "서버의 잠금과 판정은 서버 몫이다"
+    ],
+    "access": [
+      "네 요청 모두 운영자이고 AdminRoute와 requestAsMember가 지킨다"
+    ],
+    "rules": [
+      "파일 위치, 의존 방향, 예외 처리 위반이 없다",
+      "이미 있는 테스트와 AC가 통과할 수 있다"
+    ],
+    "clarity": [
+      "충돌하는 지시와 step 순서의 모순이 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F05-FR-001",
+      "scenarios": [
+        "F05-SCN-001"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-002",
+      "scenarios": [
+        "F05-SCN-002",
+        "F05-SCN-003",
+        "F05-SCN-004",
+        "F05-SCN-022",
+        "F05-SCN-023"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-003",
+      "scenarios": [
+        "F05-SCN-002",
+        "F05-SCN-003",
+        "F05-SCN-004",
+        "F05-SCN-022",
+        "F05-SCN-023"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-004",
+      "scenarios": [
+        "F05-SCN-005",
+        "F05-SCN-020",
+        "F05-SCN-022"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-005",
+      "scenarios": [
+        "F05-SCN-004",
+        "F05-SCN-006",
+        "F05-SCN-007",
+        "F05-SCN-015",
+        "F05-SCN-022",
+        "F05-SCN-023",
+        "F05-SCN-024"
+      ],
+      "steps": [
+        "step2",
+        "step4",
+        "step5",
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-006",
+      "scenarios": [
+        "F05-SCN-008",
+        "F05-SCN-009"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-007",
+      "scenarios": [
+        "F05-SCN-008",
+        "F05-SCN-009",
+        "F05-SCN-010"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-008",
+      "scenarios": [
+        "F05-SCN-001",
+        "F05-SCN-011",
+        "F05-SCN-016",
+        "F05-SCN-021"
+      ],
+      "steps": [
+        "step3",
+        "step4",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-009",
+      "scenarios": [
+        "F05-SCN-012",
+        "F05-SCN-019"
+      ],
+      "steps": [],
+      "note": "서버가 맡는다"
+    },
+    {
+      "key": "F05-FR-010",
+      "scenarios": [
+        "F05-SCN-013"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-011",
+      "scenarios": [
+        "F05-SCN-004",
+        "F05-SCN-006",
+        "F05-SCN-014",
+        "F05-SCN-015",
+        "F05-SCN-020",
+        "F05-SCN-021",
+        "F05-SCN-022",
+        "F05-SCN-023",
+        "F05-SCN-024"
+      ],
+      "steps": [
+        "step1",
+        "step4",
+        "step5",
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-FR-012",
+      "scenarios": [
+        "F05-SCN-016",
+        "F05-SCN-021"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-001",
+      "scenarios": [
+        "F05-SCN-001",
+        "F05-SCN-002",
+        "F05-SCN-003",
+        "F05-SCN-013",
+        "F05-SCN-014"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-002",
+      "scenarios": [
+        "F05-SCN-008",
+        "F05-SCN-009"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-003",
+      "scenarios": [
+        "F05-SCN-006",
+        "F05-SCN-015",
+        "F05-SCN-024"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step4",
+        "step5",
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-004",
+      "scenarios": [
+        "F05-SCN-002",
+        "F05-SCN-003",
+        "F05-SCN-004",
+        "F05-SCN-022",
+        "F05-SCN-023"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F05-SC-005",
+      "scenarios": [
+        "F05-SCN-016",
+        "F05-SCN-021"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "F05-SCN-007",
+        "F05-SCN-015"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-003"
+      ],
+      "steps": [
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "P-SCN-004"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step1",
+        "step4",
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step5"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-008",
+      "scenarios": [
+        "P-SCN-007"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-009",
+      "scenarios": [
+        "P-SCN-008"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-010",
+      "scenarios": [
+        "P-SCN-009",
+        "P-SCN-020"
+      ],
+      "steps": [
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-011",
+      "scenarios": [
+        "P-SCN-010",
+        "P-SCN-020"
+      ],
+      "steps": [
+        "step5",
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-012",
+      "scenarios": [
+        "P-SCN-011"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-013",
+      "scenarios": [
+        "P-SCN-012",
+        "P-SCN-013",
+        "P-SCN-014"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-014",
+      "scenarios": [
+        "P-SCN-015"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-015",
+      "scenarios": [
+        "P-SCN-018"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-016",
+      "scenarios": [
+        "P-SCN-005",
+        "P-SCN-006",
+        "P-SCN-012",
+        "P-SCN-013",
+        "P-SCN-016",
+        "P-SCN-019"
+      ],
+      "steps": [
+        "step3",
+        "step4",
+        "step5",
+        "step6"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-017",
+      "scenarios": [],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step4",
+        "step5",
+        "step6"
+      ],
+      "note": "작업 절차"
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "ec9e6fe38b2e",
+    "verification.md": "268683ea1c13",
+    "plan.md": "02a7c88c9055",
+    "screens.md": "0c267942f8f9",
+    "data-layer.md": "3d35e6f949b0",
+    "phases/1-main/step1.md": "bf4fbf3679fd",
+    "phases/1-main/step2.md": "e62108637461",
+    "phases/1-main/step3.md": "fa0f2e71656c",
+    "phases/1-main/step4.md": "49cb2987952f",
+    "phases/1-main/step5.md": "c18ba2c72b29",
+    "phases/1-main/step6.md": "d9dda191ea01",
+    "upstream/contract.md": "dd91a051f66b",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "34d5c7fb7dbf",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "97d69ece5767",
+    "upstream/spec.md": "a58c2101e6c8"
+  },
+  "edited_after_review": {
+    "files": [
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "phases/1-main/step5.md",
+      "phases/1-main/step6.md"
+    ],
+    "reason": "단계 문서 문장 다듬기",
+    "at": "2027-01-01T15:39:48.455068+09:00"
+  }
+}

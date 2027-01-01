@@ -89,10 +89,10 @@ it('취소 응답으로 열린 취소 결과를 보는 동안 다른 회원으�
 })
 
 describe('관리자 화면', () => {
-  it.each(['/admin/products', '/admin/stocks'])('일반 회원이 %s를 열면 권한이 없다고 보이고 홈으로 갈 수 있다', async (path) => {
-    const app = await openApp(path)
+  it('일반 회원이 열면 권한이 없다고 보이고 홈으로 갈 수 있다', async () => {
+    const app = await openApp('/admin/products')
 
-    expect(screenOf(app).pathname).toBe(path)
+    expect(screenOf(app).pathname).toBe('/admin/products')
     expect(screen.getByText('권한이 없습니다')).toBeTruthy()
     expect(screen.queryByText(/관리자/)).toBeNull()
     expect(screen.getByRole('link', { name: '홈으로 가기' }).getAttribute('href')).toBe('/')

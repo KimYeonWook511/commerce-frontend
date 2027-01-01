@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
-
-const MAX_NUMBERS = 5
+import { currentPageClass, otherPageClass, pageNumbersAround } from './pageNumbers'
 
 interface PaginationProps {
   /** 지금 페이지 */
@@ -11,46 +10,35 @@ interface PaginationProps {
   onReselect: () => void
 }
 
-/** 지금 페이지를 가운데 두되, 처음이나 끝에 가까우면 5개가 채워지도록 옮긴다. */
-const numbersAround = (page: number, totalPages: number) => {
-  const length = Math.min(MAX_NUMBERS, totalPages)
-  const first = Math.max(1, Math.min(page - Math.floor(MAX_NUMBERS / 2), totalPages - length + 1))
-  return Array.from({ length }, (_, index) => first + index)
-}
-
-const linkClass =
-  'inline-flex h-11 min-w-9 items-center justify-center rounded-(--radius-md) px-2 text-sm transition-colors'
-const otherClass = `${linkClass} text-(--color-muted) hover:text-(--color-primary)`
-
 export default function Pagination({ page, totalPages, pathOf, onReselect }: PaginationProps) {
   if (totalPages <= 1) return null
 
   return (
     <nav aria-label="페이지 이동" className="mt-10 flex items-center justify-center gap-1">
       {page > 1 && (
-        <Link to={pathOf(page - 1)} className={otherClass}>
+        <Link to={pathOf(page - 1)} className={otherPageClass}>
           이전
         </Link>
       )}
-      {numbersAround(page, totalPages).map((number) =>
+      {pageNumbersAround(page, totalPages).map((number) =>
         number === page ? (
           <Link
             key={number}
             to={pathOf(number)}
             aria-current="page"
             onClick={onReselect}
-            className={`${linkClass} bg-(--color-primary) font-semibold text-white`}
+            className={currentPageClass}
           >
             {number}
           </Link>
         ) : (
-          <Link key={number} to={pathOf(number)} className={otherClass}>
+          <Link key={number} to={pathOf(number)} className={otherPageClass}>
             {number}
           </Link>
         ),
       )}
       {page < totalPages && (
-        <Link to={pathOf(page + 1)} className={otherClass}>
+        <Link to={pathOf(page + 1)} className={otherPageClass}>
           다음
         </Link>
       )}

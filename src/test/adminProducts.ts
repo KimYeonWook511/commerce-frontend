@@ -1,4 +1,5 @@
 import type { AdminProduct, AdminProductInput } from '../api/admin/products'
+import type { AdminStock } from '../api/admin/stocks'
 import { handleWith, sentRequests, type Answer, type Handler } from './authServer'
 
 const LIST = '/admin/products'
@@ -11,6 +12,8 @@ export const UPDATE_ADMIN_PRODUCT = { method: 'PUT', path: DETAIL }
 export const DELETE_ADMIN_PRODUCT = { method: 'DELETE', path: DETAIL }
 
 const PAGE_SIZE = 20
+/** 품절로 보이지 않게 시작하는 상품의 재고 */
+const INITIAL_STOCK = 5
 
 const STATUS_OF_CODE: Record<string, number> = {
   INVALID_REQUEST: 400,
@@ -49,17 +52,28 @@ export const adminProductOf = (productId: number, change: Partial<AdminProduct> 
 })
 
 interface ServerProduct extends Omit<AdminProduct, 'soldOut'> {
-  hasStock: boolean
+  stockQuantity: number
 }
 
 /** 등록한 순서 */
 let products: ServerProduct[] = []
 let lastProductId = 0
 
-const toAdminProduct = ({ hasStock, ...product }: ServerProduct): AdminProduct => ({
+const toAdminProduct = ({ stockQuantity, ...product }: ServerProduct): AdminProduct => ({
   ...product,
-  soldOut: product.status === 'SOLD_OUT' || !hasStock,
+  soldOut: product.status === 'SOLD_OUT' || stockQuantity === 0,
 })
+
+/** 가짜 재고 서버가 답할 지금 재고. 없는 상품이면 `undefined`다 */
+export const stockInServer = (productId: number): AdminStock | undefined => {
+  const product = products.find((candidate) => candidate.productId === productId)
+  return product && { productId, stockQuantity: product.stockQuantity, soldOut: toAdminProduct(product).soldOut }
+}
+
+/** 이력을 남기지 않고 재고 수량만 정한다. */
+export const setStockQuantity = (productId: number, stockQuantity: number) => {
+  products = products.map((product) => (product.productId === productId ? { ...product, stockQuantity } : product))
+}
 
 const productIdOf = (url: string) => Number(url.split('/').at(-1))
 
@@ -84,7 +98,7 @@ const detailInServer: Handler = async ({ url }) => {
 /** 재고가 없는 상품이 생긴다. */
 export const createInServer: Handler = async ({ body }) => {
   lastProductId += 1
-  const product = { productId: lastProductId, hasStock: false, ...valuesOf(body) }
+  const product = { productId: lastProductId, stockQuantity: 0, ...valuesOf(body) }
   products.push(product)
   return createdAdminProductAnswer(toAdminProduct(product))
 }
@@ -105,7 +119,10 @@ export const deleteInServer: Handler = async ({ url }) => {
 
 /** `initial`만 있는 서버로 관리자 상품의 요청 다섯에 답한다. 등록한 순서로 준다. 품절로 보이는 판매 중 상품은 재고가 없는 것이다. */
 export const runAdminProductServer = (...initial: AdminProduct[]) => {
-  products = initial.map(({ soldOut, ...product }) => ({ ...product, hasStock: !soldOut || product.status === 'SOLD_OUT' }))
+  products = initial.map(({ soldOut, ...product }) => ({
+    ...product,
+    stockQuantity: soldOut && product.status !== 'SOLD_OUT' ? 0 : INITIAL_STOCK,
+  }))
   lastProductId = Math.max(0, ...initial.map(({ productId }) => productId))
   handleWith(GET_ADMIN_PRODUCTS, listInServer)
   handleWith(GET_ADMIN_PRODUCT, detailInServer)

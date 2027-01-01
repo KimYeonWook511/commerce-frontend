@@ -76,7 +76,6 @@ export const routes: RouteObject[] = [
                   { path: '/admin/products', element: <AdminPage name="AdminProductsPage" /> },
                   { path: '/admin/products/new', element: <AdminPage name="AdminProductCreatePage" /> },
                   { path: '/admin/products/:productId', element: <AdminPage name="AdminProductDetailPage" /> },
-                  { path: '/admin/stocks', element: <AdminPage name="AdminStocksPage" /> },
                 ],
               },
             ],
