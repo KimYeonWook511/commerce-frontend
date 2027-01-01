@@ -9,6 +9,7 @@ import ProductStatusBadges from '../../components/admin/ProductStatusBadges'
 import StockSection from '../../components/admin/StockSection'
 import UnknownResultNotice from '../../components/admin/UnknownResultNotice'
 import { ADMIN_PRODUCTS_PATH } from '../../components/admin/paths'
+import { unknownMessageOf } from '../../components/admin/stockText'
 import { CHANGE_MESSAGES, PRODUCT_NOT_FOUND_MESSAGE, useChangeResult } from '../../components/admin/useChangeResult'
 import { useStockSection } from '../../components/admin/useStockSection'
 import PageLayout from '../../components/layout/PageLayout'
@@ -98,6 +99,13 @@ function AdminProductDetail({ productId }: { productId: number }) {
         return (
           <WithoutProduct>
             <p className="text-(--color-muted)">{PRODUCT_NOT_FOUND_MESSAGE}</p>
+            {stockSection.notices
+              .filter(({ wasUnknown }) => wasUnknown)
+              .map(({ content, change }) => (
+                <p key={content} className="max-w-full break-words">
+                  {unknownMessageOf(change)}
+                </p>
+              ))}
             <ListLink to={listPath} />
           </WithoutProduct>
         )

@@ -78,7 +78,7 @@ interface StockChangeFormProps {
 
 /** 늘리기와 줄이기가 칸 한 벌을 함께 쓴다. 답을 기다리는 동안에도 다른 변경을 적어 보낼 수 있게 칸을 막지 않는다. */
 export default function StockChangeForm({ section, productName, isBlocked }: StockChangeFormProps) {
-  const { change: changeStock, isSending, notices, addNotice } = section
+  const { change: changeStock, isSending, notices, addRefusal } = section
   const {
     register,
     handleSubmit,
@@ -121,9 +121,10 @@ export default function StockChangeForm({ section, productName, isBlocked }: Sto
 
     const rejected = REJECTED_FIELDS.filter((field) => result.reasons[field])
     if (!isStillTyped || rejected.length === 0) {
-      addNotice(change, rejectedMessageOf(result.reasons))
+      addRefusal(change, result.isEarlierUnknown, rejectedMessageOf(result.reasons))
       return
     }
+    addRefusal(change, result.isEarlierUnknown)
     rejected.forEach((field) => setError(field, { message: result.reasons[field] }))
     if (!isTypingElsewhere()) setFocus(rejected[0])
   }

@@ -42,6 +42,15 @@ export const REFUSED_MESSAGES = {
   keyConflict: '이 요청으로는 재고가 바뀌지 않았습니다.',
 }
 
+export const unknownMessageOf = (change: AdminStockChange) =>
+  `${describeChange(change)}가 반영됐는지 확인하지 못했습니다.`
+
+export const UNKNOWN_GUIDE =
+  '재고 수량과 이력에서 확인해 주세요. 이 화면에서 같은 내용으로 다시 누르면 한 번만 반영됩니다.'
+
+/** 결과를 모르는 변경과 같은 내용을 다시 보낸 것이 거부됐을 때 그 이유 뒤에 붙인다. */
+export const EARLIER_UNKNOWN_MESSAGE = '앞서 보낸 같은 변경이 반영됐는지는 확인하지 못했습니다.'
+
 export const QUANTITY_LABEL = '변경 수량'
 
 /** 칸 아래에 보이지 못하는 거부의 문구다. 운영자가 칸에서 고칠 수 있는 이유가 없으면 요청이 잘못됐다고만 알린다. */

@@ -8,7 +8,14 @@ import {
   useChangeAdminStock,
   useRefreshAdminStock,
 } from '../../hooks/admin/useAdminStock'
-import { REFUSED_MESSAGES, describeChange, succeededMessageOf } from './stockText'
+import {
+  EARLIER_UNKNOWN_MESSAGE,
+  REFUSED_MESSAGES,
+  UNKNOWN_GUIDE,
+  describeChange,
+  succeededMessageOf,
+  unknownMessageOf,
+} from './stockText'
 
 interface StockQuery<T> {
   data: T | undefined
@@ -46,7 +53,10 @@ const blockingFailureOf = (failure: { kind: string } | null): BlockingFailure | 
 interface StockNotice {
   /** 변경의 내용. 내용마다 안내가 하나다 */
   content: string
+  change: AdminStockChange
   message: string
+  /** 결과를 모르고 끝난 적이 있는지. 앞서 보낸 것이 반영됐을 수 있어 같은 내용이 성공할 때까지 지우지 않는다 */
+  wasUnknown: boolean
 }
 
 /** 재고 영역이 쓰는 조회, 이력의 페이지, 재고 변경과 그 안내다. 재고 영역이 사라져도 남도록 관리자 상세가 부른다. */
@@ -63,15 +73,23 @@ export function useStockSection(productId: number) {
   const received = blockingFailureOf(stock.failure) ?? blockingFailureOf(histories.failure)
   if (received && !blockingFailure) setBlockingFailure(received)
 
-  const addNotice = (change: AdminStockChange, text: string) => {
-    const content = contentOf(change)
-    const notice = { content, message: `${describeChange(change)}: ${text}` }
-    setNotices((current) => [...current.filter((other) => other.content !== content), notice])
+  const removeNotice = (change: AdminStockChange) =>
+    setNotices((current) => current.filter(({ content }) => content !== contentOf(change)))
+
+  const putNotice = (change: AdminStockChange, message: string, wasUnknown: boolean) => {
+    removeNotice(change)
+    setNotices((current) => [...current, { content: contentOf(change), change, message, wasUnknown }])
+  }
+
+  /** 거부를 안내에 보인다. 이유를 칸 아래에 보였으면 `reason`을 주지 않는다. */
+  const addRefusal = (change: AdminStockChange, isEarlierUnknown: boolean, reason?: string) => {
+    const texts = [reason, isEarlierUnknown && EARLIER_UNKNOWN_MESSAGE].filter(Boolean)
+    if (texts.length > 0) putNotice(change, `${describeChange(change)}: ${texts.join(' ')}`, isEarlierUnknown)
   }
 
   /** 확인 창에서 확인한 변경을 보낸다. 폼이 칸에 보일 결과만 돌려준다. */
   const change = async (requested: AdminStockChange) => {
-    setNotices([])
+    setNotices((current) => current.filter(({ wasUnknown }) => wasUnknown))
     const outcome = await changeStock(requested)
     if (outcome.kind === 'notSent' || !outcome.isOnScreen) return null
 
@@ -79,6 +97,7 @@ export function useStockSection(productId: number) {
     setHistoryPage(1)
     switch (outcome.kind) {
       case 'succeeded':
+        removeNotice(requested)
         toast.success(succeededMessageOf(requested))
         return outcome
       case 'rejected':
@@ -86,7 +105,10 @@ export function useStockSection(productId: number) {
       case 'notEnough':
       case 'limitExceeded':
       case 'keyConflict':
-        addNotice(requested, REFUSED_MESSAGES[outcome.kind])
+        addRefusal(requested, outcome.isEarlierUnknown, REFUSED_MESSAGES[outcome.kind])
+        return null
+      case 'unknown':
+        putNotice(requested, `${unknownMessageOf(requested)} ${UNKNOWN_GUIDE}`, true)
         return null
       case 'notFound':
       case 'forbidden':
@@ -107,7 +129,7 @@ export function useStockSection(productId: number) {
     /** 같은 내용이 답을 기다리고 있는지 */
     isSending,
     notices,
-    addNotice,
+    addRefusal,
     /** 먼저 나간 재고·이력 조회를 버리고 새로 조회한다. */
     refresh,
   }
