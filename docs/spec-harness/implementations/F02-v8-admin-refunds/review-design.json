@@ -1,0 +1,702 @@
+{
+  "generated_at": "2027-01-01T18:03:47+09:00",
+  "closed_at": "2027-01-01T18:34:07.745394+09:00",
+  "round": 1,
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "C1",
+      "category": "용어 두 해석",
+      "severity": "MEDIUM",
+      "location": "data-layer.md#실패 분류",
+      "summary": "응답 껍데기가 없는 오류 응답이 응답 없음인지 계약 밖의 응답인지 정해져 있지 않다",
+      "scenario": "배포 재시작 중 목록을 열어 `code` 없는 502를 받으면 다시 부르는 쪽과 바로 오류 화면을 보이는 쪽으로 갈린다",
+      "conditions": 1,
+      "evidence": "data-layer.md '실패 분류'",
+      "same_kind": [
+        "verification.md P-SCN-003, P-SCN-009"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "`code`가 없는 응답은 응답 없음으로 본다고 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "`code`가 없는 오류 응답은 응답을 받지 못한 것으로 본다",
+        "reason": "이미 쓰는 요청 함수가 그렇게 가른다",
+        "evidence": [
+          {
+            "source": "src/api/errors.ts:18",
+            "quote": "응답을 받지 못했거나 `code`가 없는 오류 응답을 받아, 서버가 처리했는지 알 수 없다"
+          }
+        ],
+        "relies_on": [
+          "운영자 환불은 어느 쪽이든 결과를 모르는 것으로 끝난다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "D1",
+      "category": "상태 표시 불일치",
+      "severity": "MEDIUM",
+      "location": "screens.md#환불 목록",
+      "summary": "결과를 받은 뒤 새 조회가 끝날 때까지 환불이 앞서 받은 이유와 버튼으로 남는 것이 적혀 있지 않다",
+      "scenario": "완료 알림을 받은 뒤 목록 조회가 실패하며 다시 부르는 동안 완료된 환불이 옛 이유와 열린 버튼으로 보인다",
+      "conditions": 2,
+      "evidence": "screens.md '다시 조회하는 동안에도 그대로 둔다'",
+      "same_kind": [
+        "진행 중을 받은 환불",
+        "거부된 환불"
+      ],
+      "recommendation_kind": "weaken",
+      "recommendation": "앞서 받은 줄이 남을 수 있다고 Edge Cases에 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "새 조회가 끝날 때까지 앞서 받은 줄이 남는 것을 그대로 두고 문서에 적는다",
+        "reason": "다시 눌러도 서버의 지금 상태를 받는다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/upstream/contract.md:100",
+            "quote": "같은 환불을 몇 번이든 운영자 환불할 수 있다"
+          }
+        ],
+        "relies_on": [
+          "완료된 환불을 다시 요청하면 완료가 돌아오고 새 취소가 생기지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "D2",
+      "category": "속성 조건 불일치",
+      "severity": "LOW",
+      "location": "data-layer.md#응답 검사",
+      "summary": "이유가 `NOT_COMPLETED`인데 거절 사유가 실려 온 응답을 문서마다 다르게 다룬다",
+      "scenario": "\"결제사의 거절 없이 완료되지 않음\" 뒤에 결제사의 거절 문장이 붙어 거절됐는지 알 수 없다",
+      "conditions": 1,
+      "evidence": "spec.md P-FR-005, screens.md '결과 알림'",
+      "same_kind": [
+        "목록의 셋째 줄",
+        "pending 알림"
+      ],
+      "recommendation_kind": "weaken",
+      "recommendation": "거절 사유는 `PG_REJECTED`일 때만 보인다고 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "환불 거절 사유는 이유가 `PG_REJECTED`일 때만 보인다",
+        "reason": "사용자가 확인한 P-FR-005와 같다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/spec.md:48",
+            "quote": "결제사가 거절했고 환불 거절 사유가 있으면 그것도 알린다"
+          }
+        ],
+        "relies_on": [
+          "계약은 결제사의 거절이 아니면 거절 사유를 주지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "D3",
+      "category": "결과 표 누락",
+      "severity": "LOW",
+      "location": "screens.md#결과 알림",
+      "summary": "보내지 않고 끝난 결과의 화면 반응이 표에 없다",
+      "scenario": "확인을 빠르게 두 번 누르면 두 번째를 무시할지 알릴지 갈린다",
+      "conditions": 1,
+      "evidence": "data-layer.md '`notSent`로 끝난다'",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "알리지 않는다고 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "보내지 않은 것은 알리지 않는다",
+        "reason": "앞의 요청이 답을 기다리고 있고 그 결과를 알린다",
+        "evidence": [
+          {
+            "source": "docs/conventions/common-handling.md:21",
+            "quote": "처리하는 동안 버튼을 막는다"
+          }
+        ],
+        "relies_on": [
+          "같은 환불의 앞 요청이 답을 기다리고 있을 때만 생긴다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "T1",
+      "category": "검증 공백",
+      "severity": "MEDIUM",
+      "location": "verification.md P-SCN-010",
+      "summary": "탭으로 돌아올 때와 인터넷이 다시 이어질 때의 재조회를 확인하는 검증이 없다",
+      "scenario": "`refetchOnReconnect`를 빠뜨려 옛 목록이 남아도 테스트가 통과한다",
+      "conditions": 2,
+      "evidence": "data-layer.md 'refetchOnReconnect: true'",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-010에 더한다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "P-SCN-010에 두 경우를 더한다",
+        "reason": "이미 정한 동작의 확인 방법이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/spec.md:71",
+            "quote": "새로고침, 뒤로 가기, 앞으로 가기, 탭으로 돌아옴"
+          }
+        ],
+        "relies_on": [
+          "동작은 바뀌지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "T2",
+      "category": "검증 공백",
+      "severity": "MEDIUM",
+      "location": "verification.md P-SCN-008",
+      "summary": "화면을 떠난 뒤 결과를 모를 때의 \"환불 관리\" 버튼을 확인하는 검증이 없다",
+      "scenario": "버튼을 빠뜨려도 테스트가 통과한다",
+      "conditions": 2,
+      "evidence": "screens.md '결과 알림'",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-008에 더한다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "P-SCN-008에 버튼을 더한다",
+        "reason": "공통 처리가 정한 링크의 확인 방법이다",
+        "evidence": [
+          {
+            "source": "docs/conventions/common-handling.md:20",
+            "quote": "확인하지 못했다는 안내와 결과를 볼 수 있는 화면의 링크를 보인다"
+          }
+        ],
+        "relies_on": [
+          "동작은 바뀌지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "T3",
+      "category": "검증 공백",
+      "severity": "MEDIUM",
+      "location": "verification.md F02-SCN-043",
+      "summary": "주소의 `page`를 그대로 보내는지 확인하는 검증이 없다",
+      "scenario": "잘못된 값을 1로 바꿔 보내도 테스트가 통과한다",
+      "conditions": 1,
+      "evidence": "spec.md P-FR-012",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "그대로 실리는지 확인한다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "잘못된 페이지 번호가 그대로 실리는지 확인한다",
+        "reason": "이미 정한 동작의 확인 방법이다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/spec.md:55",
+            "quote": "잘못된 값도 그대로 보내고 서버가 거부하면 주소가 잘못됐다고 보인다"
+          }
+        ],
+        "relies_on": [
+          "동작은 바뀌지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "R1",
+      "category": "공통 처리 기록 누락",
+      "severity": "LOW",
+      "location": "spec.md#공통 처리로 정한 상황",
+      "summary": "로그인을 확인하지 못한 목록 조회를 다시 부르지 않는 것이 spec과 plan에 없다",
+      "scenario": "기록 없는 예외 처리로 지적될 수 있다",
+      "conditions": 2,
+      "evidence": "data-layer.md 'hook'",
+      "same_kind": [
+        "보낸 요청의 결과를 모름"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "두 줄과 예외 기록에 적는다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "로그인을 이어 가는 요청의 답을 받지 못하면 목록을 다시 부르지 않고 바로 안내를 보인다",
+        "reason": "그 요청을 이미 3번 다시 보낸 뒤다",
+        "evidence": [
+          {
+            "source": "src/hooks/admin/useAdminProducts.ts:54",
+            "quote": "로그인 오류는 재발급을 다시 보내 보거나 재발급한 뒤의 결과라 다시 부르지 않는다."
+          }
+        ],
+        "relies_on": [
+          "로그인을 이어 가는 요청은 3초 간격으로 3번 다시 보낸다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "R2",
+      "category": "루트 문서 갱신 범위",
+      "severity": "LOW",
+      "location": "plan.md#구조 결정",
+      "summary": "Root Sync에서 고칠 곳에 '상태 관리'가 빠졌다",
+      "scenario": "상태 관리 절에 환불의 내용이 빠진 채 머지된다",
+      "conditions": 1,
+      "evidence": "CLAUDE.md '루트 문서'",
+      "same_kind": [
+        "memberRequest.ts의 제한 시간 설명"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "'상태 관리'를 더한다",
+      "external": null,
+      "origin": null,
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "carried_disposition": null,
+      "disposition": {
+        "kind": "decided",
+        "decision": "Root Sync 대상에 '상태 관리'를 더한다",
+        "reason": "이 절이 상품과 재고의 같은 내용을 담고 있다",
+        "evidence": [
+          {
+            "source": "CLAUDE.md:58",
+            "quote": "코드가 위 내용을 바꾸면 같은 작업 안에서 해당 문서를 현재 상태로 갱신한다"
+          }
+        ],
+        "relies_on": [
+          "동작은 바뀌지 않는다"
+        ],
+        "money_data": false,
+        "decided_at": "2027-01-01T18:03:47+09:00",
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    }
+  ],
+  "clarify_decisions": [
+    {
+      "id": "CD1",
+      "summary": "결과를 모르고 끝난 환불의 버튼",
+      "disposition": {
+        "kind": "decided",
+        "decision": "다시 연다",
+        "reason": "계약이 같은 환불을 몇 번이든 다시 요청할 수 있다고 정했다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/upstream/contract.md:100",
+            "quote": "같은 환불을 몇 번이든 운영자 환불할 수 있다"
+          },
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/upstream/contract.md:100",
+            "quote": "여러 번 또는 동시에 와도 그 환불의 결제사 취소는 많아야 하나다"
+          }
+        ],
+        "relies_on": [
+          "같은 환불을 다시 요청해도 결제사 취소는 많아야 하나다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T17:55:20+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T18:01:47+09:00"
+        },
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "CD2",
+      "summary": "멈췄던 운영자 환불이 늦게 나가는 것",
+      "disposition": {
+        "kind": "decided",
+        "decision": "확인한 지 1분이 지나면 보내지 않고 결과를 모르는 것으로 끝낸다",
+        "reason": "운영자가 잊은 뒤에 요청이 나가지 않게 한다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/upstream/contract.md:100",
+            "quote": "여러 번 또는 동시에 와도 그 환불의 결제사 취소는 많아야 하나다"
+          }
+        ],
+        "relies_on": [
+          "보내지 않은 것을 결과를 모르는 것으로 알려도 다시 누르면 결제사 취소는 많아야 하나다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T17:55:20+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T18:01:47+09:00"
+        },
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    },
+    {
+      "id": "CD3",
+      "summary": "로그인 필요 응답을 받은 운영자 환불",
+      "disposition": {
+        "kind": "decided",
+        "decision": "로그인을 이어 간 뒤 한 번 다시 보낸다",
+        "reason": "그 응답을 받은 요청은 환불을 바꾸지 않았다",
+        "evidence": [
+          {
+            "source": "docs/spec-harness/implementations/F02-v8-admin-refunds/upstream/contract.md:82",
+            "quote": "아무것도 바꾸지 않는다. 결제사 취소도 보내지 않는다"
+          }
+        ],
+        "relies_on": [
+          "로그인 필요 응답을 받은 요청은 결제사에 닿지 않았다"
+        ],
+        "money_data": true,
+        "decided_at": "2027-01-01T17:55:20+09:00",
+        "challenge": {
+          "verdict": "passed",
+          "found": [],
+          "at": "2027-01-01T18:01:47+09:00"
+        },
+        "rechecked_at": "2027-01-01T18:05:08+09:00",
+        "confirmed_at": "2027-01-01T18:34:07.673333+09:00"
+      }
+    }
+  ],
+  "not_applicable": {
+    "access": [
+      "두 요청 모두 운영자만 부르고, 라우트 가드와 서버 판정이 따로 있다. 남의 데이터가 보이는 경로가 없다"
+    ],
+    "concurrency": [
+      "재시도가 모두 계약의 요청 값 규칙 안에 있다. 연달아 누름, 늦은 목록 응답, 응답 없음, 기기가 잠든 경우의 결과가 정해져 있다"
+    ],
+    "domain": [
+      "환불 자체의 상태 전이는 서버가 지킨다. 답을 기다림은 30초와 1분 제한으로 끝난다"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향 위반이 없다. 계약 밖의 서버 동작에 기대는 설계가 없다"
+    ],
+    "clarity": [
+      "충돌하거나 겹치는 요구, 미해소 표시가 없다"
+    ],
+    "traceability": [
+      "step과 AC는 아직 없다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F02-FR-008",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-020",
+        "F02-SCN-038",
+        "F02-SCN-039",
+        "F02-SCN-040"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-011",
+      "scenarios": [
+        "F02-SCN-041",
+        "F02-SCN-047",
+        "F02-SCN-048"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-015",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-039",
+        "F02-SCN-040",
+        "F02-SCN-043",
+        "F02-SCN-048"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-016",
+      "scenarios": [
+        "F02-SCN-038",
+        "F02-SCN-039",
+        "F02-SCN-040",
+        "F02-SCN-041",
+        "F02-SCN-042",
+        "F02-SCN-045",
+        "F02-SCN-046",
+        "F02-SCN-047",
+        "F02-SCN-048"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-017",
+      "scenarios": [
+        "F02-SCN-044"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-002"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-003"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-004"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "F02-SCN-040",
+        "F02-SCN-045"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [
+        "P-SCN-005"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-008",
+      "scenarios": [
+        "P-SCN-006"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-009",
+      "scenarios": [
+        "P-SCN-007"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-010",
+      "scenarios": [
+        "P-SCN-008"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-011",
+      "scenarios": [
+        "P-SCN-009"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-012",
+      "scenarios": [
+        "P-SCN-010",
+        "F02-SCN-043"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-013",
+      "scenarios": [
+        "P-SCN-014"
+      ],
+      "steps": [],
+      "note": ""
+    },
+    {
+      "key": "P-FR-014",
+      "scenarios": [
+        "P-SCN-003",
+        "P-SCN-006",
+        "P-SCN-009",
+        "P-SCN-010",
+        "P-SCN-011",
+        "F02-SCN-044",
+        "F02-SCN-046"
+      ],
+      "steps": [],
+      "note": ""
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "9503596157be",
+    "verification.md": "5d331a459da2",
+    "plan.md": "bea3d715fae4",
+    "screens.md": "a8983be6eec4",
+    "data-layer.md": "a176b6f799cf",
+    "upstream/contract.md": "a870e9eba9a5",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "81b9cad6a813",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "7ace1e4a7e40",
+    "upstream/spec.md": "f670a2a0c241"
+  },
+  "previous_rounds": [],
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "plan.md",
+      "screens.md",
+      "spec.md",
+      "verification.md"
+    ],
+    "reason": "중간 이하 지적 아홉 개 반영과 문장 다듬기",
+    "at": "2027-01-01T18:34:07.737679+09:00"
+  }
+}
