@@ -24,6 +24,7 @@ import {
   changeAnswerInServer,
   changeStockInServer,
   delayAnswer,
+  hideChangeResult,
   historiesAnswerInServer,
   runAdminStockServer,
   stockAnswerInServer,
@@ -1127,12 +1128,270 @@ describe('재고를 바꿀 수 있는 때', () => {
   })
 })
 
-it('재고 변경의 결과를 모르고 끝나면 바꿨다거나 바꾸지 못했다고 하지 않고 적은 값을 남긴다', async () => {
-  answerWith(INCREASE_ADMIN_STOCK, SERVER_ERROR)
-  await openApp(DETAIL)
-  await send('늘리기', '10')
+const UNKNOWN_GUIDE =
+  '재고 수량과 이력에서 확인해 주세요. 이 화면에서 같은 내용으로 다시 누르면 한 번만 반영됩니다.'
+const unknownOf = (change: string) => `${change}가 반영됐는지 확인하지 못했습니다.`
+const unknownNoticeOf = (change: string) => `${unknownOf(change)} ${UNKNOWN_GUIDE}`
+const EARLIER_UNKNOWN = '앞서 보낸 같은 변경이 반영됐는지는 확인하지 못했습니다.'
+const INBOUND_10 = '입고로 10개 늘리기'
+/** 답을 기다리는 제한 시간 */
+const ANSWER_LIMIT = 10_000
 
-  expect([notices(), toasts()]).toEqual([[], []])
-  expect(valueOf('변경 수량')).toBe('10')
-  expect(changeButton().disabled).toBe(false)
+const UNKNOWN_ANSWERS: [string, Answer][] = [
+  ['답이 없으면', NO_ANSWER],
+  ['서버 오류면', SERVER_ERROR],
+  ['모양이 어긋난 응답이면', adminStockAnswer({ stockQuantity: '받은 값' })],
+  ['계약에 없는 code면', NEW_CODE],
+]
+
+/** 다음 변경의 결과를 알려 주지 않는다. */
+const hideNext = (target: typeof INCREASE_ADMIN_STOCK, isApplied: boolean, answer: Answer = SERVER_ERROR) =>
+  answerWith(target, hideChangeResult(answer, { isApplied }))
+
+describe('재고 변경의 결과를 모름', () => {
+  describe.each(UNKNOWN_ANSWERS)('%s', (_, answer) => {
+    it.each([
+      [true, '지금 재고 17개', 1],
+      [false, '지금 재고 7개', 0],
+    ])('서버가 반영했는지(%s)와 상관없이 어느 변경인지와 새로 조회한 재고·이력을 보인다', async (isApplied, left, lineCount) => {
+      hideNext(INCREASE_ADMIN_STOCK, isApplied, answer)
+      await openApp(DETAIL)
+      await send('늘리기', '10')
+      await advance(ANSWER_LIMIT)
+
+      expect(notices()).toEqual([unknownNoticeOf(INBOUND_10)])
+      expect(quantity()).toBe(left)
+      expect(lines()).toHaveLength(lineCount)
+      expect(toasts()).toEqual([])
+      expect(valueOf('변경 수량')).toBe('10')
+      expect(changeButton().disabled).toBe(false)
+    })
+
+    it('같은 입고를 다시 넣으면 재고가 한 번만 늘고 안내가 사라지며, 성공한 뒤 또 넣으면 한 번 더 는다', async () => {
+      hideNext(INCREASE_ADMIN_STOCK, true, answer)
+      await openApp(DETAIL)
+      await send('늘리기', '10')
+      await advance(ANSWER_LIMIT)
+      await sendTyped()
+
+      expect(quantity()).toBe('지금 재고 17개')
+      expect(lines()).toHaveLength(1)
+      expect(notices()).toEqual([])
+      expect(toasts()).toEqual(['재고를 10개 늘렸습니다.'])
+
+      await send('늘리기', '10')
+      expect(quantity()).toBe('지금 재고 27개')
+      expect(lines()).toHaveLength(2)
+    })
+
+    it('1분이 지나도 저절로 다시 보내지 않는다', async () => {
+      hideNext(INCREASE_ADMIN_STOCK, false, answer)
+      await openApp(DETAIL)
+      await send('늘리기', '10')
+      await advance(ANSWER_LIMIT + 120_000)
+
+      expect(changes()).toHaveLength(1)
+      expect(notices()).toEqual([unknownNoticeOf(INBOUND_10)])
+    })
+  })
+
+  it('줄이기도 메모와 함께 알리고, 다시 넣으면 한 번만 준다', async () => {
+    hideNext(DECREASE_ADMIN_STOCK, true)
+    await openApp(DETAIL)
+    await send('줄이기', '4', { '메모(선택)': '박스 파손' })
+    expect(notices()).toEqual([unknownNoticeOf('폐기로 4개 줄이기(메모: 박스 파손)')])
+    await sendTyped()
+
+    expect(quantity()).toBe('지금 재고 3개')
+    expect(lines()).toHaveLength(1)
+    expect(notices()).toEqual([])
+  })
+
+  it('그사이 폐기를 보냈어도 같은 입고를 다시 넣으면 한 번만 는다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, true)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    await send('줄이기', '4')
+    expect(notices()).toEqual([unknownNoticeOf(INBOUND_10)])
+    await send('늘리기', '10')
+
+    expect(quantity()).toBe('지금 재고 13개')
+    expect(stocksInLines()).toEqual(['재고 13개', '재고 17개'])
+    expect(notices()).toEqual([])
+  })
+
+  it('다시 넣은 것이 거부된 뒤 또 넣어도 한 번만 는다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, true)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    answerWith(INCREASE_ADMIN_STOCK, adminProductErrorAnswer('STOCK_LIMIT_EXCEEDED'))
+    await sendTyped()
+    await sendTyped()
+
+    expect(increases()).toHaveLength(3)
+    expect(quantity()).toBe('지금 재고 17개')
+    expect(lines()).toHaveLength(1)
+    expect(notices()).toEqual([])
+  })
+
+  it('상세를 다시 열면 안내가 없고, 같은 입고를 넣으면 한 번 더 는다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, true)
+    const app = await openApp(DETAIL)
+    await send('늘리기', '10')
+    await refresh(app)
+    expect(notices()).toEqual([])
+    await send('늘리기', '10')
+
+    expect(quantity()).toBe('지금 재고 27개')
+    expect(lines()).toHaveLength(2)
+  })
+
+  it('계약 밖의 응답은 console에 토큰과 받은 값 없이 남긴다', async () => {
+    answerWith(INCREASE_ADMIN_STOCK, NEW_CODE)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+
+    const logged = vi.mocked(console.error).mock.calls
+    expect(logged).toHaveLength(1)
+    expect(loggedText(logged)).not.toMatch(/test-access-token|받은 값|SOMETHING_NEW/)
+  })
+})
+
+describe('결과를 모른다는 안내', () => {
+  it('변경마다 있고, 다른 변경이 성공하거나 거부돼도 남으며, 같은 내용이 성공한 것만 사라진다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    hideNext(DECREASE_ADMIN_STOCK, false)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    await send('줄이기', '4')
+    const both = [unknownNoticeOf(INBOUND_10), unknownNoticeOf('폐기로 4개 줄이기')]
+    expect(notices()).toEqual(both)
+
+    await send('줄이기', '12')
+    expect(notices()).toEqual([...both, '폐기로 12개 줄이기: 재고가 모자라 줄이지 못했습니다.'])
+    await send('늘리기', '1')
+    expect(notices()).toEqual(both)
+
+    await send('늘리기', '10')
+    expect(notices()).toEqual([unknownNoticeOf('폐기로 4개 줄이기')])
+  })
+
+  it('같은 내용을 다시 보내 기다리는 동안에도, 그것이 거부된 뒤 다른 변경을 보내도 남는다', async () => {
+    hideNext(DECREASE_ADMIN_STOCK, false)
+    await openApp(DETAIL)
+    await send('줄이기', '12')
+    const unknown = unknownNoticeOf('폐기로 12개 줄이기')
+    const release = delayAnswer(DECREASE_ADMIN_STOCK, changeAnswerInServer)
+    await sendTyped()
+    expect(notices()).toEqual([unknown])
+
+    release()
+    await advance(0)
+    const refused = `폐기로 12개 줄이기: 재고가 모자라 줄이지 못했습니다. ${EARLIER_UNKNOWN}`
+    expect(notices()).toEqual([refused])
+    await send('늘리기', '1')
+    expect(notices()).toEqual([refused])
+
+    hideNext(DECREASE_ADMIN_STOCK, false)
+    await send('줄이기', '12')
+    expect(notices()).toEqual([unknown])
+  })
+})
+
+describe('결과를 모르고 끝난 것과 같은 내용을 다시 보낸 것이 거부됨', () => {
+  it.each<[string, Direction, typeof INCREASE_ADMIN_STOCK, string]>([
+    ['STOCK_NOT_ENOUGH', '줄이기', DECREASE_ADMIN_STOCK, '폐기로 5개 줄이기: 재고가 모자라 줄이지 못했습니다.'],
+    ['STOCK_LIMIT_EXCEEDED', '늘리기', INCREASE_ADMIN_STOCK, '입고로 5개 늘리기: 재고 상한을 넘어 늘리지 못했습니다.'],
+    [
+      'STOCK_IDEMPOTENCY_KEY_CONFLICT',
+      '늘리기',
+      INCREASE_ADMIN_STOCK,
+      '입고로 5개 늘리기: 이 요청으로는 재고가 바뀌지 않았습니다.',
+    ],
+    ['INVALID_REQUEST', '늘리기', INCREASE_ADMIN_STOCK, '입고로 5개 늘리기: 요청이 잘못돼 재고를 바꾸지 못했습니다.'],
+  ])('%s면 그 이유와 함께 앞서 보낸 변경이 반영됐는지 모른다고 보인다', async (code, direction, target, message) => {
+    hideNext(target, true)
+    await openApp(DETAIL)
+    await send(direction, '5')
+    answerWith(target, adminProductErrorAnswer(code))
+    await sendTyped()
+
+    expect(notices()).toEqual([`${message} ${EARLIER_UNKNOWN}`])
+    expect(valueOf('변경 수량')).toBe('5')
+  })
+
+  it('칸 아래에 이유를 보여도 안내에는 앞서 보낸 변경이 반영됐는지 모른다고 남는다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    await openApp(DETAIL)
+    await send('늘리기', '10001')
+    await sendTyped()
+
+    expect(reasonOf('변경 수량')).toBe(QUANTITY_REASON)
+    expect(notices()).toEqual([`입고로 10,001개 늘리기: ${EARLIER_UNKNOWN}`])
+    await send('늘리기', '1')
+    expect(notices()).toEqual([`입고로 10,001개 늘리기: ${EARLIER_UNKNOWN}`])
+  })
+
+  it('그사이 칸을 바꿨으면 칸의 이유도 안내에 함께 보인다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    await openApp(DETAIL)
+    await send('늘리기', '10001')
+    const release = delayAnswer(INCREASE_ADMIN_STOCK, changeAnswerInServer)
+    await sendTyped()
+    fill({ '변경 수량': '20' })
+    release()
+    await advance(0)
+
+    expect(reasonOf('변경 수량')).toBeUndefined()
+    expect(notices()).toEqual([
+      `입고로 10,001개 늘리기: 재고를 바꾸지 못했습니다. 변경 수량: ${QUANTITY_REASON} ${EARLIER_UNKNOWN}`,
+    ])
+  })
+})
+
+describe('결과를 모르고 끝난 변경이 있는데 상품을 찾을 수 없음', () => {
+  it('같은 내용을 다시 보내 알게 되면 그 변경이 반영됐는지 모른다고 함께 보인다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    runAdminProductServer()
+    await sendTyped()
+
+    expect(hasText(NOT_FOUND)).toBe(true)
+    expect(hasText(unknownOf(INBOUND_10))).toBe(true)
+    expect(screen.getByRole('link', { name: '← 목록으로' })).toBeTruthy()
+  })
+
+  it('조회로 알게 되면 결과를 모르고 끝난 변경만 하나씩 보인다', async () => {
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    hideNext(DECREASE_ADMIN_STOCK, false)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    await send('줄이기', '12')
+    await sendTyped()
+    await send('줄이기', '13')
+    expect(notices()).toHaveLength(3)
+    runAdminProductServer()
+    await comeBackToTab()
+
+    expect(hasText(NOT_FOUND)).toBe(true)
+    expect(screen.getAllByText(/반영됐는지/).map(({ textContent }) => textContent)).toEqual([
+      unknownOf(INBOUND_10),
+      unknownOf('폐기로 12개 줄이기'),
+    ])
+  })
+
+  it('화면이 바뀐 뒤 변경이 결과를 모르고 끝나도 보인다', async () => {
+    const release = delayAnswer(INCREASE_ADMIN_STOCK, async () => SERVER_ERROR)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    runAdminProductServer()
+    await comeBackToTab()
+    expect(hasText(NOT_FOUND)).toBe(true)
+    expect(hasText(unknownOf(INBOUND_10))).toBe(false)
+    release()
+    await advance(0)
+
+    expect(hasText(unknownOf(INBOUND_10))).toBe(true)
+  })
 })

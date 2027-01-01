@@ -111,6 +111,14 @@ export const changeAnswerInServer: Handler = async ({ url, body, headers }) => {
   return answer
 }
 
+/** 늘리기·줄이기의 결과를 알려 주지 않고 `answer`로 답한다. `isApplied`면 재고는 바꾼다. */
+export const hideChangeResult =
+  (answer: Answer, { isApplied }: { isApplied: boolean }): Handler =>
+  async (request) => {
+    if (isApplied) await changeAnswerInServer(request)
+    return answer
+  }
+
 /** 이력이 없는 서버로 재고의 요청 넷에 답한다. 상품, 판매 상태, 재고 수량은 `runAdminProductServer`의 것을 쓴다. */
 export const runAdminStockServer = () => {
   histories = new Map()
