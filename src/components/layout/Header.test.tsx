@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRemoveCartItems } from '../../hooks/useCart'
 import { useAuthStore } from '../../store/authStore'
 import { adminProductOf, runAdminProductServer } from '../../test/adminProducts'
+import { adminRefundOf, runAdminRefundServer } from '../../test/adminRefunds'
 import { button, fill, openApp, screenOf, waitForAdminPages } from '../../test/app'
 import {
   NO_ANSWER,
@@ -193,8 +194,12 @@ describe('헤더의 장바구니', () => {
   })
 })
 
-describe('헤더의 상품 관리', () => {
-  const adminLinks = () => screen.queryAllByRole('link', { name: '상품 관리' })
+describe('헤더의 관리자 메뉴', () => {
+  const ADMIN_MENU = [
+    ['상품 관리', '/admin/products'],
+    ['환불 관리', '/admin/refunds'],
+  ]
+  const adminLinks = () => screen.queryAllByRole('link', { name: /^(상품|환불) 관리$/ })
   const accountMenu = () => within(button('계정').parentElement!)
   const linkNames = (elements: HTMLElement[]) => elements.map(({ textContent }) => textContent)
 
@@ -202,28 +207,31 @@ describe('헤더의 상품 관리', () => {
     answerAsMember()
     answerProductList()
     runAdminProductServer(adminProductOf(1))
+    runAdminRefundServer(adminRefundOf(1))
   })
 
-  it('운영자에게는 주문내역 앞에 보이고, 누르면 관리자 목록이 열린다', async () => {
+  it.each(ADMIN_MENU)('운영자에게는 상품 관리, 환불 관리, 주문내역 순서로 보이고, %s를 누르면 그 목록이 열린다', async (name, pathname) => {
     signIn(BUYER, 'ROLE_ADMIN')
     const app = await openApp('/')
-    const [adminLink] = adminLinks()
-    expect(linkNames(within(adminLink.parentElement!).getAllByRole('link'))).toEqual(['상품 관리', '주문내역'])
+    const adminLink = screen.getByRole('link', { name })
+    expect(linkNames(within(adminLink.parentElement!).getAllByRole('link'))).toEqual(['상품 관리', '환불 관리', '주문내역'])
 
     await click(adminLink)
     await waitForAdminPages()
-    expect(screenOf(app)).toMatchObject({ pathname: '/admin/products', search: '' })
-    expect(screen.getByRole('heading', { name: '상품 관리' })).toBeTruthy()
+    expect(screenOf(app)).toMatchObject({ pathname, search: '' })
+    expect(screen.getByRole('heading', { name })).toBeTruthy()
   })
 
-  it('운영자의 모바일 메뉴에도 주문내역 앞에 보이고, 누르면 메뉴가 닫히며 관리자 목록이 열린다', async () => {
+  it.each(ADMIN_MENU)('운영자의 모바일 메뉴도 같은 순서이고, %s를 누르면 메뉴가 닫히며 그 목록이 열린다', async (name, pathname) => {
     signIn(BUYER, 'ROLE_ADMIN')
     const app = await openApp('/')
     await click(button('계정'))
-    expect(linkNames(accountMenu().getAllByRole('link'))).toEqual(['상품 관리', '주문내역'])
+    expect(linkNames(accountMenu().getAllByRole('link'))).toEqual(['상품 관리', '환불 관리', '주문내역'])
 
-    await click(accountMenu().getByRole('link', { name: '상품 관리' }))
-    expect(screenOf(app).pathname).toBe('/admin/products')
+    await click(accountMenu().getByRole('link', { name }))
+    await waitForAdminPages()
+    expect(screenOf(app).pathname).toBe(pathname)
+    expect(screen.getByRole('heading', { name })).toBeTruthy()
     expect(accountMenu().queryAllByRole('link')).toHaveLength(0)
   })
 

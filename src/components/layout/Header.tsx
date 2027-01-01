@@ -9,6 +9,11 @@ import { CART_PATH } from '../cart/paths'
 
 const CART_AUTH_STATE = authScreenStateFrom({ pathname: CART_PATH, search: '', hash: '', state: null })
 
+const ADMIN_MENU = [
+  { to: '/admin/products', label: '상품 관리' },
+  { to: '/admin/refunds', label: '환불 관리' },
+]
+
 export default function Header() {
   const navigate = useNavigate()
   const authScreenState = useAuthScreenState()
@@ -64,14 +69,16 @@ export default function Header() {
           {/* 데스크톱 — 인증 버튼 */}
           {user ? (
             <div className="hidden md:flex items-center gap-2">
-              {isAdmin && (
-                <Link
-                  to="/admin/products"
-                  className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors"
-                >
-                  상품 관리
-                </Link>
-              )}
+              {isAdmin &&
+                ADMIN_MENU.map(({ to, label }) => (
+                  <Link
+                    key={to}
+                    to={to}
+                    className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors"
+                  >
+                    {label}
+                  </Link>
+                ))}
               <Link to="/orders" className="text-sm text-(--color-muted) hover:text-(--color-primary) transition-colors">
                 주문내역
               </Link>
@@ -122,15 +129,17 @@ export default function Header() {
             </button>
             {dropdownOpen && (
               <div className="absolute right-0 top-9 w-36 bg-white border border-(--color-border) rounded-(--radius-md) shadow-(--shadow-elevated) py-1">
-                {isAdmin && (
-                  <Link
-                    to="/admin/products"
-                    onClick={() => setDropdownOpen(false)}
-                    className="block px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface)"
-                  >
-                    상품 관리
-                  </Link>
-                )}
+                {isAdmin &&
+                  ADMIN_MENU.map(({ to, label }) => (
+                    <Link
+                      key={to}
+                      to={to}
+                      onClick={() => setDropdownOpen(false)}
+                      className="block px-4 py-2 text-sm text-(--color-primary) hover:bg-(--color-surface)"
+                    >
+                      {label}
+                    </Link>
+                  ))}
                 <Link
                   to="/orders"
                   onClick={() => setDropdownOpen(false)}
