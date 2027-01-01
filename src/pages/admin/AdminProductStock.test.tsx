@@ -1467,6 +1467,8 @@ describe('재고 변경의 답을 기다리는 동안 화면을 떠남', () => {
     to?: string
     direction?: Direction
     quantityText?: string
+    /** 바꾸기 전의 재고 */
+    stockQuantity?: number
     /** 떠나기 전에 같은 내용이 결과를 모르고 끝난 적이 있는지 */
     isResent?: boolean
   }
@@ -1474,10 +1476,10 @@ describe('재고 변경의 답을 기다리는 동안 화면을 떠남', () => {
   /** 변경을 보내고 답을 받기 전에 `to`로 옮긴다. 돌려준 `release`가 `handler`로 답한다. */
   const leaveWhileChanging = async (
     handler: Handler,
-    { to = LIST, direction = '늘리기', quantityText = '10', isResent = false }: Leaving = {},
+    { to = LIST, direction = '늘리기', quantityText = '10', stockQuantity = 7, isResent = false }: Leaving = {},
   ) => {
     runAdminProductServer(PRODUCT, adminProductOf(OTHER_ID))
-    setStockQuantity(PRODUCT_ID, 7)
+    setStockQuantity(PRODUCT_ID, stockQuantity)
     const app = await openApp(DETAIL)
     if (isResent) {
       hideNext(targetOf(direction), false)
@@ -1604,6 +1606,19 @@ describe('재고 변경의 답을 기다리는 동안 화면을 떠남', () => {
     expect(valueOf('상품 이름')).toBe('적던 이름')
     expect(notices()).toEqual([])
     expect(shownToasts()).toEqual({ success: ['상품 3 재고를 10개 늘렸습니다.'] })
+  })
+
+  it.each<[string, Direction, number, boolean]>([
+    ['늘려 품절이 풀리면 목록에서 품절 표시가 사라진다', '늘리기', 0, false],
+    ['줄여 재고가 없어지면 목록에 품절 표시가 나타난다', '줄이기', 10, true],
+  ])('%s', async (_, direction, stockQuantity, isSoldOutAfter) => {
+    const { release } = await leaveWhileChanging(changeAnswerInServer, { direction, stockQuantity })
+    const isSoldOutInList = () =>
+      within(screen.getByText(PRODUCT.name).closest('li, tr, a')!).queryByText(SOLD_OUT) !== null
+    expect(isSoldOutInList()).toBe(!isSoldOutAfter)
+    await release()
+
+    expect(isSoldOutInList()).toBe(isSoldOutAfter)
   })
 
   it('다시 연 상세에 있던 안내는 떠나기 전에 보낸 것이 결과를 모르고 끝나도 바뀌지 않는다', async () => {

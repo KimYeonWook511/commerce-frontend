@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   classifyAdminProductChangeError,
   classifyAdminProductQueryError,
@@ -34,6 +34,14 @@ const useMember = () => useAuthStore((state) => state.user)
 const listQueryKey = (member: Member | null) => ['adminProducts', member?.email ?? null, 'list'] as const
 const detailQueryKey = (member: Member | null, productId: number) =>
   ['adminProducts', member?.email ?? null, 'detail', productId] as const
+
+/** 먼저 나간 목록 조회를 버리고 보고 있는 목록을 새로 조회한다. 새 조회를 시작하면 끝난다. */
+export const refreshAdminProductList = async (queryClient: QueryClient, member: Member | null) => {
+  const queryKey = listQueryKey(member)
+  // 먼저 나간 조회를 버리지 않으면 새 조회가 거기에 합쳐져 바뀌기 전의 목록이 보인다.
+  await queryClient.cancelQueries({ queryKey })
+  void queryClient.invalidateQueries({ queryKey })
+}
 
 /** 로그인하지 않았으면 서버로 보내지 않는다. */
 const signedInId = (member: Member | null): number => {
@@ -191,10 +199,7 @@ function useAdminProductChange<Success extends { kind: 'succeeded' }>(request: A
       } catch (error) {
         result = classifyAdminProductChangeError(request, error)
       }
-      // 먼저 나간 조회를 버리지 않으면 새 조회가 거기에 합쳐져 바뀌기 전의 목록이 보인다.
-      const queryKey = listQueryKey(member)
-      await queryClient.cancelQueries({ queryKey })
-      void queryClient.invalidateQueries({ queryKey })
+      await refreshAdminProductList(queryClient, member)
       sendingRef.current = false
       return {
         ...result,

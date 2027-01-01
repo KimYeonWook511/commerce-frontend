@@ -16,6 +16,7 @@ import { LoginError } from '../../api/client'
 import { logError } from '../../logError'
 import { useAuthStore } from '../../store/authStore'
 import { useMountedRef } from '../useMountedRef'
+import { refreshAdminProductList } from './useAdminProducts'
 
 const RETRY_LIMIT = 3
 const RETRY_DELAY_MS = 3_000
@@ -137,11 +138,12 @@ export const contentOf = (change: AdminStockChange): string => {
 }
 
 /**
- * 늘리기·줄이기를 보내고, 끝나면 결과와 상관없이 보고 있는 재고와 이력을 새로 조회한다.
+ * 늘리기·줄이기를 보내고, 끝나면 결과와 상관없이 보고 있는 재고와 이력, 품절로 보이는지가 달라질 수 있는 상품 목록을 새로 조회한다.
  * 내용이 다르면 앞의 답을 기다리지 않고 보낸다. 결과를 몰라도 저절로 다시 보내지 않는다.
  * 확인한 지 1분이 지나면 보내지 않고, 화면을 떠난 것으로는 그만두지 않는다.
  */
 export function useChangeAdminStock(productId: number) {
+  const queryClient = useQueryClient()
   const member = useMember()
   const mountedRef = useMountedRef()
   const refresh = useRefreshAdminStock(productId)
@@ -191,7 +193,7 @@ export function useChangeAdminStock(productId: number) {
         }
       }
 
-      await refresh()
+      await Promise.all([refresh(), refreshAdminProductList(queryClient, member)])
       updateSending(new Set([...sendingRef.current].filter((other) => other !== content)))
       return {
         ...result,
@@ -200,7 +202,7 @@ export function useChangeAdminStock(productId: number) {
         isEarlierUnknown: unknownKey !== undefined,
       }
     },
-    [member, mountedRef, mutateAsync, productId, refresh],
+    [member, mountedRef, mutateAsync, productId, queryClient, refresh],
   )
 
   /** 화면이 사라질 때도 부르도록 렌더된 값이 아니라 부른 때의 것을 준다. */
