@@ -162,5 +162,7 @@ export function useRetryAdminRefund() {
     retry,
     /** 그 환불이 답을 기다리고 있는지 */
     isSending: (refundId: number) => (JSON.parse(sending) as number[]).includes(refundId),
+    /** 보고 있는 목록의 받은 값을 비우고 불러오는 중부터 다시 조회한다. */
+    reloadList: () => void queryClient.resetQueries({ queryKey: listQueryKey(member) }),
   }
 }

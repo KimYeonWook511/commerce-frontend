@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ComponentProps } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import type { AdminRefundPage } from '../../api/admin/refunds'
 import RefundList from '../../components/admin/RefundList'
 import { ADMIN_REFUNDS_PATH, adminRefundsPath } from '../../components/admin/paths'
+import { useRefundRequest } from '../../components/admin/useRefundRequest'
 import PageLayout from '../../components/layout/PageLayout'
 import Pagination from '../../components/product/Pagination'
 import { pageNumberOf } from '../../components/product/productList'
@@ -22,13 +23,14 @@ function FirstPageLink() {
   )
 }
 
-interface RefundsProps {
+interface RefundsProps extends Pick<ComponentProps<typeof RefundList>, 'isSending' | 'onRequest'> {
   data: AdminRefundPage
   page: number
   onReload: () => void
 }
 
-function Refunds({ data: { refunds, totalCount, totalPages }, page, onReload }: RefundsProps) {
+function Refunds({ data, page, onReload, isSending, onRequest }: RefundsProps) {
+  const { refunds, totalCount, totalPages } = data
   if (refunds.length === 0) {
     if (totalCount === 0) return <Notice message="운영자 환불할 환불이 없습니다." />
     return (
@@ -40,7 +42,7 @@ function Refunds({ data: { refunds, totalCount, totalPages }, page, onReload }: 
 
   return (
     <>
-      <RefundList refunds={refunds} />
+      <RefundList refunds={refunds} isSending={isSending} onRequest={onRequest} />
       <Pagination page={page} totalPages={totalPages} pathOf={adminRefundsPath} onReselect={onReload} />
     </>
   )
@@ -51,6 +53,7 @@ export default function AdminRefundsPage() {
   // 잘못된 값도 그대로 보낸다. 서버가 거부한다.
   const pageParam = searchParams.get('page') ?? undefined
   const { data, failure, reload } = useAdminRefunds(pageParam)
+  const { request, isSending, isForbidden } = useRefundRequest()
 
   const page = pageNumberOf({ page: pageParam })
   const shownPageRef = useRef(page)
@@ -60,7 +63,7 @@ export default function AdminRefundsPage() {
     window.scrollTo(0, 0)
   }, [page])
 
-  if (failure?.kind === 'forbidden') return <ForbiddenPage />
+  if (isForbidden || failure?.kind === 'forbidden') return <ForbiddenPage />
   if (failure?.kind === 'other') return <ErrorPage />
 
   return (
@@ -88,7 +91,13 @@ export default function AdminRefundsPage() {
             <FirstPageLink />
           </Notice>
         ) : data ? (
-          <Refunds data={data} page={page} onReload={reload} />
+          <Refunds
+            data={data}
+            page={page}
+            onReload={reload}
+            isSending={isSending}
+            onRequest={(refund) => void request(refund)}
+          />
         ) : (
           <div role="status" aria-label="불러오는 중" className="flex justify-center py-20">
             <Spinner />

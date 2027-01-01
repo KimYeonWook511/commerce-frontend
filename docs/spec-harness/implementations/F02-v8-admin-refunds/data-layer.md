@@ -67,7 +67,7 @@ query key는 `['adminRefunds', <회원 이메일>, <주소의 page>]`다. 운영
 | hook | 하는 일 |
 | --- | --- |
 | `useAdminRefunds(page)` | 목록 한 페이지. query, `failure`, `reload`를 돌려준다. `reload`는 받은 값을 비우고 다시 조회한다 |
-| `useRetryAdminRefund()` | `retry(refundId)`와 `isSending(refundId)`를 돌려준다 |
+| `useRetryAdminRefund()` | `retry(refundId)`, `isSending(refundId)`, `reloadList`를 돌려준다. `reloadList`는 보고 있는 목록의 받은 값을 비우고 다시 조회한다. 결과 알림의 "환불 관리" 버튼이 쓴다 |
 
 - 목록 조회는 `failed`이고 `LoginError`가 아닐 때만 3초 간격으로 3번 다시 부른다. 두 요청 모두 오프라인이어도 미루지 않는다(`networkMode: 'always'`).
 - 목록은 탭으로 돌아오거나 인터넷이 이어지면 새로 조회한다. 인터넷이 이어진 때의 조회는 `refetchOnReconnect: true`를 줘야 나간다.
