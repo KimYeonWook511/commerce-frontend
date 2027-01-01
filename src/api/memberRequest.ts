@@ -2,23 +2,25 @@ import { isAxiosError, type AxiosRequestConfig } from 'axios'
 import { LoginError, requestAsMember, type RequestAsMemberOptions } from './client'
 import { MalformedResponseError, NoResponseError } from './errors'
 
-const TIMEOUT_MS = 10_000
+const DEFAULT_TIMEOUT_MS = 10_000
 
 interface MemberRequestOptions extends RequestAsMemberOptions {
   successStatus: number
   /** 서버가 `code`를 실어 거절한 응답을 던질 오류로 바꾼다. `data`는 검사하지 않은 값이다. */
   toError: (code: string, data: unknown) => Error
+  /** 응답을 기다리는 시간. 다시 보낸 요청은 새로 센다. */
+  timeoutMs?: number
 }
 
 /** 로그인이 필요한 요청을 보내고 성공 응답의 `data`를 돌려준다. `data`의 모양은 부르는 쪽이 검사한다. */
 export async function requestData(
   memberId: number,
   config: AxiosRequestConfig,
-  { successStatus, toError, ...options }: MemberRequestOptions,
+  { successStatus, toError, timeoutMs = DEFAULT_TIMEOUT_MS, ...options }: MemberRequestOptions,
 ): Promise<unknown> {
   let response
   try {
-    response = await requestAsMember(memberId, { ...config, timeout: TIMEOUT_MS }, options)
+    response = await requestAsMember(memberId, { ...config, timeout: timeoutMs }, options)
   } catch (error) {
     // axios 오류에는 요청 헤더의 토큰이 들어 있어 그대로 던지거나 `cause`로 달지 않는다.
     throw isAxiosError<unknown>(error) ? toSafeError(error.response?.data, toError) : error
