@@ -89,7 +89,7 @@ query key는 `['adminStock', <회원 이메일>, <상품 번호>, …]`로 시�
 | `useChangeAdminStock(productId)` | `change(change)`와 `isSending(change)`를 돌려준다 |
 
 - 조회는 `failed`이고 `LoginError`가 아닐 때만 3초 간격으로 3번 다시 부른다. 네 요청 모두 오프라인이어도 미루지 않는다(`networkMode: 'always'`).
-- 조회는 `queryClient.ts`의 기본값대로 탭으로 돌아오거나 인터넷이 이어지면 다시 조회한다. 조회한 값으로 칸을 채우지 않으므로 적던 값이 사라지지 않는다.
+- 조회는 탭으로 돌아오거나 인터넷이 이어지면 다시 조회한다. `networkMode`가 `always`면 인터넷이 이어져도 다시 조회하지 않는 것이 기본이라 `refetchOnReconnect`를 `true`로 준다. 조회한 값으로 칸을 채우지 않으므로 적던 값이 사라지지 않는다.
 - `reload`는 받은 값을 비우지 않고 다시 조회한다. 비우면 적던 폼이 사라진다.
 - 조회의 `other`와 변경의 `outsideContract`는 hook이 `logError`로 남긴다.
 - `change`는 저절로 다시 보내지 않는다. 같은 내용이 답을 기다리고 있으면 보내지 않고 `notSent`로 끝난다. 내용이 다르면 앞의 답을 기다리지 않고 보낸다.
