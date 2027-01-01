@@ -125,13 +125,13 @@ export type AdminStockChangeOutcome =
     })
 
 /** 계약은 메모의 앞뒤에서 U+0020만 뗀다. `trim()`은 탭과 전각 공백까지 떼어 서버가 다르게 본 내용을 같다고 본다. */
-const withTrimmedMemo = (change: AdminStockChange): AdminStockChange => ({
+export const withTrimmedMemo = (change: AdminStockChange): AdminStockChange => ({
   ...change,
   memo: change.memo?.replace(/^ +| +$/g, '') || undefined,
 })
 
 /** 같은 내용이면 같은 문자열이다. */
-const contentOf = (change: AdminStockChange): string => {
+export const contentOf = (change: AdminStockChange): string => {
   const { direction, reason, quantity, memo } = withTrimmedMemo(change)
   return JSON.stringify([direction, reason, quantity, memo ?? null])
 }

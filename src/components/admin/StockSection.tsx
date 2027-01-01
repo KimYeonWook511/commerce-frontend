@@ -2,6 +2,7 @@ import type { AdminStock, AdminStockHistoryPage } from '../../api/admin/stocks'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import Spinner from '../ui/Spinner'
+import StockChangeForm from './StockChangeForm'
 import StockHistoryList from './StockHistoryList'
 import StockHistoryPagination from './StockHistoryPagination'
 import type { StockQueryView, StockSectionState } from './useStockSection'
@@ -73,14 +74,25 @@ function StockHistories({ histories, page, onPageChange }: StockHistoriesProps) 
   )
 }
 
-/** 관리자 상세의 재고 수량과 재고 변경 이력이다. 둘은 따로 조회해 한쪽이 실패해도 다른 쪽은 보인다. */
-export default function StockSection({ section }: { section: StockSectionState }) {
+interface StockSectionProps {
+  section: StockSectionState
+  productName: string
+  /** 상품을 삭제하는 동안 재고를 바꾸지 못하게 막는다 */
+  isBlocked: boolean
+}
+
+/**
+ * 관리자 상세의 재고 수량, 재고를 바꾸는 폼, 재고 변경 이력이다. 수량과 이력은 따로 조회해 한쪽이 실패해도 다른 쪽은 보인다.
+ * 재고가 모자라거나 상한을 넘는지는 서버가 판정하므로, 수량을 받지 못했어도 폼은 쓸 수 있다.
+ */
+export default function StockSection({ section, productName, isBlocked }: StockSectionProps) {
   return (
     <section aria-labelledby="stock-title" className="mt-10 border-t border-(--color-border) pt-8">
       <h2 id="stock-title" className="mb-3 text-lg font-bold">
         재고
       </h2>
       <StockQuantity stock={section.stock} />
+      <StockChangeForm section={section} productName={productName} isBlocked={isBlocked} />
       <StockHistories
         histories={section.histories}
         page={section.historyPage}

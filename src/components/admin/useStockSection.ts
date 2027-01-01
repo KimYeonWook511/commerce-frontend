@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { useAdminStock, useAdminStockHistories, useRefreshAdminStock } from '../../hooks/admin/useAdminStock'
+import { toast } from 'sonner'
+import type { AdminStockChange } from '../../api/admin/stocks'
+import {
+  contentOf,
+  useAdminStock,
+  useAdminStockHistories,
+  useChangeAdminStock,
+  useRefreshAdminStock,
+} from '../../hooks/admin/useAdminStock'
+import { REFUSED_MESSAGES, describeChange, succeededMessageOf } from './stockText'
 
 interface StockQuery<T> {
   data: T | undefined
@@ -33,17 +42,58 @@ type BlockingFailure = { kind: 'notFound' | 'forbidden' }
 const blockingFailureOf = (failure: { kind: string } | null): BlockingFailure | null =>
   failure?.kind === 'notFound' || failure?.kind === 'forbidden' ? { kind: failure.kind } : null
 
-/** 재고 영역이 쓰는 조회와 이력의 페이지다. 재고 영역이 사라져도 남도록 관리자 상세가 부른다. */
+/** 재고 변경의 결과를 알리는 안내다. */
+interface StockNotice {
+  /** 변경의 내용. 내용마다 안내가 하나다 */
+  content: string
+  message: string
+}
+
+/** 재고 영역이 쓰는 조회, 이력의 페이지, 재고 변경과 그 안내다. 재고 영역이 사라져도 남도록 관리자 상세가 부른다. */
 export function useStockSection(productId: number) {
   const [historyPage, setHistoryPage] = useState(1)
   const stock = useAdminStock(productId)
   const histories = useAdminStockHistories(productId, historyPage)
   const refresh = useRefreshAdminStock(productId)
+  const { change: changeStock, isSending } = useChangeAdminStock(productId)
+  const [notices, setNotices] = useState<StockNotice[]>([])
 
   /** 탭으로 돌아와 다시 조회하는 동안 상품 화면이 되살아나지 않도록, 한 번 받으면 화면을 다시 열 때까지 둔다. */
   const [blockingFailure, setBlockingFailure] = useState<BlockingFailure | null>(null)
   const received = blockingFailureOf(stock.failure) ?? blockingFailureOf(histories.failure)
   if (received && !blockingFailure) setBlockingFailure(received)
+
+  const addNotice = (change: AdminStockChange, text: string) => {
+    const content = contentOf(change)
+    const notice = { content, message: `${describeChange(change)}: ${text}` }
+    setNotices((current) => [...current.filter((other) => other.content !== content), notice])
+  }
+
+  /** 확인 창에서 확인한 변경을 보낸다. 폼이 칸에 보일 결과만 돌려준다. */
+  const change = async (requested: AdminStockChange) => {
+    setNotices([])
+    const outcome = await changeStock(requested)
+    if (outcome.kind === 'notSent' || !outcome.isOnScreen) return null
+
+    // 새 이력 줄은 1페이지에 있다.
+    setHistoryPage(1)
+    switch (outcome.kind) {
+      case 'succeeded':
+        toast.success(succeededMessageOf(requested))
+        return outcome
+      case 'rejected':
+        return outcome
+      case 'notEnough':
+      case 'limitExceeded':
+      case 'keyConflict':
+        addNotice(requested, REFUSED_MESSAGES[outcome.kind])
+        return null
+      case 'notFound':
+      case 'forbidden':
+        setBlockingFailure({ kind: outcome.kind })
+    }
+    return null
+  }
 
   return {
     stock: toView(stock),
@@ -53,6 +103,11 @@ export function useStockSection(productId: number) {
     historyPage,
     setHistoryPage,
     blockingFailure,
+    change,
+    /** 같은 내용이 답을 기다리고 있는지 */
+    isSending,
+    notices,
+    addNotice,
     /** 먼저 나간 재고·이력 조회를 버리고 새로 조회한다. */
     refresh,
   }

@@ -162,7 +162,7 @@ function AdminProductDetail({ productId }: { productId: number }) {
             </Button>
           </div>
         </div>
-        <StockSection section={stockSection} />
+        <StockSection section={stockSection} productName={product.name} isBlocked={isDeleting} />
       </motion.div>
       {isConfirming && (
         <ConfirmDialog
