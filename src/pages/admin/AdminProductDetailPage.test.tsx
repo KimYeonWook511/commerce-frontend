@@ -16,6 +16,7 @@ import {
   runAdminProductServer,
   updateInServer,
 } from '../../test/adminProducts'
+import { runAdminStockServer } from '../../test/adminStocks'
 import {
   advance,
   alertText,
@@ -136,6 +137,7 @@ beforeEach(() => {
   localStorage.clear()
   runCartServer()
   runAdminProductServer(PRODUCT, OTHER)
+  runAdminStockServer()
   signIn(ADMIN, 'ROLE_ADMIN')
   answerAsMember()
 })
@@ -173,7 +175,7 @@ describe('상품을 보인다', () => {
     await openApp(DETAIL)
 
     expect(valueOf('판매 상태')).toBe('ON_SALE')
-    expect(hasText('품절로 보임')).toBe(true)
+    expect(within(screen.getByRole('heading', { level: 1 }).parentElement!).getByText('품절로 보임')).toBeTruthy()
   })
 
   it('적는 동안 제목은 받은 값 그대로다', async () => {

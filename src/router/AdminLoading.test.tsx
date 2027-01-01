@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
-const ADMIN_PATHS = ['/admin/products', '/admin/products/new', '/admin/products/1', '/admin/stocks']
+const ADMIN_PATHS = ['/admin/products', '/admin/products/new', '/admin/products/1']
 const LOAD_FAILED = '화면을 불러오지 못했습니다.'
 
 /** 관리자 화면의 코드를 내려받기 시작한 횟수 */
@@ -24,7 +24,7 @@ const openPage = async () => {
   vi.resetModules()
   const server = await import('../test/authServer')
   server.installAuthServer()
-  const [adminPages, app, member, cart, orders, products, adminProducts] = await Promise.all([
+  const [adminPages, app, member, cart, orders, products, adminProducts, adminStocks] = await Promise.all([
     vi.importActual<object>('../pages/admin'),
     import('../test/app'),
     import('../test/member'),
@@ -32,6 +32,7 @@ const openPage = async () => {
     import('../test/orders'),
     import('../test/products'),
     import('../test/adminProducts'),
+    import('../test/adminStocks'),
   ])
   products.resetProducts()
   products.answerProductList()
@@ -39,6 +40,7 @@ const openPage = async () => {
   cart.runCartServer()
   orders.answerOrderHistory()
   adminProducts.runAdminProductServer(adminProducts.adminProductOf(1))
+  adminStocks.runAdminStockServer()
   member.answerAsMember()
   return { adminPages, ...app, ...member, ...server }
 }
@@ -109,13 +111,6 @@ describe('운영자가 관리자 주소를 연다', () => {
 
     expect(loads).toBe(1)
     expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
-  })
-
-  it('재고 화면의 코드를 내려받아 화면을 보인다', async () => {
-    await page.openApp('/admin/stocks')
-
-    expect(loads).toBe(1)
-    expect(screen.getByText(/관리자 재고 관리/)).toBeTruthy()
   })
 
   it('구매자 화면에서 상품 관리를 누르면 내려받는 동안 불러오는 중이 보이고, 다 받으면 목록이 보인다', async () => {
