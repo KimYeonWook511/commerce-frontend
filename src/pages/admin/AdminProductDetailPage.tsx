@@ -11,7 +11,7 @@ import UnknownResultNotice from '../../components/admin/UnknownResultNotice'
 import { ADMIN_PRODUCTS_PATH } from '../../components/admin/paths'
 import { unknownMessageOf } from '../../components/admin/stockText'
 import { CHANGE_MESSAGES, PRODUCT_NOT_FOUND_MESSAGE, useChangeResult } from '../../components/admin/useChangeResult'
-import { useStockSection } from '../../components/admin/useStockSection'
+import { useLeftUnknownToast, useStockSection } from '../../components/admin/useStockSection'
 import PageLayout from '../../components/layout/PageLayout'
 import ProductImage from '../../components/product/ProductImage'
 import { productIdOf } from '../../components/product/productIdParam'
@@ -91,6 +91,7 @@ function AdminProductDetail({ productId }: { productId: number }) {
   }
 
   const failure = changeFailure ?? stockSection.blockingFailure ?? queryFailure
+  useLeftUnknownToast(stockSection, failure?.kind === 'forbidden')
   if (failure) {
     switch (failure.kind) {
       case 'forbidden':

@@ -86,7 +86,7 @@ query key는 `['adminStock', <회원 이메일>, <상품 번호>, …]`로 시�
 | `useAdminStock(productId)` | 재고. query와 `failure`, `reload`를 돌려준다. 번호가 `NaN`이면 보내지 않는다 |
 | `useAdminStockHistories(productId, page)` | 이력 한 페이지. 페이지를 넘기는 동안 앞 페이지를 `placeholderData`로 둔다 |
 | `useRefreshAdminStock(productId)` | 먼저 나간 재고·이력 조회를 버리고 보고 있는 것을 새로 조회하는 함수를 돌려준다 |
-| `useChangeAdminStock(productId)` | `change(change)`와 `isSending(change)`를 돌려준다 |
+| `useChangeAdminStock(productId)` | `change(change)`, `isSending(change)`, 결과를 모르고 끝났고 그 뒤 성공한 적이 없는 내용이 있는지 알려 주는 `hasUnknown()`을 돌려준다 |
 
 - 조회는 `failed`이고 `LoginError`가 아닐 때만 3초 간격으로 3번 다시 부른다. 네 요청 모두 오프라인이어도 미루지 않는다(`networkMode: 'always'`).
 - 조회는 탭으로 돌아오거나 인터넷이 이어지면 다시 조회한다. `networkMode`가 `always`면 인터넷이 이어져도 다시 조회하지 않는 것이 기본이라 `refetchOnReconnect`를 `true`로 준다. 조회한 값으로 칸을 채우지 않으므로 적던 값이 사라지지 않는다.
@@ -110,7 +110,7 @@ query key는 `['adminStock', <회원 이메일>, <상품 번호>, …]`로 시�
 - 재고·이력 조회가 찾을 수 없음이나 권한 없음을 한 번 받으면 화면을 다시 열 때까지 그 화면을 둔다. 탭으로 돌아와 다시 조회하는 동안 상품 화면이 되살아나지 않게 한다.
 - 안내는 변경의 내용마다 하나이고, 그 내용이 결과를 모르고 끝난 적이 있는지를 함께 둔다. 지우는 때는 `screens.md`의 '안내'를 따른다.
 - `isOnScreen`이면 안내로, 아니면 toast로 보인다. 어떤 toast인지는 `screens.md`의 '답을 기다리는 동안 화면을 떠났을 때'와 '화면이 바뀌어 안내를 놓을 자리가 없을 때'를 따른다.
-- 관리자 상세가 사라질 때 로그인한 회원이 없는지는 `authStore`의 `user`로 가른다. 다른 회원이 로그인해 사라진 것이면 `user`가 있다.
+- 관리자 상세가 사라질 때 로그인한 회원이 없는지와 보낸 회원이 아직 운영자인지는 `authStore`의 `user`로 가른다. 다른 회원이 로그인해 사라진 것이면 `user`가 있다.
 
 ## 캐시 · 오프라인
 

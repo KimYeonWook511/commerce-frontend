@@ -70,7 +70,7 @@ function ChangeSummary({ productName, change }: { productName: string; change: A
 
 interface StockChangeFormProps {
   section: StockSectionState
-  /** 확인 창에 보일 상품 이름 */
+  /** 확인 창과 화면을 떠난 뒤의 알림에 보일 상품 이름 */
   productName: string
   /** 상품을 삭제하는 동안 모든 칸과 버튼을 막는다 */
   isBlocked: boolean
@@ -107,7 +107,7 @@ export default function StockChangeForm({ section, productName, isBlocked }: Sto
   }
 
   const send = async (change: AdminStockChange) => {
-    const result = await changeStock(change)
+    const result = await changeStock(change, productName)
     if (!result) return
     const current = toChange(getValues())
     const isStillTyped = current !== null && contentOf(current) === contentOf(change)

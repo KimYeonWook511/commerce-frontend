@@ -36,6 +36,9 @@ export const describeChange = ({ direction, reason, quantity, memo }: AdminStock
 export const succeededMessageOf = ({ direction, quantity }: AdminStockChange) =>
   `재고를 ${quantity.toLocaleString()}개 ${direction === 'increase' ? '늘렸습니다' : '줄였습니다'}.`
 
+export const failedMessageOf = ({ direction }: AdminStockChange) =>
+  `재고를 ${direction === 'increase' ? '늘리지' : '줄이지'} 못했습니다.`
+
 export const REFUSED_MESSAGES = {
   notEnough: '재고가 모자라 줄이지 못했습니다.',
   limitExceeded: '재고 상한을 넘어 늘리지 못했습니다.',
@@ -50,6 +53,9 @@ export const UNKNOWN_GUIDE =
 
 /** 결과를 모르는 변경과 같은 내용을 다시 보낸 것이 거부됐을 때 그 이유 뒤에 붙인다. */
 export const EARLIER_UNKNOWN_MESSAGE = '앞서 보낸 같은 변경이 반영됐는지는 확인하지 못했습니다.'
+
+/** 변경마다의 안내를 놓을 자리가 없을 때 보인다. 로그인 화면에서는 누가 보는지 몰라 상품과 수량을 적지 않는다. */
+export const LEFT_UNKNOWN_MESSAGE = '앞서 보낸 재고 변경이 반영됐는지 확인하지 못했습니다.'
 
 export const QUANTITY_LABEL = '변경 수량'
 

@@ -203,9 +203,14 @@ export function useChangeAdminStock(productId: number) {
     [member, mountedRef, mutateAsync, productId, refresh],
   )
 
+  /** 화면이 사라질 때도 부르도록 렌더된 값이 아니라 부른 때의 것을 준다. */
+  const hasUnknown = useCallback(() => unknownKeysRef.current.size > 0, [])
+
   return {
     change,
     /** 같은 내용이 답을 기다리고 있는지 */
     isSending: (target: AdminStockChange) => sending.has(contentOf(target)),
+    /** 결과를 모르고 끝났고 그 뒤 성공한 적이 없는 내용이 있는지 */
+    hasUnknown,
   }
 }
