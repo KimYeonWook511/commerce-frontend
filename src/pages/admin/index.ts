@@ -2,3 +2,4 @@
 export { default as AdminProductCreatePage } from './AdminProductCreatePage'
 export { default as AdminProductDetailPage } from './AdminProductDetailPage'
 export { default as AdminProductsPage } from './AdminProductsPage'
+export { default as AdminRefundsPage } from './AdminRefundsPage'

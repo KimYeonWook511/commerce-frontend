@@ -4,19 +4,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { ProductConditions, ProductQueryFailure } from '../../api/products'
 import PageLayout from '../layout/PageLayout'
 import Button from '../ui/Button'
+import Notice from '../ui/Notice'
 import Spinner from '../ui/Spinner'
 import Pagination from './Pagination'
 import ProductSearchForm from './ProductSearchForm'
 import { SORT_OPTIONS, hasKeyword, pageNumberOf, productListPath, searchedConditions, shownSortOf } from './productList'
-
-function Notice({ message, children }: { message: string; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-4 py-20 text-center">
-      <p className="text-(--color-muted)">{message}</p>
-      {children}
-    </div>
-  )
-}
 
 function ListLink({ to, children }: { to: string; children: ReactNode }) {
   return (

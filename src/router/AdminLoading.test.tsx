@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
 
-const ADMIN_PATHS = ['/admin/products', '/admin/products/new', '/admin/products/1']
+const ADMIN_PATHS = ['/admin/products', '/admin/products/new', '/admin/products/1', '/admin/refunds']
 const LOAD_FAILED = '화면을 불러오지 못했습니다.'
 
 /** 관리자 화면의 코드를 내려받기 시작한 횟수 */
@@ -24,7 +24,7 @@ const openPage = async () => {
   vi.resetModules()
   const server = await import('../test/authServer')
   server.installAuthServer()
-  const [adminPages, app, member, cart, orders, products, adminProducts, adminStocks] = await Promise.all([
+  const [adminPages, app, member, cart, orders, products, adminProducts, adminStocks, adminRefunds] = await Promise.all([
     vi.importActual<object>('../pages/admin'),
     import('../test/app'),
     import('../test/member'),
@@ -33,6 +33,7 @@ const openPage = async () => {
     import('../test/products'),
     import('../test/adminProducts'),
     import('../test/adminStocks'),
+    import('../test/adminRefunds'),
   ])
   products.resetProducts()
   products.answerProductList()
@@ -41,6 +42,7 @@ const openPage = async () => {
   orders.answerOrderHistory()
   adminProducts.runAdminProductServer(adminProducts.adminProductOf(1))
   adminStocks.runAdminStockServer()
+  adminRefunds.runAdminRefundServer()
   member.answerAsMember()
   return { adminPages, ...app, ...member, ...server }
 }
@@ -95,6 +97,7 @@ describe('관리자 화면의 코드를 내려받지 않는다', () => {
 
     expect(page.screenOf(app).pathname).toBe(path)
     expect(screen.getByRole('link', { name: '상품 관리' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: '환불 관리' })).toBeTruthy()
     expect(loads).toBe(0)
   })
 })
@@ -106,6 +109,7 @@ describe('운영자가 관리자 주소를 연다', () => {
     ['/admin/products', '상품 관리'],
     ['/admin/products/new', '상품 등록'],
     ['/admin/products/1', '상품 1'],
+    ['/admin/refunds', '환불 관리'],
   ])('%s의 코드를 내려받아 화면을 보인다', async (path, heading) => {
     await page.openApp(path)
 

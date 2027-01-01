@@ -1,0 +1,637 @@
+{
+  "generated_at": "2027-01-01T18:38:25+09:00",
+  "closed_at": "2027-01-01T18:41:20.779169+09:00",
+  "round": 1,
+  "inspectors": [
+    "traceability",
+    "domain",
+    "concurrency",
+    "access",
+    "rules",
+    "clarity"
+  ],
+  "findings": [
+    {
+      "id": "T1",
+      "category": "검증 공백",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step4.md#검증 대상",
+      "summary": "결과 알림에서 결제사의 거절이 아닐 때 환불 거절 사유를 숨기는지 확인하는 step이 없다",
+      "scenario": "서버(계약과 다른 응답)가 PENDING, NOT_COMPLETED와 rejectReason을 함께 답한다 → 알림 코드가 사유가 있으면 붙이게 구현돼 있다 → 거절이 없다는 이유 뒤에 거절 문장이 보이고 테스트는 통과한다",
+      "conditions": 2,
+      "evidence": "verification.md P-SCN-009 '결제사의 거절이 아닌데 환불 거절 사유가 실려 오면 그 사유는 보이지 않는다'가 step3(목록)에만 있고 step4의 P-SCN-009에는 없다. data-layer.md '응답 검사'는 rejectReason을 그대로 넘긴다",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "step4의 P-SCN-009에 NOT_COMPLETED에 실려 온 환불 거절 사유가 알림에 보이지 않는다는 확인을 더한다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "step4의 검증 대상에 결제사의 거절이 아닌데 실려 온 환불 거절 사유가 알림에 보이지 않는지를 더했다"
+      }
+    },
+    {
+      "id": "T2",
+      "category": "검증 공백",
+      "severity": "MEDIUM",
+      "location": "phases/1-main/step2.md#검증 대상",
+      "summary": "오프라인에서 두 요청을 미루지 않는 것(networkMode 'always')을 확인하는 검증이 없다",
+      "scenario": "운영자의 Wi-Fi가 끊긴 채 목록을 열거나 운영자 환불을 확인한다 → 설정이 빠진 구현은 요청을 멈춘 채 기다린다 → 실패 안내나 확인하지 못했다는 알림 없이 스피너만 돈다",
+      "conditions": 2,
+      "evidence": "data-layer.md 'hook' '두 요청 모두 오프라인이어도 미루지 않는다(networkMode: always)'. verification.md와 step2 '검증 대상'에 해당 경우가 없다",
+      "same_kind": [
+        "목록 조회",
+        "운영자 환불"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "step2의 검증 대상과 verification.md에 오프라인에서 목록 조회와 운영자 환불이 바로 결과를 내는 hook 테스트를 더한다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "MEDIUM"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "step2의 검증 대상에 인터넷이 끊긴 채 보내거나 조회하는 경우를 더했다"
+      }
+    },
+    {
+      "id": "T3",
+      "category": "검증 공백",
+      "severity": "LOW",
+      "location": "screens.md#결과 알림",
+      "summary": "설계에 적은 화면 규칙 몇 개가 어느 step의 검증 대상에도 없다",
+      "scenario": "운영자 환불의 답을 기다리다 화면을 떠났고 403을 받는다 → 권한 알림 문구를 빠뜨려도 테스트가 통과한다",
+      "conditions": 2,
+      "evidence": "screens.md '결과 알림'의 떠난 뒤 forbidden 문구, 10초 표시, notSent 미알림, '환불 목록'의 '환불 45건', data-layer.md 'hook'의 '화면을 떠났다고 해서 보내기를 그만두지는 않는다'가 verification.md와 step의 검증 대상에 없다",
+      "same_kind": [
+        "10초 표시",
+        "notSent 미알림",
+        "전체 수 표시",
+        "화면을 떠난 뒤의 보내기"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "기록만 남기거나, 고친다면 이 규칙들을 step4의 검증 대상에 더한다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "다섯 규칙을 step3과 step4의 검증 대상에 더했다"
+      }
+    },
+    {
+      "id": "T4",
+      "category": "가져온 시나리오 누락",
+      "severity": "LOW",
+      "location": "verification.md#가져온 시나리오 → 이 플랫폼의 검증",
+      "summary": "F02-SC-005를 가리키는 F02-SCN-017이 검증 표에 없다",
+      "scenario": "완료 기준 F02-SC-005의 확인 경로를 표로 대조하면 SCN-017이 어디서 확인되는지 알 수 없다. 화면 구현은 달라지지 않는다",
+      "conditions": 1,
+      "evidence": "upstream/scenarios.md F02-SCN-017의 완료 기준이 F02-SC-005인데 verification.md 표에 행이 없다",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "서버가 확인하는 행에 F02-SCN-017을 더한다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "traceability",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "deferred"
+      }
+    },
+    {
+      "id": "D1",
+      "category": "환불 식별",
+      "severity": "MEDIUM",
+      "location": "screens.md#확인 창",
+      "summary": "한 주문에 운영자 환불 대상이 둘이면 확인 창과 결과 알림에서 어느 환불인지 가를 수 없다",
+      "scenario": "결제사 장애 중에 주문 123의 받아들이지 않음 결제 시도의 환불과 구매자 취소의 환불이 모두 운영자 환불 대상이 된다(외부 서비스의 실패 응답) → 운영자가 둘을 차례로 눌러 하나는 완료, 하나는 진행 중을 받는다(흐름 안의 사람 행동) → 같은 주문 번호로 완료 알림과 미완료 알림이 함께 떠 어느 환불이 끝났는지 모르고, 금액과 이유가 같으면 확인 창도 똑같아 잘못 누른 것을 거르지 못한다",
+      "conditions": 2,
+      "evidence": "screens.md '환불 하나' \"한 주문의 환불이 여럿일 수 있어 결제 번호와 열린 때가 줄에 함께 있다\". 그런데 '확인 창'은 \"주문 번호, 환불 금액, 이유를 보인다\"뿐이고 '결과 알림'의 문구는 주문 번호만 쓴다. upstream/spec.md Edge Cases \"받아들이지 않음 결제 시도의 환불과 같은 주문의 구매자 취소는 서로 다른 결제 시도의 환불\"",
+      "same_kind": [
+        "screens.md '결과 알림'의 completed, pending, notRetryable, unknown, forbidden 문구",
+        "spec.md P-FR-001, P-FR-010"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "확인 창에 목록의 줄과 같은 결제 번호와 열린 때를 더하고(P-FR-001, P-SCN-001의 화면 테스트로 확인), 알림은 지금 문구로 두되 한 주문에 환불이 여럿이면 목록의 결제 번호와 열린 때로 가른다고 Edge Cases에 적는다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "MEDIUM"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "확인 창에 결제 번호와 열린 때를 더한다. 알림의 문구는 그대로 두고 목록에서 가린다. 사용자가 골랐다"
+      }
+    },
+    {
+      "id": "D2",
+      "category": "속성 조건 불일치",
+      "severity": "LOW",
+      "location": "spec.md#플랫폼 요구",
+      "summary": "환불 거절 사유를 `PG_REJECTED`일 때만 보인다는 앞 검사의 결정이 P-FR-006에는 적혀 있지 않다",
+      "scenario": "이유가 `NOT_COMPLETED`인데 환불 거절 사유가 실려 온 환불이 목록에 있다(계약 밖의 값) → P-FR-006만 보고 만들면 사유를 보이고 screens.md대로 만들면 보이지 않는다. step3.md가 보이지 않는다고 적어 실제로 갈릴 가능성은 낮다",
+      "conditions": 1,
+      "evidence": "spec.md P-FR-006 \"환불 거절 사유는 받은 문장을 그대로 보이고, 없으면 보이지 않는다\", screens.md '환불 하나' \"`PG_REJECTED`이고 환불 거절 사유가 있으면 뒤에 받은 문장\"",
+      "same_kind": [],
+      "recommendation_kind": "weaken",
+      "recommendation": "P-FR-006의 환불 거절 사유를 '이유가 `PG_REJECTED`이고 사유가 있을 때만 받은 문장을 그대로 보인다'로 좁힌다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": "review-design.json의 D2(다른 지점): 환불 거절 사유는 이유가 `PG_REJECTED`일 때만 보인다고 정했고 사용자가 확인했다. 결정을 다시 여는 것이 아니라 P-FR-006의 문장에 반영되지 않은 것을 알린다",
+      "reported_by": [
+        {
+          "inspector": "domain",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "deferred"
+      }
+    },
+    {
+      "id": "N1",
+      "category": "제한 시간 검증",
+      "severity": "LOW",
+      "location": "verification.md P-SCN-005, phases/1-main/step1.md#검증 대상",
+      "summary": "29초 뒤의 답을 받는지 보는 확인은 지금의 가짜 서버로는 제한 시간이 틀려도 통과한다",
+      "scenario": "외부 서비스의 늦은 응답: 구현이 `timeoutMs`를 넘기지 않아 운영자 환불이 10초에 끊긴다 → 가짜 서버의 handler는 `timeout`을 보지 않아 29초 뒤의 답을 그대로 주고, `NO_ANSWER` 테스트도 30초 뒤의 결과만 보면 통과한다 → 결제사가 느린 날 10초를 넘긴 환불마다 완료됐는지 확인하지 못했다고 알린다",
+      "conditions": 2,
+      "evidence": "verification.md P-SCN-005 '운영자 환불은 29초 뒤에 온 답을 받고, 30초 안에 답이 없으면 결과를 모르는 것으로 끝난다'. src/test/authServer.ts의 `fakeAdapter`는 'if (answer === NO_ANSWER) return waitForTimeout(config)'에서만 `timeout`을 쓴다",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "P-SCN-005와 step1의 검증 대상에, 답이 없는 운영자 환불이 30초 직전까지 끝나지 않고 30초에 끝나는 것을 확인한다고 적는다. `stocks.test.ts`가 10초에 쓰는 방식과 같아 가짜 서버를 바꾸지 않아도 된다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "concurrency",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "step1에 30초 직전까지 끝나지 않고 30초에 끝나는지를 더했다"
+      }
+    },
+    {
+      "id": "R1",
+      "category": "plan에 없는 파일 참조",
+      "severity": "LOW",
+      "location": "plan.md#구조 결정",
+      "summary": "step 3이 고치라고 한 src/router/AdminLoading.test.tsx가 plan.md의 '구조 결정'에 없다",
+      "scenario": "메인 에이전트나 reviewer가 '구조 결정'을 기준으로 step 3의 변경 파일을 대조하면 → 관리자 주소 목록에 /admin/refunds를 더한 AdminLoading.test.tsx가 계획에 없는 변경으로 보인다. step의 지시와 AC가 분명해 구현은 막히지 않는다",
+      "conditions": 1,
+      "evidence": "phases/1-main/step3.md '구현 지시' 5 '`src/router/AdminLoading.test.tsx`의 관리자 주소 목록에 `/admin/refunds`를 더한다'. plan.md '구조 결정'은 기존 테스트 가운데 `Header.test.tsx`만 적었다",
+      "same_kind": [],
+      "recommendation_kind": "add",
+      "recommendation": "plan.md '구조 결정'의 Header.test.tsx 줄에, 고치는 기존 테스트로 AdminLoading.test.tsx의 관리자 주소 목록도 함께 적는다",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "rules",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "plan.md의 구조 결정에 더했다"
+      }
+    },
+    {
+      "id": "C1",
+      "category": "용어 두 해석",
+      "severity": "LOW",
+      "location": "screens.md#결과 알림",
+      "summary": "'환불 화면에 있으면'과 '화면을 떠났으면'이 현재 경로를 뜻하는지 보낸 화면 인스턴스를 뜻하는지 screens.md만으로는 갈린다.",
+      "scenario": "흐름 안의 사람 행동: 운영자가 운영자 환불을 보내고 상품 관리에 갔다가 환불 관리로 돌아온 뒤 결과 모름 답을 받는다 → 경로로 판단한 구현은 버튼 없이 알리고, 인스턴스로 판단한 구현은 환불 목록 위에 '환불 관리' 버튼이 붙은 알림을 띄운다.",
+      "conditions": 2,
+      "evidence": "screens.md '결과 알림' — '환불 화면에 있으면 알림 대신 권한 없음을 보인다. 떠났으면 ...', '화면을 떠났으면 환불 목록으로 가는 \"환불 관리\" 버튼을 함께 둔다'. data-layer.md 'hook' — '보낸 화면이 아직 떠 있는지(`isOnScreen`)'",
+      "same_kind": [
+        "screens.md '환불 목록' 표의 권한 없음 줄('이 화면에서 보낸 운영자 환불')",
+        "phases/1-main/step4.md 구현 지시 5('화면에 있을 때 받은 `forbidden`')"
+      ],
+      "recommendation_kind": "add",
+      "recommendation": "screens.md '결과 알림'에 '화면을 떠났다'는 `isOnScreen`이 거짓인 것(보낸 화면이 내려간 뒤)이라고 한 번 적고 step4는 그것을 가리킨다.",
+      "external": null,
+      "origin": null,
+      "carried_disposition": null,
+      "reported_by": [
+        {
+          "inspector": "clarity",
+          "severity": "LOW"
+        }
+      ],
+      "disposition": {
+        "kind": "fixed",
+        "decision": "화면을 떠났다는 것은 `isOnScreen`이 `false`인 것이라고 적었다"
+      }
+    }
+  ],
+  "clarify_decisions": [],
+  "not_applicable": {
+    "traceability": [
+      "대응 시나리오나 step이 없는 가져온 요구: 없다(F02-FR-008, 011, 015, 016, 017을 대조)",
+      "AC가 없는 불변 시나리오: 없다. 화면·hook·api 시나리오는 각 step의 npm test가 돌린다",
+      "요구·시나리오에 걸리지 않는 step이나 AC, '검증 대상' 절이 없는 step: 없다. build, lint, grep AC는 step 공통 제약을 확인한다",
+      "브라우저 확인(1280px·375px, Esc, 초점): step AC가 아니라 verification.md가 정한 대로 모든 step 뒤에 메인 에이전트가 한다",
+      "서버의 판정·응답 시나리오(F02-SC-005, 008의 결제사 상점관리자 확인 포함): 이번 범위 밖"
+    ],
+    "domain": [
+      "미확정 값: 미확정 마커가 없다. 돈·데이터에 닿는 정한 것 셋(결과를 모른 뒤 버튼을 다시 엶, 1분 제한, 로그인 필요 응답 뒤 한 번 다시 보냄)은 모두 계약의 문장에 근거하고 사용자가 확인했다",
+      "위험영역이 `유동`으로만 표시된 요구: 없다. F02-SCN-045와 F02-SCN-046은 가져온 구분이고, 완료가 아닌 것을 완료로 보이지 않는 것은 F02-SCN-040과 P-SCN-009가 `불변`으로 지킨다",
+      "환불의 상태 전이: 서버가 정하고 웹은 새로 조회한 값만 보인다. 기기에 저장하는 상태가 없다",
+      "도달할 수 없거나 빠져나올 수 없는 상태: 답을 기다리는 환불은 30초와 1분 제한으로 끝나고, 목록 화면의 상태마다 들어오는 조건이 있다. 끝내 완료되지 않는 환불이 목록에 남는 것은 가져온 기능 spec이 받아들인 한계다",
+      "금지할 전이: 완료된 환불을 다시 눌러도 계약상 완료가 돌아오고 새 취소가 생기지 않는다. 보내기 전에는 확인 창과 1분 제한이 있다",
+      "환불의 식별 규칙: 환불 번호는 환불마다 다르고 바뀌지 않는다(upstream/contract.md '식별'). 운영자 환불 응답의 `refundId`가 보낸 환불과 같은지 검사한다. D1은 화면에 보이는 값의 문제다",
+      "data-model.md, db-schema.md: 웹이 저장하는 데이터가 없어 만들지 않았다. data-layer.md '응답 검사'를 openapi의 `ReviewRefund`, `ReviewRefundPage`, `RefundRetryResult`와 대조했고 어긋나는 속성이 없다"
+    ],
+    "concurrency": [
+      "외부 호출 성공 뒤 로컬 커밋 실패, 트랜잭션 안의 외부 호출: 웹에는 DB와 트랜잭션이 없고 기기에 저장하는 것도 없다(data-layer.md '기기 저장'). 답을 잃은 경우는 P-FR-003과 P-FR-004가 결과를 모름과 새 조회로 정했다",
+      "같은 환불의 동시 요청: 한 탭 안은 P-FR-002와 mutation 캐시 확인이 하나로 만들고, 여러 운영자 사이는 계약 '요청 규칙'의 운영자 환불에서 서버가 결제사 취소를 많아야 하나로 막는다",
+      "멱등성: 계약이 멱등 키 없이 몇 번이든 다시 요청할 수 있다고 정했고, 로그인 필요 응답 뒤의 재전송은 아무것도 바꾸지 않은 요청에만 한다",
+      "실제 경합을 재현하지 않는 AC: 여러 운영자의 경합은 서버가 확인한다(verification.md F02-SCN-041). 웹이 맡는 연달아 누름과 늦은 목록 응답은 실제 QueryClient와 가짜 서버로 나간 요청을 보는 hook 테스트(P-SCN-002, P-SCN-004)로 재현할 수 있다",
+      "결과를 모르고 끝난 뒤 곧바로 다시 누르면 지난번에 정해진 이유가 올 수 있다: 계약이 정한 응답이고 웹이 가를 정보가 없다. 받은 그대로 알리기로 정해졌고 결제사 취소는 많아야 하나다",
+      "재시도·타임아웃: 목록 10초와 3초 간격 3번, 운영자 환불 30초와 재시도 없음, 확인한 지 1분이 지나면 보내지 않음이 모두 정해져 있다"
+    ],
+    "access": [
+      "호출 주체와 신원 확인: 두 요청 모두 운영자 전용으로 정해져 있다. contract.md '판정 순서' 1번이 서버의 판정을, step3 구현 지시 4와 P-FR-008이 웹의 가드와 회원 확인을 정한다",
+      "남의 데이터가 보이는 경로: 환불 번호를 알아도 운영자가 아니면 거부된다. 운영자가 모든 구매자의 환불을 보는 것은 F02-FR-015가 정한 일이라 소유 확인 대상이 아니다",
+      "목록의 권한 필터: 목록 전체가 운영자 전용이다",
+      "상태를 바꾸는 요청의 권한 검사: 운영자 환불은 F02-FR-017로 거부되고, 화면을 연 뒤 FORBIDDEN을 받은 경우의 화면도 screens.md와 step4에 있다",
+      "회원이 바뀔 때의 노출: query key와 mutation key에 회원 이메일이 들어가고, 회원이 바뀌면 화면을 새로 그리며, 다른 회원에게는 결과를 알리지 않는다(P-FR-010, P-SCN-008)",
+      "필요 없는 필드: 응답에 구매자의 이름과 이메일이 없고, 웹은 계약의 항목만 옮겨 담는다(data-layer.md '응답 검사')",
+      "존재 여부 노출: 권한 판정이 환불의 존재 판정보다 먼저다(contract.md '판정 순서', F02-SCN-044)",
+      "비회원·게스트 흐름과 공개 기능: 이번 범위에 없다. 두 요청과 화면이 모두 로그인을 요구한다"
+    ],
+    "rules": [
+      "구조·레이어·의존 방향 위반 없음: 화면은 hook으로만 받고, 요청은 src/api/admin에서 requestData를 거쳐 requestAsMember로 나가며, 새 관리자 코드는 모두 admin 폴더에 있다. 공용 Notice는 src/components/ui로 옮긴다 (code-structure.md 'API 호출', '플랫폼 독립 레이어', '관리자 코드')",
+      "상태 관리 위반 없음: 목록은 query, 답을 기다리는 환불은 TanStack Query의 mutation 캐시에서 읽는다. 기기 저장이 없어 localStorage 규칙에 닿지 않는다",
+      "데모 단계(mock) 규칙은 해당 없음: 화면을 mock으로 만들지 않고 바로 서버에 연결한다",
+      "예외 처리 규약 위반 없음: common-handling.md와 다른 두 가지(결과를 모르는 운영자 환불을 다시 보내지 않음, 로그인을 이어 가는 요청의 답을 받지 못한 목록 조회를 다시 부르지 않음)는 plan.md '복잡도·예외 기록'에 있고 사용자가 확인했다. 네 step 모두 common-handling-checks.md를 먼저 읽고 적으라고 한다",
+      "운영자 환불이 거부됐을 때의 문구는 사용자가 확인한 '공통 처리로 정한 상황'과 같아 다시 열지 않는다",
+      "위험영역 위반 없음: 미확정 표시가 없고, 금액을 요청에 싣지 않으며, 결과가 불분명하면 단정하지 않고 목록을 다시 조회한다 (spec-constitution.md '금전 안전 원칙')",
+      "핵심 산출물 누락 없음: spec.md, plan.md, verification.md가 있다",
+      "ADR 누락 없음: 기다리는 환불을 mutation 캐시에서 읽는 것은 useCart.ts에 이미 있는 방식이고, docs/adr/README.md는 망설여지면 남기지 않는다고 정했다",
+      "spec.md '정한 것'의 근거에 줄 번호가 있는 것은 위반으로 보지 않았다: CLAUDE.md '문서 작성'은 줄 번호를 쓰지 말라고 하지만 구현 spec은 템플릿 서식을 따른다고 정했고, spec-harness의 clarify.md가 <파일>:<줄> 형식을 요구한다",
+      "규칙 문서끼리 어긋나는 곳은 이번 범위에서 찾지 못했다"
+    ],
+    "clarity": [
+      "거의 같은 요구가 둘 이상 있거나 서로 충돌하는 요구: 없다. P-FR-001~015와 이번 범위의 가져온 요구(F02-FR-008, 011, 015, 016, 017의 화면 부분)를 대조했다",
+      "미해소 표시(TODO, ???, NEEDS CLARIFICATION): 구현 spec 문서와 step에 없다. upstream/spec.md의 표기는 작성 규칙 설명이다",
+      "측정 기준 없는 보안·성능 형용사: 없다. 시간 값(10초, 30초, 1분, 3초 간격 3번, 알림 10초)이 수치로 적혀 있다",
+      "여러 문서에 따로 적은 값과 규칙: 시간 제한, 이유 문구, 오류 코드 대응, 재조회 조건을 spec.md, screens.md, data-layer.md, verification.md, step 사이에서 대조했고 어긋난 곳이 없다. 요구에서 설계, step으로 내려가는 되풀이라 발견으로 올리지 않았다",
+      "같은 개념의 다른 이름: 운영자 환불, 운영자 환불 대상, 이유, 환불 거절 사유가 용어집과 맞는다",
+      "spec.md와 plan.md의 엔티티 어긋남: 새 엔티티가 없다",
+      "step 순서 모순: api, hook, 목록 화면, 요청 순서로 앞 결과만 쓴다",
+      "AC가 spec과 다른 것을 확인하는 곳: 없다. step1~4의 검증 대상과 AC를 spec.md, verification.md와 대조했다",
+      "review-design.json에서 정하고 확인받은 항목(code 없는 응답, 새 조회 전 남는 줄, 거절 사유 표시 조건, notSent, 로그인 답을 못 받은 조회)은 반영된 문장에 새로 갈리는 곳이 없어 다시 열지 않았다"
+    ]
+  },
+  "coverage": [
+    {
+      "key": "F02-FR-008",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-020",
+        "F02-SCN-038",
+        "F02-SCN-039",
+        "F02-SCN-040"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-011",
+      "scenarios": [
+        "F02-SCN-041",
+        "F02-SCN-047",
+        "F02-SCN-048",
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-015",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-043",
+        "P-SCN-012"
+      ],
+      "steps": [
+        "step1",
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-016",
+      "scenarios": [
+        "F02-SCN-038",
+        "F02-SCN-039",
+        "F02-SCN-040",
+        "F02-SCN-041",
+        "F02-SCN-042",
+        "F02-SCN-045",
+        "F02-SCN-046",
+        "F02-SCN-047",
+        "F02-SCN-048"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-FR-017",
+      "scenarios": [
+        "F02-SCN-044"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-SC-005",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019",
+        "F02-SCN-043"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": "화면 부분만. F02-SCN-017은 T4"
+    },
+    {
+      "key": "F02-SC-008",
+      "scenarios": [
+        "F02-SCN-038",
+        "F02-SCN-039",
+        "F02-SCN-040",
+        "F02-SCN-041",
+        "F02-SCN-045",
+        "F02-SCN-047"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "F02-SC-009",
+      "scenarios": [
+        "F02-SCN-044"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-001",
+      "scenarios": [
+        "P-SCN-001"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-002",
+      "scenarios": [
+        "P-SCN-002"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-003",
+      "scenarios": [
+        "P-SCN-003"
+      ],
+      "steps": [
+        "step2",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-004",
+      "scenarios": [
+        "P-SCN-004"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-005",
+      "scenarios": [
+        "F02-SCN-040",
+        "F02-SCN-045",
+        "P-SCN-009"
+      ],
+      "steps": [
+        "step1",
+        "step4"
+      ],
+      "note": "T1"
+    },
+    {
+      "key": "P-FR-006",
+      "scenarios": [
+        "F02-SCN-018",
+        "F02-SCN-019"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-007",
+      "scenarios": [
+        "P-SCN-005"
+      ],
+      "steps": [
+        "step1"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-008",
+      "scenarios": [
+        "P-SCN-006"
+      ],
+      "steps": [
+        "step3",
+        "step4"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-009",
+      "scenarios": [
+        "P-SCN-007"
+      ],
+      "steps": [
+        "step2"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-010",
+      "scenarios": [
+        "P-SCN-008"
+      ],
+      "steps": [
+        "step4"
+      ],
+      "note": "T3"
+    },
+    {
+      "key": "P-FR-011",
+      "scenarios": [
+        "P-SCN-009"
+      ],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step4"
+      ],
+      "note": "T1"
+    },
+    {
+      "key": "P-FR-012",
+      "scenarios": [
+        "F02-SCN-043",
+        "P-SCN-010"
+      ],
+      "steps": [
+        "step1",
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-013",
+      "scenarios": [
+        "P-SCN-014"
+      ],
+      "steps": [
+        "step3"
+      ],
+      "note": ""
+    },
+    {
+      "key": "P-FR-014",
+      "scenarios": [
+        "P-SCN-003",
+        "P-SCN-006",
+        "P-SCN-009",
+        "P-SCN-010",
+        "P-SCN-011"
+      ],
+      "steps": [
+        "step2",
+        "step3",
+        "step4"
+      ],
+      "note": "T2"
+    },
+    {
+      "key": "P-FR-015",
+      "scenarios": [],
+      "steps": [
+        "step1",
+        "step2",
+        "step3",
+        "step4"
+      ],
+      "note": "기록 절차라 시나리오 대상이 아니다"
+    }
+  ],
+  "fingerprint": {
+    "spec.md": "9503596157be",
+    "verification.md": "5d331a459da2",
+    "plan.md": "e31695c24db3",
+    "screens.md": "9725e421be3e",
+    "data-layer.md": "e872ca5ee630",
+    "phases/1-main/step1.md": "0e7e12e08424",
+    "phases/1-main/step2.md": "74d044cf59fd",
+    "phases/1-main/step3.md": "b1929005db75",
+    "phases/1-main/step4.md": "c5ad4149bd4f",
+    "upstream/contract.md": "a870e9eba9a5",
+    "upstream/glossary.md": "c9fa5c3d8cf0",
+    "upstream/interview.md": "81b9cad6a813",
+    "upstream/openapi.yaml": "688e6d04fa16",
+    "upstream/scenarios.md": "7ace1e4a7e40",
+    "upstream/spec.md": "f670a2a0c241"
+  },
+  "previous_rounds": [],
+  "edited_after_review": {
+    "files": [
+      "data-layer.md",
+      "phases/1-main/step1.md",
+      "phases/1-main/step2.md",
+      "phases/1-main/step3.md",
+      "phases/1-main/step4.md",
+      "plan.md",
+      "screens.md"
+    ],
+    "reason": "중간 이하 지적 일곱 개 반영과 문장 다듬기",
+    "at": "2027-01-01T18:41:20.763721+09:00"
+  }
+}
