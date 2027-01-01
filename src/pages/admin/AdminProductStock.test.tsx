@@ -29,13 +29,25 @@ import {
   runAdminStockServer,
   stockAnswerInServer,
 } from '../../test/adminStocks'
-import { advance, button, fill, loggedText, openApp, press, reasonOf, refresh, screenOf, valueOf } from '../../test/app'
-import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer } from '../../test/authServer'
+import {
+  advance,
+  button,
+  fill,
+  loggedText,
+  openApp,
+  press,
+  reasonOf,
+  refresh,
+  screenOf,
+  valueOf,
+  type App,
+} from '../../test/app'
+import { NO_ANSWER, answerWith, handleWith, sentRequests, type Answer, type Handler } from '../../test/authServer'
 import { runCartServer } from '../../test/cart'
 import { historyOf } from '../../test/history'
-import { answerAsMember, signIn, signOut } from '../../test/member'
+import { answerAsMember, loginAnswer, signIn, signOut } from '../../test/member'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }))
 
 // fake timer는 시간을 흘리는 중에 만든 0초 타이머를 1ms 뒤로 미뤄, 답을 받은 그 시각의 결과를 화면이 못 본다.
 notifyManager.setScheduler(queueMicrotask)
@@ -124,6 +136,9 @@ const notices = () => within(stockArea()).queryAllByRole('alert').map(({ textCon
 const toasts = () =>
   [toast.success, toast.warning, toast.error].flatMap((show) => vi.mocked(show).mock.calls.map(([message]) => message))
 
+/** 직접 닫을 때까지 남는 toast. id마다 하나다 */
+const stayingToasts = new Map<unknown, unknown>()
+
 /** 입고가 하나씩 `count`번 일어난다. */
 const stockInTimes = (count: number) => {
   for (let index = 0; index < count; index += 1) changeStockInServer(PRODUCT_ID, 'INBOUND', 1)
@@ -143,6 +158,15 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   for (const show of [toast.success, toast.warning, toast.error]) vi.mocked(show).mockReset()
+  stayingToasts.clear()
+  vi.mocked(toast.warning).mockImplementation((message, { id = Symbol(), duration, closeButton } = {}) => {
+    if (duration === Infinity && closeButton) stayingToasts.set(id, message)
+    return id as string
+  })
+  vi.mocked(toast.dismiss).mockImplementation((id) => {
+    stayingToasts.delete(id)
+    return id!
+  })
   localStorage.clear()
   runCartServer()
   runAdminProductServer(PRODUCT)
@@ -1393,5 +1417,483 @@ describe('결과를 모르고 끝난 변경이 있는데 상품을 찾을 수 �
     await advance(0)
 
     expect(hasText(unknownOf(INBOUND_10))).toBe(true)
+  })
+})
+
+const OTHER_ID = 4
+const OTHER_DETAIL = `${LIST}/${OTHER_ID}`
+const OTHER_ADMIN = 'other@example.com'
+const UNAUTHORIZED = adminProductErrorAnswer('UNAUTHORIZED')
+const FORBIDDEN = adminProductErrorAnswer('FORBIDDEN')
+const LOGIN_REFUSED: Answer = { status: 401, body: { code: 'REFRESH_TOKEN_REJECTED', message: '실패', data: null } }
+
+const go = async ({ router }: App, to: string) => {
+  await act(async () => {
+    await router.navigate(to)
+  })
+  await advance(0)
+}
+
+const signOutAndWait = async () => {
+  act(signOut)
+  await advance(0)
+}
+
+const signInAs = async (email: string) => {
+  act(() => signIn(email, 'ROLE_ADMIN'))
+  await advance(0)
+}
+
+const targetOf = (direction: Direction) => (direction === '늘리기' ? INCREASE_ADMIN_STOCK : DECREASE_ADMIN_STOCK)
+
+/** 다음 변경의 답을 늦춘다. 돌려준 함수를 부르면 `handler`가 그때의 재고로 답한다. */
+const holdNext = (direction: Direction, handler: Handler) => {
+  const release = delayAnswer(targetOf(direction), handler, 'answer')
+  return async () => {
+    release()
+    await advance(0)
+  }
+}
+
+const shownToasts = () =>
+  Object.fromEntries(
+    (['success', 'warning', 'error'] as const)
+      .map((kind) => [kind, vi.mocked(toast[kind]).mock.calls.map(([message]) => message)] as const)
+      .filter(([, messages]) => messages.length > 0),
+  )
+
+describe('재고 변경의 답을 기다리는 동안 화면을 떠남', () => {
+  interface Leaving {
+    to?: string
+    direction?: Direction
+    quantityText?: string
+    /** 떠나기 전에 같은 내용이 결과를 모르고 끝난 적이 있는지 */
+    isResent?: boolean
+  }
+
+  /** 변경을 보내고 답을 받기 전에 `to`로 옮긴다. 돌려준 `release`가 `handler`로 답한다. */
+  const leaveWhileChanging = async (
+    handler: Handler,
+    { to = LIST, direction = '늘리기', quantityText = '10', isResent = false }: Leaving = {},
+  ) => {
+    runAdminProductServer(PRODUCT, adminProductOf(OTHER_ID))
+    setStockQuantity(PRODUCT_ID, 7)
+    const app = await openApp(DETAIL)
+    if (isResent) {
+      hideNext(targetOf(direction), false)
+      await send(direction, quantityText)
+    }
+    const release = holdNext(direction, handler)
+    await send(direction, quantityText)
+    await go(app, to)
+    return { app, release }
+  }
+
+  it.each<[Direction, string]>([
+    ['늘리기', '상품 3 재고를 10개 늘렸습니다.'],
+    ['줄이기', '상품 3 재고를 5개 줄였습니다.'],
+  ])('%s에 성공하면 상품 이름과 함께 알리고, 보던 화면은 그대로다', async (direction, message) => {
+    const { app, release } = await leaveWhileChanging(changeAnswerInServer, {
+      direction,
+      quantityText: direction === '늘리기' ? '10' : '5',
+    })
+    await release()
+
+    expect(shownToasts()).toEqual({ success: [message] })
+    expect(screenOf(app).pathname).toBe(LIST)
+    expect(hasText('상품 3')).toBe(true)
+  })
+
+  const FAILURES: [string, Direction, Answer, 'warning' | 'error', string][] = [
+    ['결과를 모르면', '늘리기', SERVER_ERROR, 'warning', `상품 3 ${unknownOf(INBOUND_10)}`],
+    ['찾을 수 없으면', '늘리기', adminProductErrorAnswer('PRODUCT_NOT_FOUND'), 'error', `상품 3: ${NOT_FOUND}`],
+    [
+      '재고가 모자라면',
+      '줄이기',
+      adminProductErrorAnswer('STOCK_NOT_ENOUGH'),
+      'error',
+      '상품 3: 재고가 모자라 줄이지 못했습니다.',
+    ],
+    [
+      '상한을 넘으면',
+      '늘리기',
+      adminProductErrorAnswer('STOCK_LIMIT_EXCEEDED'),
+      'error',
+      '상품 3: 재고 상한을 넘어 늘리지 못했습니다.',
+    ],
+    [
+      '재고 멱등 키가 충돌하면',
+      '늘리기',
+      adminProductErrorAnswer('STOCK_IDEMPOTENCY_KEY_CONFLICT'),
+      'error',
+      '상품 3: 이 요청으로는 재고가 바뀌지 않았습니다.',
+    ],
+    [
+      '늘리는 값이 거부되면',
+      '늘리기',
+      adminProductErrorAnswer('INVALID_REQUEST', { quantity: '너무 큼' }),
+      'error',
+      '상품 3 재고를 늘리지 못했습니다.',
+    ],
+    ['줄일 권한이 없으면', '줄이기', FORBIDDEN, 'error', '상품 3 재고를 줄이지 못했습니다.'],
+  ]
+
+  describe.each(FAILURES)('%s', (_, direction, answer, kind, message) => {
+    it('상품 이름과 함께 알리고, 다시 보내지 않으며 보던 화면은 그대로다', async () => {
+      const { app, release } = await leaveWhileChanging(async () => answer, { direction })
+      await release()
+      await advance(60_000)
+
+      expect(shownToasts()).toEqual({ [kind]: [message] })
+      expect(stayingToasts.size).toBe(0)
+      expect(changes()).toHaveLength(1)
+      expect(screenOf(app).pathname).toBe(LIST)
+      expect(hasText('상품 3')).toBe(true)
+    })
+
+    it('앞서 결과를 모르고 끝난 것을 다시 보낸 것이면 그것이 반영됐는지 모른다고 덧붙인다', async () => {
+      const { release } = await leaveWhileChanging(async () => answer, { direction, isResent: true })
+      await release()
+
+      expect(shownToasts()).toEqual({ [kind]: [`${message} ${EARLIER_UNKNOWN}`] })
+    })
+  })
+
+  it('앞서 결과를 모르고 끝난 것을 다시 보내 성공하면 덧붙이지 않는다', async () => {
+    const { release } = await leaveWhileChanging(changeAnswerInServer, { isResent: true })
+    await release()
+
+    expect(shownToasts()).toEqual({ success: ['상품 3 재고를 10개 늘렸습니다.'] })
+  })
+
+  it.each([LIST, DETAIL, OTHER_DETAIL])(
+    '결과를 모른다는 알림의 재고 보기를 %s에서 누르면 그 상품의 상세에서 재고를 새로 조회한다',
+    async (address) => {
+      const { app, release } = await leaveWhileChanging(async () => SERVER_ERROR)
+      await go(app, address)
+      await release()
+      const action = vi.mocked(toast.warning).mock.lastCall?.[1]?.action as {
+        label: string
+        onClick: (event: unknown) => void
+      }
+      expect(action.label).toBe('재고 보기')
+      // 답을 잃은 변경이 그사이 반영됐다.
+      changeStockInServer(PRODUCT_ID, 'INBOUND', 10)
+      await act(async () => {
+        action.onClick({})
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      expect(screenOf(app).pathname).toBe(DETAIL)
+      expect(quantity()).toBe('지금 재고 17개')
+      expect(lines()).toHaveLength(1)
+    },
+  )
+
+  it('그사이 다시 연 같은 상품의 상세에는 변경이 끝난 뒤의 재고와 이력이 보이고, 적던 값은 그대로다', async () => {
+    const { app, release } = await leaveWhileChanging(changeAnswerInServer)
+    await go(app, DETAIL)
+    expect(quantity()).toBe('지금 재고 7개')
+    expect(lines()).toHaveLength(0)
+    fill({ '변경 수량': '10', '메모(선택)': '적던 메모', '상품 이름': '적던 이름' })
+    await release()
+
+    expect(quantity()).toBe('지금 재고 17개')
+    expect(lines()).toHaveLength(1)
+    expect(stockFields()).toEqual({ direction: '늘리기', reason: 'INBOUND', quantity: '10', memo: '적던 메모' })
+    expect(valueOf('상품 이름')).toBe('적던 이름')
+    expect(notices()).toEqual([])
+    expect(shownToasts()).toEqual({ success: ['상품 3 재고를 10개 늘렸습니다.'] })
+  })
+
+  it('다시 연 상세에 있던 안내는 떠나기 전에 보낸 것이 결과를 모르고 끝나도 바뀌지 않는다', async () => {
+    const { app, release } = await leaveWhileChanging(async () => SERVER_ERROR)
+    await go(app, DETAIL)
+    await send('줄이기', '12')
+    const before = notices()
+    expect(before).toHaveLength(1)
+    await release()
+
+    expect(notices()).toEqual(before)
+    expect(valueOf('변경 수량')).toBe('12')
+    expect(shownToasts()).toEqual({ warning: [`상품 3 ${unknownOf(INBOUND_10)}`] })
+  })
+
+  it.each<[string, Handler]>([
+    ['성공해도', changeAnswerInServer],
+    ['결과를 몰라도', async () => SERVER_ERROR],
+  ])('다른 상품의 상세로 바로 옮기면 %s 그 상세의 재고, 안내, 적던 값은 그대로다', async (_, handler) => {
+    const { app, release } = await leaveWhileChanging(handler, { to: OTHER_DETAIL })
+    expect(stockFields().quantity).toBe('')
+    fill({ '변경 수량': '10' })
+    await release()
+
+    expect(screenOf(app).pathname).toBe(OTHER_DETAIL)
+    expect(quantity()).toBe('지금 재고 5개')
+    expect(lines()).toHaveLength(0)
+    expect(notices()).toEqual([])
+    expect(stockFields().quantity).toBe('10')
+    expect(toasts()).toEqual([expect.stringMatching(/^상품 3 /)])
+  })
+
+  it.each<[string, Handler]>([
+    ['성공', changeAnswerInServer],
+    ['결과 모름', async () => SERVER_ERROR],
+    ['거부', async () => adminProductErrorAnswer('STOCK_LIMIT_EXCEEDED')],
+  ])('다른 회원이 로그인했으면 %s을 알리지 않는다', async (_, handler) => {
+    const { release } = await leaveWhileChanging(handler, { isResent: true })
+    await signInAs(OTHER_ADMIN)
+    await release()
+
+    expect(toasts()).toEqual([])
+  })
+
+  it.each<[string, Handler]>([
+    ['성공', async () => adminStockAnswer({ stockQuantity: 17 })],
+    ['거부', async () => adminProductErrorAnswer('STOCK_LIMIT_EXCEEDED')],
+  ])('로그아웃했으면 결과를 아는 %s은 알리지 않는다', async (_, handler) => {
+    const { release } = await leaveWhileChanging(handler)
+    await signOutAndWait()
+    await release()
+
+    expect(toasts()).toEqual([])
+  })
+})
+
+describe('재고 변경이 로그인 필요 응답을 받고 로그인이 끝남', () => {
+  it('다시 보내지 않고 로그인 화면이 보이며, 로그인하면 그 상세로 돌아와 저절로 보내지 않는다', async () => {
+    const app = await openApp(DETAIL)
+    answerWith(INCREASE_ADMIN_STOCK, UNAUTHORIZED)
+    handleWith('/auth/reissue', async () => LOGIN_REFUSED)
+    await send('늘리기', '10')
+    await advance(60_000)
+    expect(screenOf(app).pathname).toBe('/login')
+    expect(toasts()).toEqual([])
+
+    answerWith('/auth/login', loginAnswer(ADMIN, 'ROLE_ADMIN'))
+    fill({ 이메일: ADMIN, 비밀번호: 'password' })
+    await press(button('로그인'))
+    await advance(60_000)
+    expect(screenOf(app).pathname).toBe(DETAIL)
+    expect(changes()).toHaveLength(1)
+    expect(quantity()).toBe('지금 재고 7개')
+    expect(stockFields().quantity).toBe('')
+    expect(stockDialog()).toBeNull()
+  })
+})
+
+describe('결과를 모르는 변경의 안내를 놓을 자리가 없어짐', () => {
+  const LEFT_UNKNOWN = '앞서 보낸 재고 변경이 반영됐는지 확인하지 못했습니다.'
+  const leftToasts = () => [...stayingToasts.values()]
+
+  const openWithUnknown = async () => {
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    const app = await openApp(DETAIL)
+    await send('늘리기', '10')
+    expect(toasts()).toEqual([])
+    return app
+  }
+
+  const FORBIDDEN_BY: [string, () => Promise<void>][] = [
+    [
+      '재고 조회',
+      async () => {
+        answerWith(GET_ADMIN_STOCK, FORBIDDEN)
+        await comeBackToTab()
+      },
+    ],
+    [
+      '이력 조회',
+      async () => {
+        answerWith(GET_ADMIN_STOCK_HISTORIES, FORBIDDEN)
+        await comeBackToTab()
+      },
+    ],
+    [
+      '다른 재고 변경',
+      async () => {
+        answerWith(DECREASE_ADMIN_STOCK, FORBIDDEN)
+        await send('줄이기', '1')
+      },
+    ],
+    [
+      '상품 저장',
+      async () => {
+        answerWith(UPDATE_ADMIN_PRODUCT, FORBIDDEN)
+        await press(button('저장'))
+      },
+    ],
+    [
+      '상품 삭제',
+      async () => {
+        answerWith(DELETE_ADMIN_PRODUCT, FORBIDDEN)
+        await press(button('삭제'))
+        const dialog = screen.getByRole('dialog', { name: '상품을 삭제할까요?' })
+        await press(within(dialog).getByRole('button', { name: '삭제' }))
+      },
+    ],
+  ]
+
+  describe.each(FORBIDDEN_BY)('%s 때문에 권한 없음이 보임', (_, becomeForbidden) => {
+    it('결과를 모르는 변경이 있으면 직접 닫을 때까지 남는 알림이 보인다', async () => {
+      await openWithUnknown()
+      await becomeForbidden()
+
+      expect(hasText(NO_PERMISSION)).toBe(true)
+      expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+    })
+
+    it('화면이 먼저 바뀌고 그 뒤에 변경이 결과를 모르고 끝나도 보인다', async () => {
+      const release = holdNext('늘리기', async () => SERVER_ERROR)
+      await openApp(DETAIL)
+      await send('늘리기', '10')
+      await becomeForbidden()
+      expect(hasText(NO_PERMISSION)).toBe(true)
+      expect(toasts()).toEqual([])
+      await release()
+
+      expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+    })
+
+    it('결과를 모르는 변경이 없으면 보이지 않는다', async () => {
+      await openApp(DETAIL)
+      await becomeForbidden()
+
+      expect(hasText(NO_PERMISSION)).toBe(true)
+      expect(toasts()).toEqual([])
+    })
+  })
+
+  it('같은 내용을 다시 보내 권한이 없다는 답을 받아도 보인다', async () => {
+    await openWithUnknown()
+    answerWith(INCREASE_ADMIN_STOCK, FORBIDDEN)
+    await sendTyped()
+
+    expect(hasText(NO_PERMISSION)).toBe(true)
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+  })
+
+  it('로그인을 이어 가다 운영자가 아니게 돼 권한 없음이 보여도 보인다', async () => {
+    await openWithUnknown()
+    answerWith(GET_ADMIN_STOCK, UNAUTHORIZED)
+    handleWith('/auth/reissue', async () => loginAnswer(ADMIN, 'ROLE_USER'))
+    await comeBackToTab()
+
+    expect(hasText(NO_PERMISSION)).toBe(true)
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+  })
+
+  it.each<[string, () => Promise<void>]>([
+    ['로그아웃하면', signOutAndWait],
+    [
+      '조회하다 로그인이 끝나면',
+      async () => {
+        answerWith(GET_ADMIN_STOCK, UNAUTHORIZED)
+        handleWith('/auth/reissue', async () => LOGIN_REFUSED)
+        await comeBackToTab()
+      },
+    ],
+    [
+      '같은 내용을 다시 보내다 로그인이 끝나면',
+      async () => {
+        answerWith(INCREASE_ADMIN_STOCK, UNAUTHORIZED)
+        handleWith('/auth/reissue', async () => LOGIN_REFUSED)
+        await sendTyped()
+      },
+    ],
+  ])('결과를 모르는 변경이 있는데 %s 로그인 화면에 보인다', async (_, endLogin) => {
+    const app = await openWithUnknown()
+    await endLogin()
+    await advance(60_000)
+
+    expect(screenOf(app).pathname).toBe('/login')
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+  })
+
+  it('결과를 모르던 변경이 성공했으면 로그아웃해도 보이지 않는다', async () => {
+    await openWithUnknown()
+    await sendTyped()
+    vi.mocked(toast.success).mockClear()
+    await signOutAndWait()
+
+    expect(toasts()).toEqual([])
+  })
+
+  it('결과를 모르는 변경이 있어도 다른 화면으로 가거나 다른 회원으로 바뀐 것이면 보이지 않는다', async () => {
+    const app = await openWithUnknown()
+    await go(app, LIST)
+    await go(app, DETAIL)
+    hideNext(INCREASE_ADMIN_STOCK, false)
+    await send('늘리기', '10')
+    await signInAs(OTHER_ADMIN)
+
+    expect(toasts()).toEqual([])
+  })
+
+  it('답을 기다리는 사이 로그아웃하고 그 뒤 결과를 모르고 끝나도 보인다', async () => {
+    const release = holdNext('늘리기', async () => SERVER_ERROR)
+    await openApp(DETAIL)
+    await send('늘리기', '10')
+    await signOutAndWait()
+    expect(toasts()).toEqual([])
+    await release()
+
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+  })
+
+  it.each([
+    'INTERNAL_ERROR',
+    'STOCK_LIMIT_EXCEEDED',
+    'STOCK_IDEMPOTENCY_KEY_CONFLICT',
+    'INVALID_REQUEST',
+    'PRODUCT_NOT_FOUND',
+    'FORBIDDEN',
+  ])('같은 내용을 다시 보내고 떠나 로그아웃한 뒤 %s를 받아도 보인다', async (code) => {
+    const app = await openWithUnknown()
+    const release = holdNext('늘리기', async () => adminProductErrorAnswer(code))
+    await sendTyped()
+    await go(app, LIST)
+    await signOutAndWait()
+    expect(toasts()).toEqual([])
+    await release()
+
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+  })
+
+  it('같은 내용을 다시 보내고 떠나 로그아웃한 뒤 성공하면 보이지 않는다', async () => {
+    const app = await openWithUnknown()
+    const release = holdNext('늘리기', async () => adminStockAnswer({ stockQuantity: 17 }))
+    await sendTyped()
+    await go(app, LIST)
+    await signOutAndWait()
+    await release()
+
+    expect(toasts()).toEqual([])
+  })
+
+  it('여러 번 생겨도 하나만 보인다', async () => {
+    await openWithUnknown()
+    const release = holdNext('줄이기', async () => SERVER_ERROR)
+    await send('줄이기', '4')
+    answerWith(GET_ADMIN_STOCK, FORBIDDEN)
+    await comeBackToTab()
+    await release()
+    await signOutAndWait()
+
+    expect(vi.mocked(toast.warning).mock.calls.length).toBeGreaterThan(1)
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+  })
+
+  it('같은 회원이 다시 로그인하면 남고, 다른 회원이 로그인하면 사라진다', async () => {
+    await openWithUnknown()
+    await signOutAndWait()
+    await signInAs(ADMIN)
+    expect(quantity()).toBe('지금 재고 7개')
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+
+    await signOutAndWait()
+    expect(leftToasts()).toEqual([LEFT_UNKNOWN])
+    await signInAs(OTHER_ADMIN)
+    expect(leftToasts()).toEqual([])
   })
 })
