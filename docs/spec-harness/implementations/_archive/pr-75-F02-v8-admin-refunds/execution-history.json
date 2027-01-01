@@ -1,0 +1,126 @@
+{
+  "spec": "F02-v8-admin-refunds",
+  "exported_at": "2027-01-01T20:59:31.000021+09:00",
+  "phases": [
+    {
+      "phase": "1-main",
+      "completed_at": "2027-01-01T20:01:50.972421+09:00",
+      "execution": {
+        "developer_model": "opus",
+        "reviewer_model": "opus",
+        "committer_model": "haiku",
+        "push": true
+      },
+      "steps": [
+        {
+          "step": 1,
+          "name": "admin-refund-api",
+          "status": "completed",
+          "summary": "src/api/admin/refunds.ts에 getAdminRefunds(memberId, page: string | undefined), retryAdminRefund(memberId, refundId, { isWanted }), AdminRefundError, classifyAdminRefundQueryError, classifyAdminRefundRetryError와 응답 검사를 만들고, requestData가 timeoutMs(기본 10초)를 받아 운영자 환불만 30초를 기다린다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2027-01-01T19:48:25.708963+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "29초 뒤에 온 답을 받는 테스트는 가짜 서버가 답이 있으면 제한 시간을 적용하지 않아 제한이 10초여도 통과하므로 두지 않았다. 대신 29,999ms까지 끝나지 않고 30,000ms에 끝나는지와, 다시 보낸 요청이 30초를 새로 세는지를 본다. NOT_COMPLETED인데 실려 온 rejectReason은 설계의 응답 검사 표대로 거르지 않고 그대로 돌려주므로, 숨기는 것은 화면 step의 몫이다. 공통 처리를 따른 예외는 없어 common-handling-checks.md에 적은 것이 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 2,
+          "name": "admin-refund-hooks",
+          "status": "completed",
+          "summary": "src/hooks/admin/useAdminRefunds.ts에 useAdminRefunds(page: string | undefined)(query, failure, reload)와 useRetryAdminRefund()(retry(refundId), isSending(refundId)), 결과 타입 AdminRefundRetryOutcome을 만들고, 답을 기다리는 환불은 mutation 캐시에서 읽으며 끝나면 먼저 나간 목록 조회를 버리고 새로 조회한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2027-01-01T19:52:45.776418+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "useMutationState는 회원이 바뀌어도 다음 캐시 이벤트까지 앞 회원의 값을 돌려줘 쓰지 않고, useCart처럼 useSyncExternalStore로 mutation 캐시를 읽었다. 설계에 없는 예외는 만나지 않아 common-handling-checks.md에 적은 것이 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 3,
+          "name": "admin-refund-list-page",
+          "status": "completed",
+          "summary": "/admin/refunds 화면(AdminRefundsPage, RefundList, refundText의 reviewTextOf)과 헤더 두 메뉴의 \"환불 관리\"를 만들고, 목록 안내를 ui/Notice로 옮겨 상품 목록과 함께 쓰며, 가짜 환불 서버 src/test/adminRefunds.ts(runAdminRefundServer, 목록 조회만 답함)와 주소 ADMIN_REFUNDS_PATH·adminRefundsPath(page)를 더한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2027-01-01T19:56:44.032120+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "screens.md가 이유와 환불 거절 사유 사이의 구분 기호를 정하지 않아 \"결제사가 거절함: <사유>\"처럼 쌍점으로 이었다. 빈 글자 사유는 없는 것으로 보아 이유만 보인다. 공통 처리를 새로 따른 예외는 없어 common-handling-checks.md에 적은 것이 없다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        },
+        {
+          "step": 4,
+          "name": "admin-refund-request",
+          "status": "completed",
+          "summary": "RefundList에 환불마다 \"운영자 환불\" 버튼과 확인 창을 두고, useRefundRequest(request, isSending, isForbidden)가 운영자 환불을 보내 결과를 toast로 알리며(완료가 아니면 10초, 떠난 뒤 결과를 모르면 \"환불 관리\" 버튼), 화면에서 받은 권한 없음은 ForbiddenPage로 보이고, 가짜 환불 서버가 운영자 환불을 목록에 반영한다",
+          "runs": [
+            {
+              "status": "completed",
+              "recorded_at": "2027-01-01T20:01:45.276210+09:00",
+              "attempts": [
+                {
+                  "attempt": 1,
+                  "outcome": "approved",
+                  "detail": null,
+                  "struggles": "결과 알림의 \"환불 관리\" 버튼을 이미 환불 목록에서 누르면 옮겨 가는 것만으로는 조회가 나가지 않는다. 재고·상품 알림 버튼처럼 새로 조회하도록 useRetryAdminRefund에 reloadList를 더하고 data-layer.md의 hook 표를 고쳤다. 공통 처리를 따른 새 예외는 없어 common-handling-checks.md는 그대로다."
+                }
+              ]
+            }
+          ],
+          "ac_attempts": [
+            {
+              "attempt": 1,
+              "passed": true,
+              "failed": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
